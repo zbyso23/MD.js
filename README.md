@@ -6,6 +6,7 @@ Lightweight standalone HTML/JavaScript platform for **reading, editing, explaini
 
 - Open `index.html` to browse the modules.
 - Or take just `index-standalone.html`: all pages, scripts, styles and fonts in one file. After changing the sources, regenerate it with `npm run build:standalone`.
+- For the full Ultra edition (PC/XT/AT, ZX Spectrum, Arduino/Blocks), open `index-ultra.html`. It is built from the `ultra` branch; do not edit it here.
 - Open `examples/index.html` to edit Markdown, preview formulas, and try examples.
 - Open `examples/reader.html` for document reading, search, projector and print.
 - Open `optional/math/edu.html` for live MiniChem education.
