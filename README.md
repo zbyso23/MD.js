@@ -4,6 +4,8 @@
 
 ## Quick start for learners and teachers
 
+**Single file:** `index-ultra.html` contains every page, script, style, font and demo; copy it anywhere and open it. The ZX ROM is not included, load your own with **↑ ROM**. After changing sources run `python3 zx/fetch-assets.py` once, then `npm run build:ultra`.
+
 1. Open `examples/index.html` in a browser, choose **∑ KaTeX Showcase**.
 2. Edit text on the left and inspect the live Markdown + math/chemistry preview on the right.
 3. Type `$E=mc^2$`, `$\ce{H2O}$`, or `$$\ce{N2 + 3H2 <=> 2NH3}$$`.
