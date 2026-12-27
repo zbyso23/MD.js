@@ -4,7 +4,7 @@
 
 ## Quick start for learners and teachers
 
-**Single file:** `index-ultra.html` contains every page, script, style, font and demo; copy it anywhere and open it. The ZX ROM is not included, load your own with **↑ ROM**. After changing sources run `python3 zx/fetch-assets.py` once, then `npm run build:ultra`.
+**Single file:** `index-ultra.html` contains every page, script, style, font and demo; copy it anywhere and open it. It includes the free OpenSE BASIC ROM; **↑ ROM** loads another one. After changing sources run `npm run build:ultra`.
 
 1. Open `examples/index.html` in a browser, choose **∑ KaTeX Showcase**.
 2. Edit text on the left and inspect the live Markdown + math/chemistry preview on the right.
@@ -26,7 +26,7 @@ No build required. Node.js is needed **only to run automated tests** (`npm test`
 
 ## Licensing and redistribution
 
-Project-authored code is intended for the **MIT License**; see [`LICENSE`](LICENSE), [`LICENSING.md`](LICENSING.md), and [`THIRD-PARTY-NOTICES.md`](THIRD-PARTY-NOTICES.md). KaTeX is MIT licensed, bundled with its own license and fonts. **This PERSONAL archive includes ROM/DOS/DEBUG/media material whose public redistribution rights have not been established. Do not publish the entire ZIP as a redistributable source release** without removing or clearing those files and auditing remaining dependencies. Source-only and third-party/reference provenance distinctions are important.
+Project-authored code is intended for the **MIT License**; see [`LICENSE`](LICENSE), [`LICENSING.md`](LICENSING.md), and [`THIRD-PARTY-NOTICES.md`](THIRD-PARTY-NOTICES.md). KaTeX is MIT licensed, bundled with its own license and fonts. **The ZX ROM (OpenSE BASIC) and DEBUG.COM are cleared, see the notices. This archive also includes FreeDOS/media material whose public redistribution rights have not been established. Do not publish the entire ZIP as a redistributable source release** without removing or clearing those files and auditing remaining dependencies. Source-only and third-party/reference provenance distinctions are important.
 
 ---
 
@@ -93,7 +93,7 @@ Detailed report: [`PC-PHASE2-VIDEO-FDD-v0.7.8.md`](PC-PHASE2-VIDEO-FDD-v0.7.8.md
 
 # MD.js Ultra v0.7.7 — PC Phase 1 foundation release
 
-**Distribution:** This working directory is the *personal* build with the user's supplied ZX 16KiB SE Basic ROM and inline Base64 fallback. Do not publicly redistribute the bundled ROM without permission from its copyright holder. A separate clean-source archive omits these ROM bytes and allows the user to load their own ROM.
+**Distribution:** This working directory is the *personal* build with the user's supplied ZX 16KiB SE Basic ROM and inline Base64 fallback. The ROM is OpenSE BASIC 3.2.1 (GPL-2.0-or-later or CC BY-SA 3.0) and may be redistributed.
 
 **Phase 1 baseline:** XT/AT CPU instruction testbed, basic protected mode and LDT/TR registers, interrupt handlers, PIC/PIT/DMA register models, GPL BIOS adapter, strict max 1MiB RAM, and 207 PC tests. **Not a complete 80286:** unimplemented 16-bit TSS hardware task switching, ring stack transitions, full ISA decoding and accurate hardware timings are documented rather than silently declared complete. Real FreeDOS boot is a Phase-2 acceptance test, not claimed here.
 
@@ -181,7 +181,7 @@ Tests require Node.js; optional browser E2E requires Python Playwright and local
 
 ## ZX ROM packaging
 
-Two builds are produced. `public-clean-source` contains ZX emulator sources under MIT but **not** the user-supplied ROM. It requires a compatible 16KiB ROM supplied by the user. `personal-rom` contains the privately supplied `seBasic321.rom`, and is **not cleared for public redistribution**. No automatic enforcement of ownership for user-loaded TAP/ROM/other files; validation is technical only. The classic `zx/run-local.sh` may attempt a fetch if the clean package has no ROM, while the root `run-local.sh` never does.
+The repository bundles OpenSE BASIC 3.2.1 (GPL-2.0-or-later or CC BY-SA 3.0) with its source, see `zx/LICENSES.md`. Users can load another 16 KiB ROM with **↑ ROM**; loaded files get technical validation only.
 
 ## Roadmap, not bundled emulators
 

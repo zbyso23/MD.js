@@ -11,7 +11,7 @@ The MIT License does **not** ban commercial use. Distribution of a program under
 ## Third-party code already bundled
 
 - `zx/vendor/`: original **MIT** code by **David Crespo Tascón** (MinZX and peripherals) and **Molly Howell** (Z80 core). Original file headers and `zx/vendor/LICENSE` remain valid; the license allows combination with GPLv3 provided the MIT attribution and license text are retained. See `zx/LICENSES.md`.
-- Personal-use `seBasic321.rom` / `zx48.rom`: **not in clean-source distribution**; public redistribution rights have not been established. A user-supplied file is not automatically covered by the project GPL.
+- `zx/roms/zx48.rom`: **OpenSE BASIC 3.2.1**, GPL-2.0-or-later or CC BY-SA 3.0, with source in `zx/roms/opense-basic/`. See `zx/LICENSES.md`.
 - The user's privately loaded DOS/game/tape/disk contents are not licensed by this repository.
 
 ## DOSBox-X BIOS source intake and bounded JS adaptation: PRESENT

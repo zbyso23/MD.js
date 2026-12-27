@@ -1,5 +1,4 @@
-# Downloaded upstream files are not present in this source distribution.
+# Only the bundled OpenSE BASIC ROM is tracked; other ROMs stay local.
 roms/*.rom
-vendor/*.js
-vendor/LICENSE
+!roms/zx48.rom
 roms/*.json

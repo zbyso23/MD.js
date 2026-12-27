@@ -8,6 +8,10 @@
 
 **DOSBox-X reference snapshot:** GPL-2.0-or-later headers in `optional/pc/vendor/`; verify precise source revision and GPL obligations before public release. See `LICENSING.md`. Sources are retained as reference, not necessarily executing browser code.
 
-**Personal bundled binary assets:** ZX ROM images, FreeDOS disk images, DEBUG.COM and other `.COM`/media files: redistribution status **NOT CLEARED**. A GPL project license does not apply automatically to these. The user-facing ZIP is a PERSONAL development snapshot. A public clean-source package requires a separate inventory, removal or license verification of each binary, and preservation of permitted notices.
+**ZX ROM:** OpenSE BASIC 3.2.1, GPL-2.0-or-later or CC BY-SA 3.0; source and licence texts in `zx/roms/opense-basic/`.
+
+**DEBUG.COM 2.50** (on both embedded floppies): MIT, copyright Paul Vojta, extensions by Japheth in the public domain. Byte-identical to the official v2.50 release; licence text in `optional/pc/licenses/DEBUG-LICENSE.txt`.
+
+**Other bundled binary assets:** FreeDOS disk images and other `.COM`/media files: redistribution status **NOT CLEARED**. A GPL project license does not apply automatically to these. The user-facing ZIP is a PERSONAL development snapshot. A public clean-source package requires a separate inventory, removal or license verification of each binary, and preservation of permitted notices.
 
 **Third-party review follow-ups:** verify every vendored source file/header and associated fonts/assets, version provenance, modified-file indicators, and any additional third-party code before external release. No suggestion that all bundled assets are GPL is intended.

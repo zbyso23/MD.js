@@ -1,13 +1,10 @@
 'use strict';
 /* Složí index-ultra.html: celé MD.js Ultra (dokumenty, laboratoře, PC, ZX, Blocks) v jednom souboru.
-   Sdílené soubory jsou uvnitř jednou; stránka se z nich složí až při otevření. Bez závislostí.
-   ZX jádro (MIT) není v Gitu: před sestavením spusť python3 zx/fetch-assets.py.
-   ZX ROM se nevkládá nikdy, ani když leží v zx/; uživatel si ji nahraje tlačítkem ↑ ROM. */
+   Sdílené soubory jsou uvnitř jednou; stránka se z nich složí až při otevření. Bez závislostí. */
 const fs=require('fs'),path=require('path').posix;
 const ROOT=require('path').resolve(__dirname,'..');
 const PAGES=['index.html','examples/index.html','examples/reader.html','examples/charts.html','optional/blockly/index.html','optional/math/edu.html','optional/micror/index.html','optional/pc/index.html','zx-ultra.html','zx-screen-demo.html','zx-in-markdown.html'];
 const DATA=['zx/demos/CHECKER.SCR'];
-const NEVER=['zx/ZX-ROM-embedded.js'];
 const IMAGES=['arctic.svg','hospital.svg','spectrum.svg'];
 const read=(f,enc='utf8')=>fs.readFileSync(ROOT+'/'+f,enc);
 const files={},pages={},images={},data={};
@@ -34,7 +31,6 @@ function js(file){
 }
 function put(page,ref,make){
   const file=path.join(path.dirname(page),ref);
-  if(NEVER.includes(file))return '/* '+file+' není součástí balíku */';
   if(file.startsWith('zx/vendor/')&&!fs.existsSync(ROOT+'/'+file))throw new Error('Chybí '+file+': spusť python3 zx/fetch-assets.py');
   if(!(file in files))files[file]=make(file);
   return '@@FILE:'+file+'@@';
@@ -118,6 +114,12 @@ ${license('optional/math/vendor/KATEX-LICENSE.txt')}
 
 MinZX (David Crespo Tascón) a Z80 (Molly Howell):
 ${license('zx/vendor/LICENSE')}
+
+OpenSE BASIC 3.2.1 (ZX ROM, beze změn): (c) 1981 Nine Tiles Networks Ltd, 2011-2020 Source Solutions, Inc.
+GPL-2.0-or-later nebo CC BY-SA 3.0, https://creativecommons.org/licenses/by-sa/3.0/
+Zdroják a texty licencí: https://github.com/zbyso23/MD.js/tree/ultra/zx/roms/opense-basic
+
+${license('optional/pc/licenses/DEBUG-LICENSE.txt')}
 -->
 <html lang="cs"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>MD.js Ultra</title>
 <style>html,body{margin:0;height:100%;overflow:hidden;background:#091222}iframe{display:block;width:100%;height:100%;border:0}</style></head><body>

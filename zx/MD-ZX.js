@@ -61,6 +61,39 @@ function makeDownload(filename,bytes){
   const a=document.createElement('a');a.href=url;a.download=filename;
   document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);
 }
+// Upstream ZXKeyboard zná jen fyzické klávesy. Tady dostane pojmenované zdroje stisku (fyzická,
+// virtuální, makro), aby puštění jedné klávesy nepustilo tutéž drženou odjinud.
+const KEY_ALIASES={8:[16,48],37:[16,53],40:[16,54],38:[16,55],39:[16,56]};
+const TAP_MS=85; // Host skenuje klávesnici 50× za sekundu, kratší klepnutí by přehlédl.
+function extendKeyboard(Keyboard){
+  const proto=Keyboard.prototype;
+  if(proto.setSource)return;
+  proto._mdzxUpdate=function(){
+    for(const port of this.kbports)this.kbbits[port]=0xFF;
+    for(const codes of this._mdzxSources.values())for(const code of codes){
+      const key=this.kctable[code];
+      if(key)this.kbbits[key[0]]&=~(1<<key[1])&0xFF;
+    }
+  };
+  proto.setSource=function(source,codes,down){
+    if(!this._mdzxSources)this._mdzxSources=new Map();
+    if(down)this._mdzxSources.set(source,codes.slice());else this._mdzxSources.delete(source);
+    this._mdzxUpdate();
+  };
+  proto.pressVirtual=function(code,down,pointer){
+    const source='virtual:'+code+':'+pointer;
+    if(down){this.setSource(source,[code],true);return;}
+    const held=this._mdzxSources&&this._mdzxSources.get(source);
+    if(held)setTimeout(()=>{if(this._mdzxSources.get(source)===held)this.setSource(source,[],false);},TAP_MS);
+  };
+  proto.releaseAll=function(){this._mdzxSources=new Map();this._mdzxUpdate();};
+  proto._onKey=function(keyCode,down){
+    const codes=KEY_ALIASES[keyCode]||[keyCode];
+    if(!codes.every(code=>code in this.kctable))return false;
+    this.setSource('physical:'+keyCode,codes,down);
+    return true;
+  };
+}
 function mount(host){
   if(!host||!host.appendChild)throw new TypeError('Need DOM container');
   if(host.dataset.mdzxMounted==='true')return null;
@@ -102,6 +135,7 @@ function mount(host){
     }}finally{kb.setSource('keyword-macro',[],false);keyMacroBusy=false;}
     return true;
   }
+  canvas.addEventListener('blur',()=>{if(machine&&machine._keyb&&machine._keyb.releaseAll&&!keyMacroBusy)machine._keyb.releaseAll();});
   // Browser accelerator capture is best effort only: tabs/OS may reserve them.
   canvas.addEventListener('keydown',e=>{
     const reserved=e.key==='F5'||(e.ctrlKey&&['r','w'].includes(e.key.toLowerCase()));
@@ -175,7 +209,8 @@ function mount(host){
   let machine=null,ready=false,booting=false,paused=false,tape=null,disposed=false;
   let bootTimer=null;
   let pendingSNA=null,scrPreview=null;
-  let romOverride=null,pendingJSON=null;
+  // Přibalená OpenSE BASIC ROM; vlastní ROM ji před startem nahradí.
+  let romOverride=typeof root.MDUltraZxEmbeddedROM==='string'?Uint8Array.from(root.atob(root.MDUltraZxEmbeddedROM),c=>c.charCodeAt(0)):null,pendingJSON=null;
   const rt=root.MDUltraRuntime;
   const ZX_KEY='mdjs-ultra:zx:48k';
   let fullFallback=false;
@@ -275,7 +310,7 @@ function mount(host){
     if(booting)return;
     booting=true;say('BOOTING · loading 16 KiB ROM');
     try{
-      ensureCore();machine=new root.MinZX(canvas.id);
+      ensureCore();extendKeyboard(root.ZXKeyboard);machine=new root.MinZX(canvas.id);
       if(romOverride)machine._mdzxRomBytes=romOverride.slice();
       // Trap standard ROM loader calls only (compatibility still unverified).
       const run=machine.cpu.run_instruction.bind(machine.cpu);
