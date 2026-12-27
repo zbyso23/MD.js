@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="cs"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>MD.js v hospodě</title>
+<link rel="stylesheet" href="../MD.css">
+<style>
+body{margin:0;background:#e9dcc3;font:16px system-ui,sans-serif;color:#2f2114}
+.pult{position:sticky;top:0;z-index:5;display:flex;flex-wrap:wrap;gap:10px 14px;align-items:center;padding:12px 20px;background:#3b2413;color:#fff3d9}
+.pult a{color:#f7d58a;margin-right:auto}
+.pult button{font:600 15px system-ui,sans-serif;padding:9px 16px;border:0;border-radius:8px;background:#f2b632;color:#2f1c0c;cursor:pointer}
+.pult button.voda{background:#cfe6ee}
+.pult button:disabled{opacity:.5;cursor:default}
+.pult button:focus-visible{outline:3px solid #fff}
+#ucet{font:600 15px ui-monospace,monospace;min-width:9em}
+#papir{max-width:800px;margin:28px auto 60px;padding:14px 34px 34px;background:#fffdf7;border-radius:8px;box-sizing:border-box}
+#papir :is(h1,h2,p,li,blockquote,table,figure){transition:transform .6s}
+@media(max-width:600px){#papir{margin:12px;padding:8px 16px 20px}}
+@media(prefers-reduced-motion:reduce){#papir *{transition:none!important}}
+</style></head><body>
+<div class="pult"><b>MD.js v hospodě</b><a href="../index.html">← Domů</a><span id="ucet" role="status"></span>
+<button id="pivo" type="button">Ještě jedno 🍺</button><button id="voda" class="voda" type="button">Vystřízlivět</button></div>
+<article id="papir" class="md-root" data-md-theme="light"></article>
+<script src="../MD.js"></script><script src="../MD-diagrams.js"></script><script src="../MD-Charts.js"></script><script src="../MD-docux.js"></script><script src="../MD-UX.js"></script>
+<script>
+(function(){
+'use strict';
+const MAX=10;
+const HLASKY=[
+ 'Jsem střízlivý parser. Vstup beru vážně a výstup escapuju.',
+ 'Jedno k obědu. Na výkon to nemá vliv, mám na to benchmark.',
+ 'Mně to parsuje úplně normálně.',
+ 'Víte, co je hezké? Tabulky. Tabulky jsou hezké.',
+ 'Já nejsem opilý, já jsem *extended mode*.',
+ 'Kdo potřebuje framework? Já nikdy nepotřeboval nikoho!',
+ 'Mermaid mi neodepsala. Já jsem jí přitom kreslil šipky.',
+ 'Hele, poslouchej. Poslouchej. HTML je taky jenom člověk.',
+ 'Zavolám Reactu. Ne, počkej, já mu fakt zavolám.',
+ 'Kde mám druhou hvězdičku? Měl jsem dvě hvězdičky.',
+ 'Segmentation fault. A to ani nejsem v céčku.'];
+const zdroj=n=>`# Výroční zpráva parseru
+
+> ${HLASKY[n]}
+
+## Shrnutí
+
+Dokument je **stabilní**, struktura je *přehledná* a všechny nadpisy stojí rovně. Parser pracuje offline, bez závislostí a bez zbytečných řečí.
+
+- Odstavce drží pohromadě.
+- Seznamy mají odrážky na správném místě.
+- Autor dokumentu půjde brzy domů.
+
+## Naměřené hodnoty
+
+| Ukazatel | Stav |
+| --- | --- |
+| Vypitá piva | ${n} |
+| Závislosti v package.json | 0 |
+| Závislosti ostatní | ${n<3?'0':n<7?'nechci o tom mluvit':'jedna, zlatavá'} |
+
+~~~chart
+type: line
+title: Sebevědomí parseru
+y: Sebevědomí
+x: Počet piv
+data:
+${Array.from({length:n+1},(_,i)=>i+': '+(10+i*i*9)).join('\n')}
+~~~
+
+## Další postup
+
+~~~mermaid
+flowchart LR
+ A[Poslední pivo] --> B{Opravdu poslední?}
+ B -->|Ano| C[Domů]
+ B -->|Ne| D[Ještě jedno]
+~~~
+
+${n>=MAX?'Zavíráme. Parser usnul na stole, prosíme tiše.':'Zpráva je připravena ke schválení.'}
+`;
+// Stejné pivo = stejné překlepy, ať se text nemění při každém vykreslení.
+function kostky(seed){let s=seed*7919+17;return()=>(s=(s*16807)%2147483647)/2147483647;}
+function opij(text,n){
+  if(n<2)return text;
+  const r=kostky(n);let blok=false;
+  return text.split('\n').map(radek=>{
+    if(radek.startsWith('~~~')){blok=!blok;return radek;}
+    if(blok||radek[0]==='|')return radek;
+    return radek.replace(/\p{L}+/gu,(slovo,pozice)=>{
+      const uHvezdy=radek[pozice-1]==='*'||radek[pozice+slovo.length]==='*';
+      if(n>=5&&r()<n*.07)slovo=slovo.normalize('NFD').replace(/[\u0300-\u036f]/g,'');
+      if(slovo.length>4&&r()<(n-1)*.045){const i=1+Math.floor(r()*(slovo.length-3));slovo=slovo.slice(0,i)+slovo[i+1]+slovo[i]+slovo.slice(i+2);}
+      if(n>=4&&r()<n*.02)slovo=slovo.replace(/[aeiouyáéíóúůý]/i,m=>m+m.toLowerCase()+m.toLowerCase());
+      if(n>=6&&r()<n*.012&&!uHvezdy)slovo+=' *škyt*';
+      return slovo;
+    });
+  }).join('\n');
+}
+const papir=document.getElementById('papir'),ucet=document.getElementById('ucet'),pivo=document.getElementById('pivo'),voda=document.getElementById('voda');
+const md=new MD({mode:'extended'});
+let n=0;
+function nalej(){
+  md.mount(papir,opij(zdroj(n),n));
+  const r=kostky(n+50);
+  papir.querySelectorAll('h1,h2,p,li,blockquote,table,figure').forEach(e=>{
+    const sila=e.tagName==='LI'?.3:1;
+    if(n>2)e.style.transform=`rotate(${((r()-.5)*n*.55*sila).toFixed(2)}deg) translateX(${((r()-.5)*n*1.6).toFixed(1)}px)`;
+  });
+  ucet.textContent=n?'Účet: '+'|'.repeat(n).replace(/(.{5})(?=.)/g,'$1 '):'Účet: nic';
+  pivo.disabled=n>=MAX;pivo.textContent=n>=MAX?'Už nenaléváme':'Ještě jedno 🍺';
+  voda.disabled=n===0;
+}
+pivo.addEventListener('click',()=>{if(n<MAX){n++;nalej();}});
+voda.addEventListener('click',()=>{n=0;nalej();pivo.focus();});
+nalej();
+})();
+</script></body></html>
