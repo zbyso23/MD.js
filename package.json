@@ -4,6 +4,7 @@
   "private": true,
   "description": "Offline Markdown and EDU workbench with Micro R, KaTeX and MiniChem; no retro/Arduino emulators",
   "scripts": {
+    "build:ultra": "node tools/build-ultra.cjs",
     "build:standalone": "node tools/build-standalone.cjs",
     "test": "node --test test/*.test.js",
     "bench": "node test/performance.js",
