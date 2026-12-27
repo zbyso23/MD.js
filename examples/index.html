@@ -56,7 +56,7 @@ body.projector-view{background:#080e19}body.projector-view .mast,body.projector-
 </head>
 <body>
 <header class="mast"><div><h1>MD.js <span>Reborn</span> <small>↗</small></h1><p>ARCTIC EDITION · PHASE 4.5 · Document UX · Vanilla ES6</p></div><span class="tag">ZERO IMPORTS · SVG-FIRST · LIGHT / DARK</span></header>
-<nav class="workbar" aria-label="Document tools"><a href="../index.html">⌂ Home</a><button id="nav-back" type="button">← Back</button><button id="nav-forward" type="button">Forward →</button><label class="preset" for="file-open">Open .md</label><input id="file-open" type="file" accept=".md,.markdown,.txt,text/markdown,text/plain" style="display:none"><button id="file-save" type="button">Save .md</button><button id="mode-editor" type="button">Editor</button><button id="mode-reader" type="button">Reader</button><button id="mode-projector" type="button">Projector</button><button id="mode-print" type="button">Print / PDF</button><span class="spacer"></span><span class="notice" id="doc-name">Untitled.md</span></nav><main>
+<nav class="workbar" aria-label="Document tools"><a href="../index.html">⌂ Home</a><button id="nav-back" type="button">← Back</button><button id="nav-forward" type="button">Forward →</button><label class="preset" for="file-open">Open .md</label><input id="file-open" type="file" accept=".md,.markdown,.txt,text/markdown,text/plain" style="display:none"><button id="file-save" type="button">Save .md</button><button id="export-reader" type="button">Export as Reader</button><button id="mode-editor" type="button">Editor</button><button id="mode-reader" type="button">Reader</button><button id="mode-projector" type="button">Projector</button><button id="mode-print" type="button">Print / PDF</button><span class="spacer"></span><span class="notice" id="doc-name">Untitled.md</span></nav><main>
   <section class="pane" aria-label="Editor Markdown">
     <div class="pane-head"><span>01 — Markdown editor</span><button id="reset" type="button">Obnovit ukázku</button></div>
     <textarea id="source" spellcheck="false" aria-label="Zdroj Markdown"></textarea>
@@ -64,7 +64,7 @@ body.projector-view{background:#080e19}body.projector-view .mast,body.projector-
   </section>
   <section class="pane" aria-label="Náhled Markdown"><div class="pane-head"><span>02 — Reader / Live preview</span><span id="status" role="status" aria-live="polite">Ready</span></div><div class="preview-wrap"><article id="preview" class="md-root" data-md-theme="light"></article></div></section>
 </main>
-<script src="../MD.js"></script><script src="../MD-diagrams.js"></script><script src="../MD-Charts.js"></script><script src="../MD-docux.js"></script><script src="../MD-UX.js"></script>
+<script src="../MD.js"></script><script src="../MD-diagrams.js"></script><script src="../MD-Charts.js"></script><script src="../MD-docux.js"></script><script src="../MD-UX.js"></script><script src="../MD-Export.js"></script>
 <script>
 'use strict';
 const samples = {
@@ -507,7 +507,12 @@ $('file-open').onchange=async e=>{const f=e.target.files[0];if(!f)return;if(f.si
 function stamp(){const d=new Date();return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0'),String(d.getHours()).padStart(2,'0'),String(d.getMinutes()).padStart(2,'0'),String(d.getSeconds()).padStart(2,'0')].join('');}
 $('file-save').onclick=()=>{const original=(currentDocumentName||'Untitled.md').replace(/\.(md|markdown|txt)$/i,'').replace(/[^a-zA-Z0-9._-]/g,'_').slice(0,75)||'Untitled';const name=original+'_'+stamp()+'.md';const url=URL.createObjectURL(new Blob([source.value],{type:'text/markdown;charset=utf-8'}));const a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),2000);};
 function setMode(mode){document.body.classList.toggle('reader-view',mode==='reader');document.body.classList.toggle('projector-view',mode==='projector');$('mode-editor').setAttribute('aria-pressed',String(mode==='editor'));$('mode-reader').setAttribute('aria-pressed',String(mode==='reader'));$('mode-projector').setAttribute('aria-pressed',String(mode==='projector'));redraw();}
-$('mode-editor').onclick=()=>setMode('editor');$('mode-reader').onclick=()=>setMode('reader');$('mode-projector').onclick=()=>setMode('projector');$('mode-print').onclick=()=>{redraw();window.print();};setMode('editor');
+$('mode-editor').onclick=()=>setMode('editor');$('mode-reader').onclick=()=>setMode('reader');$('mode-projector').onclick=()=>setMode('projector');$('mode-print').onclick=()=>{redraw();window.print();};
+// Dokument vložený exportem "Export as Reader"; obal si přes MDJS_GET_DOCUMENT bere rozpracovaný text.
+if(window.MDJS_DOCUMENT){source.value=window.MDJS_DOCUMENT.markdown;currentDocumentName=window.MDJS_DOCUMENT.name;$('doc-name').textContent=currentDocumentName;}
+window.MDJS_GET_DOCUMENT=()=>({markdown:source.value,name:currentDocumentName});
+$('export-reader').onclick=()=>MDExport.open({getDocument:window.MDJS_GET_DOCUMENT});
+setMode('editor');
 
 </script>
 
@@ -517,6 +522,7 @@ $('mode-editor').onclick=()=>setMode('editor');$('mode-reader').onclick=()=>setM
 <script src="../optional/math/vendor/katex.min.js"></script>
 <script src="../optional/math/minichem.js"></script>
 <script src="../optional/math/math.js"></script>
+<script>MDMathPlugin.render(document.getElementById('preview'));</script>
 <script src="../MD-Encyclopedia.js"></script>
 </body>
 </html>

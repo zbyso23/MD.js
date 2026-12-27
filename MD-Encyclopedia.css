@@ -97,3 +97,7 @@
  .md-ency-window[data-ency-theme="dark"] .md-root pre.md-code{background:#f5f5f5!important;color:#111!important}
  .md-ency-window[data-ency-theme="dark"] .md-root pre.md-code span{color:#111!important;background:transparent!important}
 }
+
+/* Na celé obrazovce nepřekáží, F2 funguje dál. Atribut nastavuje obal exportovaného Readeru. */
+:fullscreen .md-ency-trigger,:root[data-mdjs-fullscreen] .md-ency-trigger{display:none!important}
+:root:has([data-md-fullscreen="fallback"]) .md-ency-trigger{display:none!important}
