@@ -225,7 +225,7 @@ V emulátoru běží souboj kolem 33 obrázků za sekundu, v nejhorších chvíl
 
 ### V2 Lite v Atari 7800 Dream
 
-Všechny příkazy V2 a 128 KB, z toho 72 KB na assety. Má jediný profil 6: 160×192, 12 barev a pozadí. Obraz čte MARIA rovnou z karty, SET_TARGET nemá účinek. Registry jsou na `$200031–$20003F`, proudy slov na `$200040` a `$200060`, podrobnosti v [`docs/TECH_SPEC.md`](../../docs/TECH_SPEC.md), kapitola 15. V `demo/dream/` je zkouška postav ze STINY, sestaví a změří ji `node trial.cjs`.
+Všechny příkazy V2 a 128 KB, z toho 72 KB na assety. Má jediný profil 6: 160×192, 12 barev a pozadí. Obraz čte MARIA rovnou z karty, SET_TARGET nemá účinek. Registry jsou na `$200031–$20003F`, proudy slov na `$200040` a `$200060`, podrobnosti v [`docs/TECH_SPEC.md`](../../docs/TECH_SPEC.md), kapitola 15. V `demo/dream/` je hra STINY pro 7800, sestaví ji `node build.cjs`. Pravidla, kamery a postavy má společné s Amigou (`demo/amiga/duel.h`).
 
 ### Ověřit na skutečné Amize
 

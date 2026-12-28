@@ -785,16 +785,17 @@ Dream je smyšlené rozšíření ([`DREAM.md`](../optional/a7800/DREAM.md)) s 6
 
 Barva `p` je registr MARIE `$20 + p`. Barvy 0, 4, 8 a 12 ukážou pozadí, zbývá tedy **12 barev** a 4, 8 a 12 se hodí jako klíč. Pixel je dvakrát širší než vysoký a SET_CAMERA má jen jedno ohnisko. Program proto násobí první řádek VIEW poměrem stran a složku x světla dělí stejným číslem.
 
-**Změřeno** na zkoušce `optional/g3p/demo/dream/`: tři pozadí 160×144, masky nábytku a obě postavy ze STINY s 950 trojúhelníky.
+**Změřeno** na postavách ze STINY (950 trojúhelníků), pozadí 160×144 a masky nábytku, v emulátoru:
 
 | | |
 |---|---:|
-| Obrázků za sekundu | 60 |
+| Samotné kreslení | 60 obrázků za sekundu |
 | Zaneprázdněná karta (25 MHz) | 62 % |
 | 68000 čeká | 68 % |
-| Paměť assetů pro jednu místnost | nejvýš 68 ze 72 KB |
+| Celá hra | 50 (víc nedovolí pravidla, počítají v krocích po 1/50 s) |
+| Paměť assetů pro jednu místnost | nejvýš 71 942 z 73 728 B |
 
-Je to jedna místnost bez pravidel hry a zvuku, v emulátoru. **Na čip** stačí 128 KB, tedy 64 bloků ECP5 a typ LFE5U-45 bez vnější paměti.
+Hra je v `optional/g3p/demo/dream/`. **Na čip** stačí 128 KB, tedy 64 bloků ECP5 a typ LFE5U-45 bez vnější paměti.
 
 ## 16. Co není rozhodnuté
 
