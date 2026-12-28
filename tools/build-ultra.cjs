@@ -95,7 +95,7 @@ function shell(){
       .replace(/<head>/i,()=>'<head><script>('+pack.bridge+')('+args+')</scr'+'ipt>');
     // Nový rámec pokaždé, aby historii prohlížeče řídil jen hash.
     const next=document.createElement('iframe');
-    next.title='MD.js';next.allow='fullscreen; clipboard-write; clipboard-read; autoplay; gamepad';
+    next.title='MD.js';next.allow='fullscreen *; clipboard-write *; clipboard-read *; autoplay *; gamepad *; midi *';
     next.addEventListener('load',()=>{document.title=next.contentDocument.title||'MD.js';next.contentWindow.focus();});
     next.srcdoc=html;
     if(frame)frame.replaceWith(next);else document.body.append(next);

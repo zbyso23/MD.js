@@ -90,7 +90,7 @@ function machinePage(host,config){
  const extra=[];
  if(config.midi){
   const list=make('select',{ariaLabel:'MIDI výstup',hidden:true}),connect=button('🎹 Zapnout MIDI','Připojí MIDI nástroje přes WebMIDI',async()=>{
-   if(!root.navigator.requestMIDIAccess)throw new Error('Tenhle prohlížeč WebMIDI nemá (umí ho Chrome, Edge a Firefox)');midiAccess=await root.navigator.requestMIDIAccess({sysex:false});
+   midiAccess=await IO.midiAccess();
    const refresh=()=>{const old=list.value;list.replaceChildren(new root.Option('MIDI výstup: žádný',''),...[...midiAccess.outputs.values()].map(o=>new root.Option('MIDI výstup: '+o.name,o.id)));list.value=old;if(!list.value)list.selectedIndex=list.options.length>1?1:0;midiOut=midiAccess.outputs.get(list.value)||null;for(const i of midiAccess.inputs.values())i.onmidimessage=e=>{if(machine&&running)machine.midi.rx.push(...e.data);};};
    midiAccess.onstatechange=refresh;refresh();list.hidden=false;connect.hidden=true;say('MIDI zapnuté: '+midiAccess.inputs.size+' vstupů, '+midiAccess.outputs.size+' výstupů');
   });

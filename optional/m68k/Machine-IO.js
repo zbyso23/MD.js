@@ -78,8 +78,20 @@ class FloppySound{
  silence(){for(const d of [0,1])if(this.motors[d]){this.motors[d].s.stop();this.motors[d]=null;}}
 }
 // --- joysticks: bits 1 up, 2 down, 4 left, 8 right, 128 fire; second button separately
+// In index-ultra.html the page lives in a frame that may not be allowed to use gamepads or MIDI (file://),
+// so the outer window is asked too. A refusal must never stop the machine.
+const hosts=()=>{const list=[root];try{if(root.parent&&root.parent!==root&&root.parent.navigator)list.push(root.parent);}catch(_){/* jiný původ */}return list;};
+let padHost=null;
+function padList(){
+ for(const h of padHost?[padHost]:hosts())try{if(!h.navigator.getGamepads)continue;const l=[...h.navigator.getGamepads()];padHost=h;return l;}catch(_){padHost=null;}
+ return [];
+}
+async function midiAccess(){
+ let error=null;for(const h of hosts())if(h.navigator.requestMIDIAccess)try{return await h.navigator.requestMIDIAccess({sysex:false});}catch(e){error=e;}
+ throw error?new Error('Prohlížeč MIDI nepovolil: '+error.message):new Error('Tenhle prohlížeč WebMIDI nemá (umí ho Chrome, Edge a Firefox)');
+}
 function readPads(){
- const list=root.navigator&&root.navigator.getGamepads?[...root.navigator.getGamepads()].filter(p=>p&&p.connected):[];
+ const list=padList().filter(p=>p&&p.connected);
  return list.slice(0,2).map(p=>{const b=i=>p.buttons[i]&&p.buttons[i].pressed,x=p.axes[0]||0,y=p.axes[1]||0;
   return {id:p.id,bits:(y<-0.45||b(12)?1:0)|(y>0.45||b(13)?2:0)|(x<-0.45||b(14)?4:0)|(x>0.45||b(15)?8:0)|(b(0)||b(2)||b(5)||b(7)?128:0),second:!!(b(1)||b(3))};});
 }
@@ -95,6 +107,6 @@ class MidiPort{
   if(this.data.length===need){this.send([this.status,...this.data]);this.data=[];if(this.status>=0xf0)this.status=0;}
  }
 }
-const api={AMIGA_KEYS,ATARI_KEYS,embedded,readDisk,decodeMSA,unzip,AudioOut,FloppySound,readPads,MidiPort};
+const api={AMIGA_KEYS,ATARI_KEYS,embedded,readDisk,decodeMSA,unzip,AudioOut,FloppySound,readPads,midiAccess,MidiPort};
 if(typeof module!=='undefined'&&module.exports)module.exports=api;root.MDMachineIO=api;
 })(typeof window!=='undefined'?window:globalThis);
