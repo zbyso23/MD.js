@@ -16,3 +16,13 @@
 2. **8 bitů:** jedno jádro 6502/6510 pro C64, 130XE i 7800, ověřené proti SingleStepTests. Potom čipy VIC-II a SID, ANTIC, GTIA a POKEY, nakonec MARIA a TIA.
 3. **Nástroje na osmibitech** (ZX, 130XE, C64, 7800): editor, debugger, projekt v JSON a zápis na kazetu, disketu nebo cartridge jako u céčka na ST a Amize. Nejdřív vestavěný asembler s překladačem pro Z80 a 6502, potom céčko s generátorem kódu pro oba procesory. Hotové až po C64, 130XE a 7800, aby to dostaly všechny najednou.
 4. **Atari 7800 zvlášť:** program se uloží jako běžná cartridge `.a78` (i holý `.bin`) nebo jako projekt v JSON a obojí se dá zase načíst.
+
+## Atari 7800 Dream
+
+Vlastní rozšíření na dvířkách v boku konzole: 68000, 128 KB, dva POKEY, DAC s dekodérem ADPCM. Specifikace: `optional/a7800/DREAM.md`. Pořadí: 7800 a Legacy demo, Dream a jeho demo, pak hry.
+
+## Společné studio pro osmibity
+
+Jedno vývojové prostředí pro 7800, Dream, Atari XE, C64 a později ZX: editor, assembler 6502/Z80/68000, céčko, debugger obou procesorů naráz, projekt v JSON a export do běžných formátů (`.a78`, `.bin`, `.prg`, `.xex`, `.tap`).
+
+Záložka MARIA: editor spritů v režimech 160 a 320, palety s náhledem skutečných barev, skládání zón a display listů a ukazatel, kolik času DMA na každém řádku zbývá. Pro C64 a Atari XE stejná záložka s jejich sprity a znaky.
