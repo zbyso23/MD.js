@@ -6,7 +6,7 @@ const memory={get(k,d){try{return root.localStorage.getItem(k)??d;}catch(_){retu
 /* config: {id, keys, models:[{id,label,rom}], ram:[{value,label}], create({model,ram,rom,rate}), extensions, accept, demo, demoName, midi, romLabel, romSizes, size(m)} */
 function machinePage(host,config){
  const key=n=>'mdjs-'+config.id+'-'+n,out=new IO.AudioOut(),drive=new IO.FloppySound(out);out.setVolume(+memory.get(key('volume'),80)/100);drive.setVolume(+memory.get(key('drive'),50)/100);
- let machine=null,running=false,raf=0,due=0,last=0,frames=0,shown=0,starting=0,customRom=null,demoData=null,padBits=[0,0],keyJoy=0,midiAccess=null,midiOut=null,image=null;
+ let machine=null,soundRate=44100,usedRom=null,running=false,raf=0,due=0,last=0,frames=0,shown=0,starting=0,customRom=null,demoData=null,padBits=[0,0],keyJoy=0,midiAccess=null,midiOut=null,image=null;
  const disks=[null,null],held=new Set();
  const select=(items,label)=>{const s=make('select',{ariaLabel:label});for(const i of items)s.append(new root.Option(i.label,i.value??i.id));return s;};
  const model=select(config.models,'Model'),ram=select(config.ram,'Paměť');if(config.models.length<2)model.hidden=true;model.value=memory.get(key('model'),config.models[0].id);ram.value=memory.get(key('ram'),config.defaultRam);if(config.ram.length<2)ram.hidden=true;if(!model.value)model.selectedIndex=0;if(!ram.value)ram.value=config.defaultRam;
@@ -36,13 +36,36 @@ function machinePage(host,config){
  async function rom(){if(config.noRom)return null;if(customRom)return customRom;const m=config.models.find(m=>m.id===model.value)||config.models[0];return m.data||(m.data=await IO.embedded(m.rom()));}
  async function boot(){
   const mine=++starting;stop('Zapínám…');drive.silence();const image0=await rom();if(mine!==starting)return;
-  const m=config.create({model:model.value,ram:+ram.value,rom:image0,rate:out.ctx?out.ctx.sampleRate:44100});machine=null;
+  soundRate=out.ctx?out.ctx.sampleRate:44100;usedRom=image0;const m=config.create({model:model.value,ram:+ram.value,rom:image0,rate:soundRate});machine=null;
   if(config.demo&&demoData===null&&!disks[0]){demoData=await IO.embedded(config.demo);if(mine!==starting)return;insert(0,demoData.slice(),config.demoName);}
-  machine=m;disks.forEach((d,n)=>{if(d)m.insert(n,d.data,d.name);});m.onFloppy=(...a)=>drive.event(...a);
-  if(config.midi){const port=new IO.MidiPort(msg=>{if(midiOut)try{midiOut.send(msg);}catch(_){/* odpojený nástroj */}});m.midiOut=v=>port.byte(v);}
-  canvas.width=m.width;canvas.height=m.pixels.length/m.width>=400&&config.size?config.size(m):m.height;image=null;padBits=[0,0];keyJoy=0;held.clear();
+  disks.forEach((d,n)=>{if(d)m.insert(n,d.data,d.name);});connect(m);
   if(disks[0]&&!config.quiet&&drive.ready())drive.event('insert',0);run();
  }
+ function connect(m){
+  machine=m;m.onFloppy=(...a)=>drive.event(...a);
+  if(config.midi){const port=new IO.MidiPort(msg=>{if(midiOut)try{midiOut.send(msg);}catch(_){/* odpojený nástroj */}});m.midiOut=v=>port.byte(v);}
+  canvas.width=m.width;canvas.height=m.pixels.length/m.width>=400&&config.size?config.size(m):m.height;image=null;padBits=[0,0];keyJoy=0;held.clear();
+ }
+ // --- the whole machine as a JSON file: model, inserted media, state, and what the page around adds
+ const State=root.MDMachineState,romsOf=image0=>[image0];
+ async function snapshot(){
+  if(!machine)throw new Error('Stroj neběží, není co uložit');const was=running;stop();let state;const extra=config.snapshotExtra?config.snapshotExtra():undefined,media=disks.map(d=>d&&{name:d.name,data:State.to64(d.data)});
+  try{state=State.save(machine,{roms:romsOf(usedRom)});}finally{if(was)run();}
+  return {format:State.FORMAT,version:1,machine:config.id,title:config.title,saved:new Date().toISOString(),model:model.value,ram:+ram.value,rate:soundRate,rom:State.hash(usedRom),media,state:await State.pack(state),...(extra?{extra}:{})};
+ }
+ async function restore(o){
+  if(!o||o.format!==State.FORMAT||typeof o.machine!=='string')throw new Error('Tohle není snapshot stroje z MD.js');if(o.machine!==config.id)throw new Error('Snapshot patří jinému stroji: '+(o.title||o.machine));if(o.version!==1)throw new Error('Snapshot je z novější verze MD.js');
+  if(![...model.options].some(q=>q.value===String(o.model))||![...ram.options].some(q=>+q.value===o.ram)||!(o.rate>=3000&&o.rate<=768000))throw new Error('Snapshot má model, který tahle stránka nezná');
+  const mine=++starting,state=await State.unpack(o.state),old=[model.value,ram.value];model.value=o.model;ram.value=o.ram;let m,list;
+  try{
+   const image0=await rom();if(mine!==starting)return;if(State.hash(image0)!==o.rom)throw new Error('Snapshot vznikl s jinou ROM. Nejdřív načti stejnou ROM a zkus to znovu.');
+   m=config.create({model:o.model,ram:o.ram,rom:image0,rate:o.rate,restoring:true});list=disks.map((_,n)=>{const d=Array.isArray(o.media)&&o.media[n];return d?{name:String(d.name).slice(0,80),data:State.from64(d.data)}:null;});list.forEach((d,n)=>{if(d)m.insert(n,d.data,d.name);});State.load(m,state,{roms:romsOf(image0)});
+   stop('Načítám…');drive.silence();soundRate=o.rate;usedRom=image0;
+  }catch(e){[model.value,ram.value]=old;throw e;}
+  list.forEach((d,n)=>{disks[n]=d;if(drives[n])drives[n].name.textContent=d?d.name:'prázdná';});if(config.restoreExtra)config.restoreExtra(o.extra);connect(m);paint();run();say('Stav načtený, pokračuje přesně tam, kde byl uložený'+(out.on?'.':'. Zvuk zapneš tlačítkem.'));
+ }
+ const stateInput=make('input',{type:'file',accept:'.json,application/json',hidden:true});stateInput.addEventListener('change',async()=>{const f=stateInput.files[0];stateInput.value='';if(!f)return;try{if(f.size>67108864)throw new Error('Soubor je moc velký');let o;try{o=JSON.parse(await f.text());}catch(_){throw new Error('Soubor není platný JSON');}await restore(o);screen.focus({preventScroll:true});}catch(e){fail(e);}});
+ const saveState=async()=>{const o=await snapshot(),u=root.URL.createObjectURL(new Blob([JSON.stringify(o)],{type:'application/json'})),file='mdjs-'+config.id+'-'+o.saved.slice(0,16).replace(/[:T]/g,'-')+'.json';make('a',{href:u,download:file}).click();setTimeout(()=>root.URL.revokeObjectURL(u),1000);say('Stav uložený do '+file);};
  function paint(){
   if(!image||image.width!==machine.width||image.height!==canvas.height){image=pixels.createImageData(machine.width,canvas.height);image.view=new Uint32Array(image.data.buffer);}
   image.view.set(machine.pixels.subarray(0,image.view.length));pixels.putImageData(image,0,0);
@@ -58,7 +81,7 @@ function machinePage(host,config){
    due+=Math.min(200,now-last)*(config.fps||FPS)/1000;last=now;joysticks();let n=0;
    if(out.on){if(out.queued>0.14&&due>0)due=Math.min(due,0.99);else if(out.queued<0.05&&due<1)due=1;}
    const begin=root.performance.now();
-   while(due>=1&&n<8){due--;machine.runFrame();n++;const [l,r]=machine.takeAudio();if(out.on)out.push(l,r);if(root.performance.now()-begin>45){due=0;break;}}
+   while(due>=1&&n<8){due--;machine.runFrame();n++;const [l,r]=machine.takeAudio();if(out.on)out.push(l,r,soundRate);if(root.performance.now()-begin>45){due=0;break;}}
    if(n){frames+=n;paint();}
    if(now-shown>1000){const fps=Math.round(frames*1000/(now-shown));frames=0;shown=now;lights.textContent=(config.light?config.light(machine):'')+' '+fps+' fps'+(out.on?'':' · 🔇 zvuk zapneš tlačítkem');}
    if(machine.cpu.halted){stop('Procesor se zastavil po dvojité chybě. Zkus Reset.');}
@@ -100,11 +123,11 @@ function machinePage(host,config){
   list.addEventListener('change',()=>{midiOut=midiAccess.outputs.get(list.value)||null;});extra.push(connect,list);
  }
  host.append(
-  make('div',{className:'m68-bar'},powerButton,pause,button('↻ Reset',(config.noSave?'Vypne a zapne stroj, vložený program zůstane':'Vypne a zapne stroj, diskety zůstanou'),boot),model,ram,button('⛶ Celá obrazovka','Obraz přes celou obrazovku',()=>{const p=screen.requestFullscreen&&screen.requestFullscreen();screen.focus();return p;})),
+  make('div',{className:'m68-bar'},powerButton,pause,button('↻ Reset',(config.noSave?'Vypne a zapne stroj, vložený program zůstane':'Vypne a zapne stroj, diskety zůstanou'),boot),model,ram,...(State?[button('💾 Uložit stav','Stáhne snapshot celého stroje jako JSON, i s vloženým programem',saveState),button('📂 Načíst stav','Načte snapshot JSON a pokračuje od stejného místa',()=>stateInput.click()),stateInput]:[]),button('⛶ Celá obrazovka','Obraz přes celou obrazovku',()=>{const p=screen.requestFullscreen&&screen.requestFullscreen();screen.focus();return p;})),
   screen,make('div',{className:'m68-foot'},status,lights),
   make('div',{className:'m68-bar'},...drives.map(d=>d.box),config.demo?button(config.demoLabel||'📼 Naše demo',config.demoTitle||'Spustí naše demo MD.js ULTRA',async()=>{demoData=demoData||await IO.embedded(config.demo);insert(0,demoData.slice(),config.demoName);await out.start();powerButton.hidden=true;await boot();screen.focus({preventScroll:true});}):'',...(config.programs||[]).map(p=>button(p.label,p.title,async()=>{insert(0,(await IO.embedded(p.data)).slice(),p.name);await out.start();powerButton.hidden=true;await boot();screen.focus({preventScroll:true});}))),
   make('div',{className:'m68-bar'},slider('🔊 Hlasitost','volume',memory.get(key('volume'),80),v=>out.setVolume(v)),config.quiet?'':slider('💾 Zvuk disketovky','drive',memory.get(key('drive'),50),v=>drive.setVolume(v)),keyMode,pads,...extra,config.noRom?'':button(config.romLabel,'Použije vlastní ROM jen v této stránce',()=>romInput.click()),romInput));
- const api={focus:()=>screen.focus({preventScroll:true}),disk:n=>disks[n]&&disks[n].data,async power(){await out.start().catch(()=>{});powerButton.hidden=true;await boot();},get machine(){return machine;},out,drive,boot,run,stop,insert,get running(){return running;}};
+ const api={snapshot,restore,focus:()=>screen.focus({preventScroll:true}),disk:n=>disks[n]&&disks[n].data,async power(){await out.start().catch(()=>{});powerButton.hidden=true;await boot();},get machine(){return machine;},out,drive,boot,run,stop,insert,get running(){return running;}};
  boot().catch(fail);return api;
 }
 root.MDMachinePage=machinePage;

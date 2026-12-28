@@ -7,7 +7,7 @@ const TABLE=new Map();OPS.forEach(([n,m],code)=>{if(!TABLE.has(n))TABLE.set(n,{}
 const SIZE={imp:1,acc:1,imm:2,zp:2,zpx:2,zpy:2,izx:2,izy:2,rel:2,abs:3,abx:3,aby:3,ind:3};
 class AsmError extends Error{constructor(message,line){super('Řádek '+line+': '+message);this.line=line;}}
 /* instruction(op,arg,tools) replaces the 6502 by another processor, directives {'.name'(arg,tools)} add data of a machine */
-function assemble(source,{defines={},instruction=null,directives={}}={}){
+function assemble(source,{defines={},instruction=null,directives={},limit=65536}={}){
  let symbols=new Map(Object.entries(defines)),pc=0,line=0,scope='',final=false,unknown=false,chunks=[],lines=[];
  const fail=m=>{throw new AsmError(m,line);},name=n=>n[0]==='@'?scope+n:n;
  function evaluate(text){
@@ -24,7 +24,7 @@ function assemble(source,{defines={},instruction=null,directives={}}={}){
   const v=or();ws();if(i<text.length)fail('co je „'+text.slice(i)+'“?');if(miss)unknown=true;return {v,miss};
  }
  const split=s=>{const out=[];let q='',d=0,cur='';for(const c of s){if(q){cur+=c;if(c===q)q='';}else if(c==='"'){q=c;cur+=c;}else if(c==='('){d++;cur+=c;}else if(c===')'){d--;cur+=c;}else if(c===','&&!d){out.push(cur.trim());cur='';}else cur+=c;}if(cur.trim())out.push(cur.trim());return out;};
- const emit=(...bytes)=>{if(final){let c=chunks[chunks.length-1];if(!c||c.at+c.data.length!==pc)chunks.push(c={at:pc,data:[]});for(const b of bytes)c.data.push(b&255);}pc+=bytes.length;if(pc>65536)fail('program přetekl přes $FFFF');};
+ const emit=(...bytes)=>{if(final){let c=chunks[chunks.length-1];if(!c||c.at+c.data.length!==pc)chunks.push(c={at:pc,data:[]});for(const b of bytes)c.data.push(b&255);}pc+=bytes.length;if(pc>limit)fail('program přetekl přes $'+(limit-1).toString(16).toUpperCase());};
  const define=(n,v)=>{const k=name(n);if(final&&symbols.get(k)!==v)fail('„'+n+'“ se mezi průchody posunulo');if(!final&&seen.has(k))fail('„'+n+'“ už tady je');seen.add(k);if(symbols.get(k)!==v){symbols.set(k,v);changed=true;}if(n[0]!=='@')scope=n;};
  const tools={split,emit,fail,evaluate:t=>evaluate(t).v,define:(n,v)=>{const old=scope;define(n,v);scope=old;},get pc(){return pc;},get final(){return final;}};
  let changed=true,seen=new Set();const rows=source.split(/\r?\n/).map(s=>{let q='';for(let i=0;i<s.length;i++){if(q){if(s[i]===q)q='';}else if(s[i]==='"')q='"';else if(s[i]==="'"&&!/\w/.test(s[i-1]||''))i+=s[i+2]==="'"?2:1;else if(s[i]===';')return s.slice(0,i);}return s;});
@@ -34,13 +34,13 @@ function assemble(source,{defines={},instruction=null,directives={}}={}){
   rows.forEach((raw,index)=>{
    line=index+1;let s=raw.trim(),m;if(!s)return;
    while((m=/^(@?[a-z_]\w*)\s*:/i.exec(s))){define(m[1],pc);s=s.slice(m[0].length).trim();if(!s)return;}
-   if((m=/^\*\s*=\s*(.*)$/.exec(s))){pc=evaluate(m[1]).v&0xffff;return;}
+   if((m=/^\*\s*=\s*(.*)$/.exec(s))){pc=evaluate(m[1]).v&limit-1;return;}
    if((m=/^([a-z_]\w*)\s*=\s*(.*)$/i.exec(s))){const old=scope;define(m[1],evaluate(m[2]).v);scope=old;return;}
    m=/^(\.?\w+)\s*(.*)$/.exec(s);if(!m)fail('nerozumím „'+s+'“');const op=m[1].toLowerCase(),arg=m[2].trim();
    if(op[0]==='.'){
     if(op==='.byte'||op==='.text'||op==='.screen'){for(const a of split(arg)){if(a[0]==='"')for(const c of a.slice(1,-1)){const v=c.charCodeAt(0);emit(op==='.screen'?(v>=64&&v<96?v-64:v>=97&&v<123?v-96:v):v);}else{const {v}=evaluate(a);if(final&&(v<-128||v>255))fail('hodnota '+v+' není bajt');emit(v);}}return;}
     if(op==='.word'){for(const a of split(arg)){const v=evaluate(a).v;emit(v,v>>8);}return;}
-    if(op==='.res'){const [n,v]=split(arg).map(a=>evaluate(a).v);if(n<0||n>65536)fail('špatná délka');emit(...new Array(n).fill(v||0));return;}
+    if(op==='.res'){const [n,v]=split(arg).map(a=>evaluate(a).v);if(n<0||n>limit)fail('špatná délka');emit(...new Array(n).fill(v||0));return;}
     if(op==='.align'){const n=evaluate(arg).v;while(pc%n)emit(0);return;}if(directives[op]){directives[op](arg,tools);return;}fail('neznám '+op);
    }
    if(instruction){lines.push({line,at:pc});instruction(op,arg,tools);return;}

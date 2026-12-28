@@ -1,6 +1,6 @@
 | Entry points in the order of RUNTIME in MD-C68.js, interrupt stubs and the state block. GPL-3.0-only.
         .text
-        .irp f,start,finish,mul,div,mod,udiv,umod,cls,plot,point,line,box,circle,disc,print,big,number,color,raster,vsync,flip,key,joy,mousex,mousey,mouseb,sound,drum,rnd,sinus,ticks
+        .irp f,start,finish,mul,div,mod,udiv,umod,cls,plot,point,line,box,circle,disc,print,big,number,color,raster,vsync,flip,key,joy,mousex,mousey,mouseb,sound,drum,rnd,sinus,ticks,screen
         bra.w   rt_\f
         .endr
         .globl  vbl_entry,fast_fill,rt_mul

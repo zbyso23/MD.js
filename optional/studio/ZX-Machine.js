@@ -11,6 +11,8 @@ class Spectrum{
   const m=this;this.cpu={halted:false,get pc(){return m.core.getState().pc;},step(){m.step();}};this.blocks=null;this.keysDown=new Set();this.stick=0;this.reset();
  }
  reset(){this.mem.fill(0);this.mem.set(this.rom);this.t=0;this.frames=0;this.level=0;this.sound=0;this.frac=0;this.sum=0;this.length=0;this.at=0;this.ayAt=0;this.ayOwed=0;this.typed=[];this.queue=null;this.ay.reset();this.core.reset();this.ula.t=0;if(this.blocks)this.start();}
+ saveExtra(){return this.core.getState();}
+ loadExtra(s){this.core.setState(s);}
  // --- one instruction
  step(){
   this.first=true;const n=this.core.run_instruction();this.first=false;this.t+=this.core.is_halted()?Math.max(4,n):n;if(this.load){this.load=false;this.loadBytes();}

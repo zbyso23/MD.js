@@ -3,11 +3,11 @@
  * the debugger. int is 32 bits, short 16, char 8 (signed). Not supported: float, bit fields, unions, goto, struct by value.
  */
 (function(root){'use strict';
-const RUNTIME_ST=['start_','finish_','mul_','div_','mod_','udiv_','umod_','cls','plot','point','line','box','circle','disc','print','big','number','color','raster','vsync','flip','key','joy','mousex','mousey','mouseb','sound','drum','rnd','sinus','ticks'];
+const RUNTIME_ST=['start_','finish_','mul_','div_','mod_','udiv_','umod_','cls','plot','point','line','box','circle','disc','print','big','number','color','raster','vsync','flip','key','joy','mousex','mousey','mouseb','sound','drum','rnd','sinus','ticks','screen'];
 const LIBRARY_ST=`void cls(int c);void plot(int x,int y,int c);int point(int x,int y);void line(int x1,int y1,int x2,int y2,int c);void box(int x,int y,int w,int h,int c);
 void circle(int x,int y,int r,int c);void disc(int x,int y,int r,int c);void print(int x,int y,char*t,int c);void big(int x,int y,char*t,int c,int size);void number(int x,int y,int n,int c);
 void color(int i,int rgb);void raster(int i,short*table);void vsync(void);void flip(void);int key(void);int joy(void);int mousex(void);int mousey(void);int mouseb(void);
-void sound(int ch,int hz,int vol);void drum(void);int rnd(int n);int sinus(int a);int ticks(void);
+void sound(int ch,int hz,int vol);void drum(void);int rnd(int n);int sinus(int a);int ticks(void);char*screen(void);
 enum{KEY_UP=200,KEY_DOWN=201,KEY_LEFT=202,KEY_RIGHT=203,JOY_UP=1,JOY_DOWN=2,JOY_LEFT=4,JOY_RIGHT=8,JOY_FIRE=128,WIDTH=320,HEIGHT=200};`.replace(/\n/g,' ');
 class CError extends Error{constructor(message,line){super('řádek '+line+': '+message);this.line=line;this.plain=message;}}
 const T={void:{k:'void',size:1},char:{k:'int',size:1,signed:true},uchar:{k:'int',size:1},short:{k:'int',size:2,signed:true},ushort:{k:'int',size:2},int:{k:'int',size:4,signed:true},uint:{k:'int',size:4}};
@@ -41,8 +41,9 @@ function tokenize(text,line0=1,macros=new Map(),depth=0){
  return out;
 }
 
+/* link: machine code from an assembler {code, names: Map name -> offset}; prototypes without a body are looked up there, the result says asmAt */
 /* platform: another machine with its own library {macro, names (jump table), library (prototypes), code (base64), end (words after main)} */
-function compile(source,{target='st',platform=null}={}){
+function compile(source,{target='st',platform=null,link=null}={}){
  const RUNTIME=platform?platform.names:RUNTIME_ST,LIBRARY=platform?platform.library:LIBRARY_ST;
  const macros=new Map([[platform?platform.macro:target==='amiga'?'AMIGA':'ATARI',[{t:'num',v:1,line:0}]],['NULL',[{t:'num',v:0,line:0}]]]);
  const tokens=[...tokenize(LIBRARY,0).map(t=>({...t,line:0})),...tokenize(source,1,macros),{t:'end',line:source.split('\n').length}];let p=0;
@@ -327,18 +328,18 @@ function compile(source,{target='st',platform=null}={}){
  const mainCall=code.length;w(BSR,0);w(BSR,0);fixes.push([code.length-1,'r',1]);
  if(target==='st'&&!platform)w(0x4267,0x4e41);else w(0x60fe); // Pterm0
  while(tok().t!=='end')top();
- const main=funcs.get('main');if(!main||!main.done)fail('chybí funkce main',1);for(const f of funcs.values())if(f.label!==undefined&&!f.done)fail('funkce '+f.name+' nemá tělo',f.line);
+ const main=funcs.get('main');if(!main||!main.done)fail('chybí funkce main',1);const linked=[];for(const f of funcs.values())if(f.label!==undefined&&!f.done){if(!link||!link.names.has(f.name))fail('funkce '+f.name+' nemá tělo'+(link?' ani tady, ani v assembleru':''),f.line);linked.push([f.label,link.names.get(f.name)]);}
  fixes.push([mainCall+1,main.label]);
- const userBytes=code.length*2,libraryAt=userBytes,dataAt=libraryAt+library.length+(library.length&1);if(data.length&1)data.push(0);const bssAt=data.length;
+ const userBytes=code.length*2,libraryAt=userBytes,asmAt=libraryAt+library.length+(library.length&1),dataAt=asmAt+(link?link.code.length+(link.code.length&1):0);for(const [l,o] of linked)labels[l]=(asmAt+o)/2;if(data.length&1)data.push(0);const bssAt=data.length;
  const where=o=>o>=1e7?bssAt+o-1e7:o;
  for(const [at,l,o] of fixes){
   if(l==='g'){const v=where(o)-32766;if(v>32767)fail('víc než 64 KB dat neumím',1);code[at]=v&0xffff;continue;}
   const to=l==='r'?libraryAt+o*4:labels[l]*2,d=to-at*2;if(d>32767||d<-32768)fail('program je moc dlouhý',1);code[at]=d&0xffff;
  }
  code[leaA5]=-(leaA5*2)&0xffff;const a5=dataAt+32766;code[addA5]=a5>>>16;code[addA5+1]=a5&0xffff;const mem=bssAt+bss-32766;code[memAt]=mem>>>16&0xffff;code[memAt+1]=mem&0xffff;
- const image=new Uint8Array(dataAt+data.length);code.forEach((v,i)=>{image[i*2]=v>>8;image[i*2+1]=v;});image.set(library,libraryAt);image.set(data,dataAt);
+ const image=new Uint8Array(dataAt+data.length);code.forEach((v,i)=>{image[i*2]=v>>8;image[i*2+1]=v;});image.set(library,libraryAt);if(link)image.set(link.code,asmAt);image.set(data,dataAt);
  const variables=[];for(const [n,g] of globals)if(g.at!==undefined&&g.line)variables.push({name:n,type:g.type,at:where(g.at)});
- return {image,bss:bss+(platform?0:target==='st'?65600:68800)+(bss&1),lines,functions:debugFunctions,globals:variables,dataAt,size:userBytes+data.length,target};
+ return {image,bss:bss+(platform?0:target==='st'?65600:68800)+(bss&1),lines,functions:debugFunctions,globals:variables,dataAt,asmAt,size:userBytes+data.length,target};
 }
 function bytes64(s){const t=root.atob?root.atob(s):Buffer.from(s,'base64').toString('latin1'),b=new Uint8Array(t.length);for(let i=0;i<t.length;i++)b[i]=t.charCodeAt(i);return b;}
 const api={compile,CError,typeName,LIBRARY:LIBRARY_ST,RUNTIME:RUNTIME_ST};if(typeof module!=='undefined'&&module.exports)module.exports=api;root.MDC68=api;

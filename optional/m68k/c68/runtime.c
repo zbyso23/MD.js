@@ -219,6 +219,7 @@ void rt_number(s32 x,s32 y,s32 n,s32 c){u8 b[14];int i=13;u32 v=n<0?-n:n,r;b[13]
 s32 rt_rnd(s32 n){u32 x=S->seed,r;x^=x<<13;x^=x>>17;x^=x<<5;S->seed=x;if(n<=0)return 0;udivmod(x>>1,n,&r);return r;}
 s32 rt_sinus(s32 a){return sine[(u8)a];}
 s32 rt_ticks(void){return S->ticks;}
+s32 rt_screen(void){return (s32)target();} /* where drawing goes now; on the Amiga after the blitter has finished */
 static u16 hw(u16 c){
 #ifdef ST
  u16 v=(c>>1&0x777)|(c&0x111)<<3;return v;

@@ -45,8 +45,8 @@ class AudioOut{
  get on(){return !!this.ctx&&this.ctx.state==='running';}
  get queued(){return this.on?Math.max(0,this.next-this.ctx.currentTime):0;}
  setVolume(v){this.volume=v;if(this.gain)this.gain.gain.value=v;}
- push(l,r){
-  if(!this.on||!l.length)return;const b=this.ctx.createBuffer(2,l.length,this.ctx.sampleRate);b.getChannelData(0).set(l);b.getChannelData(1).set(r);
+ push(l,r,rate=this.ctx?this.ctx.sampleRate:44100){
+  if(!this.on||!l.length)return;const b=this.ctx.createBuffer(2,l.length,rate);b.getChannelData(0).set(l);b.getChannelData(1).set(r);
   const s=this.ctx.createBufferSource();s.buffer=b;s.connect(this.gain);if(this.next<this.ctx.currentTime+0.005)this.next=this.ctx.currentTime+0.04;s.start(this.next);this.next+=b.duration;
  }
 }

@@ -21,8 +21,8 @@
 
 Vlastní rozšíření na dvířkách v boku konzole: 68000, 128 KB, dva POKEY, DAC s dekodérem ADPCM. Specifikace: `optional/a7800/DREAM.md`. Hotovo: stroj, Dream, demo pro oba, hra TUNEL a hra SOUMRAK (i pro samotnou konzoli). Dál: cizí volné hry k vyzkoušení emulátoru, export `.a78` ze studia.
 
-## Společné studio pro osmibity
+## Společné studio
 
-Hotovo v `optional/studio/`: ZX, C64, Atari 130XE, 7800 a Dream. Editor, assembler 6502 a Z80, C pro 68000 v Dreamu, debugger obou procesorů, sprity a palety, paměť, čas řádků, seznam pásů MARIE, projekty v JSON a export `.tap`, `.prg`, `.xex`, `.a78`, `.bin`.
+Hotovo v `optional/studio/`: ZX, C64, Atari 130XE, 7800, Dream, Atari ST/STE a Amiga. Editor, assembler 6502, Z80 a 68000, C pro 68000, debugger obou procesorů, sprity a palety, paměť, čas řádků, seznam pásů MARIE, projekty v JSON a export `.tap`, `.prg`, `.xex`, `.a78`, `.bin`, `.st`, `.adf`. Snapshoty stavu stroje v JSON u všech emulátorů.
 
-Dál: céčko i pro 6502 a Z80, assembler 68000, znakové sady a mapy, režimy 160B a 320B až D, editor zvuků, digitální podpis cartridge pro skutečnou 7800, cizí volné hry k vyzkoušení emulátorů.
+Dál: céčko i pro 6502 a Z80, znakové sady a mapy, režimy 160B a 320B až D, editor zvuků, digitální podpis cartridge pro skutečnou 7800, cizí volné hry k vyzkoušení emulátorů.

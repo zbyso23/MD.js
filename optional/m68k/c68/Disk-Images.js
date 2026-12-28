@@ -33,8 +33,10 @@ function addToST(d,name,bytes,folder=''){
  list.forEach((k,i)=>{f.put(k,i+1<need?list[i+1]:0xfff);const a=f.at(k),part=bytes.subarray(i*f.cluster,(i+1)*f.cluster);d.fill(0,a,a+f.cluster);d.set(part,a);});entry(o,short,0,list[0]||0,bytes.length);return d;
 }
 function listST(d){const f=fatOf(d),out=[];for(let o=f.rootAt;o<f.rootAt+f.entries*32;o+=32){if(!d[o])break;if(d[o]===0xe5||d[o+11]&8)continue;const s=(a,b)=>String.fromCharCode(...d.subarray(o+a,o+b)).trimEnd();out.push(s(0,8)+(s(8,11)?'.'+s(8,11):''));}return out;}
-function programPRG(image,bss){ // position independent, so there is nothing to relocate
- const out=new Uint8Array(28+image.length+4),v=new DataView(out.buffer);v.setUint16(0,0x601a);v.setUint32(2,image.length);v.setUint32(10,bss);v.setUint32(22,0);v.setUint16(26,0);out.set(image,28);return out;
+/* relocs: offsets of longs with addresses counted from the start of the program; the built-in C has none */
+function programPRG(image,bss,relocs=[]){
+ const fix=[],list=[...relocs].sort((a,b)=>a-b);list.forEach((o,i)=>{if(!i){fix.push(o>>>24,o>>>16,o>>>8,o);return;}let d=o-list[i-1];while(d>254){fix.push(1);d-=254;}fix.push(d);});if(list.length)fix.push(0);else fix.push(0,0,0,0);
+ const out=new Uint8Array(28+image.length+fix.length),v=new DataView(out.buffer);v.setUint16(0,0x601a);v.setUint32(2,image.length);v.setUint32(10,bss);v.setUint32(22,0);v.setUint16(26,0);out.set(image,28);out.set(fix.map(v=>v&255),28+image.length);return out;
 }
 // --- Amiga: OFS, 1760 blocks
 const L=(d,b,i,v)=>{const o=b*512+i*4;d[o]=v>>>24;d[o+1]=v>>>16;d[o+2]=v>>>8;d[o+3]=v;},G=(d,b,i)=>(d[b*512+i*4]<<24|d[b*512+i*4+1]<<16|d[b*512+i*4+2]<<8|d[b*512+i*4+3])>>>0;
