@@ -54,7 +54,7 @@ class Atari7800{
  }
  reset(){
   this.ram.fill(0);this.riotRam.fill(0);this.maria.fill(0);this.rgb.fill(COLOURS[0]);this.clock=0;this.lineStart=0;this.line=0;this.frames=0;this.didDma=false;this.dma=0;this.dmaEnd=0;this.waitLine=false;this.drawn=0;this.zone=0;this.dll=0;this.dl=0;this.holey=0;this.active=false;this.offset=0;this.kill=false;this.control=0;this.charbase=0;this.audioAt=0;this.bus=0;
-  this.pra=0;this.ddra=0;this.prb=0;this.ddrb=0;this.timer=1024*255;this.timerAt=0;this.shift=1024;this.twoButton=[false,false];for(const c of this.cells)c.fill(0);this.tia.reset();this.pokey.reset();if(this.cart)this.cart.reset();if(this.dream)this.dream.reset();this.maxDma=0;this.stolen=0;this.cpu.reset();
+  this.pra=0;this.ddra=0;this.prb=0;this.ddrb=0;this.timer=1024*255;this.timerAt=0;this.shift=1024;this.twoButton=[false,false];for(const c of this.cells)c.fill(0);this.tia.reset();this.pokey.reset();if(this.cart)this.cart.reset();if(this.dream)this.dream.reset();this.maxDma=0;this.overrun=0;this.stolen=0;this.cpu.reset();
  }
  load(cart){this.cart=cart;this.reset();}
  insert(n,data,name){this.load(data?new Cart7800(data,name):null);}
@@ -82,6 +82,7 @@ class Atari7800{
     else{const d=this.graphic(((hi+this.offset&255)<<8|lo)+i&0xffff);if(d>=0){cost+=3;x=this.plot(cell,x,d,pal,wm,solid);}else x=x+(wm?2:4)&255;}
    }
   }
+  if(cost>=limit)this.overrun++; // the line ended before the list: objects at its end are missing
   if(--this.offset<0){cost+=10;this.nextZone();}else cost+=4;return Math.min(cost,limit);
  }
  graphic(a){if(a&0x8000&&(this.holey&2&&a&0x1000||this.holey&1&&a&0x0800))return -1;return this.fetch(a);}

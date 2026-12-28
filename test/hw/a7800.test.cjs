@@ -85,6 +85,14 @@ test('game SOUMRAK: 60 pictures a second on both machines, start, loss, record, 
  }
  const at=[],m=new Atari7800({cart:new Cart7800(data)}),d=new Dream(m);m.reset();for(let i=0;i<100;i++)m.runFrame();const w=d.write.bind(d);let sum=0,cnt=0;for(let i=0;i<2400;i++){m.runFrame();const [l]=m.takeAudio();let e=0;for(const v of l)e+=v*v;at.push(Math.sqrt(e/l.length));}void w;sum=at.reduce((a,b)=>a+b,0)/at.length;cnt=at.filter(v=>v<sum/20).length;assert.ok(sum>0.05&&cnt<30,`mean ${sum}, silent frames ${cnt}`);
 });
+test('demo on the plain console never waits for a 68000 that is not there',()=>{
+ const m=new Atari7800({cart:new Cart7800(new Uint8Array(zlib.gunzipSync(Buffer.from(require(O+'a7800/A7800-Demo.js'),'base64'))))});m.reset();let last=0,still=0;for(let i=0;i<3600;i++){m.runFrame();m.takeAudio();let h=0;for(let k=0;k<m.pixels.length;k+=7)h=Math.imul(h^m.pixels[k],16777619);still=h===last?still+1:0;last=h;assert.ok(still<30,'stopped at picture '+i);}assert.equal(m.overrun,0);
+});
+test('SOUMRAK: no animal ever drops out of the picture, however many there are',()=>{
+ const data=new Uint8Array(zlib.gunzipSync(Buffer.from(require(O+'a7800/A7800-Soumrak.js'),'base64')));
+ for(const dream of [true,false]){const m=new Atari7800({cart:new Cart7800(data)}),d=dream?new Dream(m):null;m.reset();for(let i=0;i<24000;i++){if(!(i%23))m.joystick(1,(rnd(3)?128:0)|(rnd(4)?8:0));if(!dream&&i>300){m.poke(0x5c,3);if(i===400)m.poke(0x54,30);}m.runFrame();m.takeAudio();}
+  assert.equal(m.overrun,0,(dream?'Dream':'console')+': lists MARIA could not finish');if(d)assert.equal(d.ram[0xd8e0]<<8|d.ram[0xd8e1],0,'left out by the program');}
+});
 test('random display lists, registers and 68000 code never crash the emulator',()=>{
  for(let k=0;k<25;k++){const {m,d}=machine(LOOP,true,x=>{for(let i=0;i<0x7000;i++)x[i]=rnd(256);});for(let i=0;i<4096;i++)m.ram[i]=rnd(256);d.write(0x702,0x80);for(let i=0;i<131072;i++)d.ram[i]=rnd(256);d.ram.set([0,0,0x80,0,0,0,1,0],0);d.write(0x702,0x81);for(let i=0;i<120;i++){m.write(rnd(2)?0x20+rnd(32):rnd(0x800),rnd(256));if(!(i%10)){m.cpu.jammed=false;m.runFrame();for(const c of m.takeAudio())for(const v of c)assert.ok(v>=-1&&v<=1);}}}
 });

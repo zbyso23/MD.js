@@ -33,8 +33,9 @@ detect: lda DREAM
         dex
         bne @page
         lda #1
-@no:    and #1
-        sta dream
+        bne @set
+@no:    lda #0                  ; bez Dreamu je na $0700 jen zbytek ze sbernice
+@set:   sta dream
         rts
 
 leave:  lda dream

@@ -832,14 +832,30 @@ place:  sta tmp2
         adc tmp
         sta posx,x
         rts
-spawn:  jsr random
+spawn:  lda farhi               ; cim dal, tim casteji, ale nikdy driv nez po 48 obrazech
+        cmp #11
+        bcc @far
+        lda #11
+@far:   asl
+        sta tmp
+        jsr random
         and #31
         clc
         adc #70
         sec
-        sbc farhi
-        sbc farhi
+        sbc tmp
         sta wait
+        ldy #0                  ; vic nez tri nepratele MARIA v jednom pasu s krajinou a liskou nestihne
+        ldx #5
+@count: lda kind,x
+        beq @none
+        cmp #4
+        bcs @none
+        iny
+@none:  dex
+        bpl @count
+        cpy #3
+        bcs @flies
         lda #0
         sta tmp
         jsr random
@@ -848,7 +864,7 @@ spawn:  jsr random
         lda wavekind,x
         ldy wavey,x
         jsr place
-        jsr random
+@flies: jsr random
         and #3
         beq @no
         lda #10                 ; svetlusky nad nebo za prekazkou

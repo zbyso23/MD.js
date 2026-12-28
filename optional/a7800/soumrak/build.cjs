@@ -22,6 +22,9 @@ const arr=(t,n,v)=>`static const ${t} ${n}[]={${[...v].join(',')}};\n`,arr2=(t,n
 const pokey=n=>Math.min(65535,Math.round(1789773/2/M.hz(n))-7);
 let h=arr('s16','sine',Array.from({length:256},(_,i)=>Math.round(256*Math.sin(i/128*Math.PI))))+`#define SONG ${M.TOTAL/2}L\n#define STEPBYTES ${M.STEP/2}\n#define FONTPAGE ${at.font[0]>>8}\n`;
 for(const [n,k] of [['cloudA','cloudA'],['cloudB','cloudB'],['peaks','peaks'],['forest','forest'],['meadow','meadow'],['groundstrip','ground'],['treeA','treeA'],['treeB','treeB'],['logo','logo'],['moon','moon'],['fern','fern']])h+=arr('u16',n,at[k]);
+/* trees: only the columns that hold something, MARIA pays for every byte; the ground hides the ends of the roots */
+const trim=k=>Array.from({length:11},(_,z)=>{const m=A[k];let a=99,b=0;for(let y=z*16;y<z*16+16;y++)for(let x=0;x<m.w;x++)if(m.p[y*m.w+x]){a=Math.min(a,x>>2);b=Math.max(b,x>>2);}if(z===10){a=Math.max(a,3);b=Math.min(b,7);}return [a,b-a+1];});
+h+=arr2('u8','trimA',2,trim('treeA'))+arr2('u8','trimB',2,trim('treeB'));
 h+=arr2('u16','fox',2,at.fox)+arr('u16','hedgehog',column(at.hedgehog))+arr('u16','bramble',column(at.bramble))+arr('u16','crow',[0,1,2,1].map(i=>at.crow[i][0]))+arr('u16','bird',[0,1,2,1].map(i=>at.bird[i][0]))+arr('u16','firefly',column(at.firefly))+arr('u16','leafs',column(at.leaf))+arr('u16','butterfly',column(at.butterfly))+arr('u16','heart',column(at.heart));
 h+=arr('u8','glyphs',Array.from({length:64},(_,i)=>(at.font[0]&255)+Math.max(0,SET.indexOf(String.fromCharCode(32+i)))))+arr2('u8','daycolours',24,DAYS.map(d=>d.c.flat()))+arr2('u8','daysky',160,DAYS.map(d=>sky(d.s,160)));
 h+=arr('u16','spark',M.spark.map(pokey))+arr2('u8','bass',2,M.bass.map(n=>n<0?[0,0]:M.tia(M.hz(n)).slice(0,2)));
