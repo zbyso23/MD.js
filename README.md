@@ -7,7 +7,7 @@ Lightweight standalone HTML/JavaScript platform for **reading, editing, explaini
 - Open `index.html` to browse the modules.
 - Or take just `index-standalone.html`: all pages, scripts, styles and fonts in one file. After changing the sources, regenerate it with `npm run build:standalone`.
 - **Export as Reader** (home page and editor): turns a Markdown file or the editor content into one shareable HTML with an intro screen, the Reader and the full editor. The multi-file version needs `index-standalone.html` next to `index.html`. Images referenced by relative path are not embedded.
-- `index-ultra.html` is the complete MD.js Ultra in one file, **including the PC XT/AT and ZX Spectrum emulators**. It is built in the `ultra` branch (sources, tests and licences are there) and copied here with `npm run build:ultra -- ../ultra`. As a whole it is distributed under GPL-3.0.
+- `index-ultra.html` is the complete MD.js Ultra in one file, **including the PC XT/AT, ZX Spectrum, Atari ST/STE and Amiga 500 emulators and a built-in C compiler for the last two**. It is built in the `ultra` branch (sources, tests and licences are there) and copied here with `npm run build:ultra -- ../ultra`. As a whole it is distributed under GPL-3.0.
 - Open `examples/index.html` to edit Markdown, preview formulas, and try examples.
 - Open `examples/reader.html` for document reading, search, projector and print.
 - Open `optional/math/edu.html` for live MiniChem education.
