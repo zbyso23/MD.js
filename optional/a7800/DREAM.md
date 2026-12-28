@@ -1,12 +1,12 @@
 # Atari 7800 Dream
 
-**Specifikace 0.2 (návrh).** Smyšlené rozšíření pro Atari 7800, které vzniklo pro MD.js Ultra. Připojuje se dvířky na levém boku konzole. Cartridge zůstává volná pro hru.
+**Specifikace 0.4 (návrh).** Smyšlené rozšíření pro Atari 7800, které vzniklo pro MD.js Ultra. Připojuje se dvířky na levém boku konzole. Cartridge zůstává volná pro hru.
 
 Nejstarší kusy 7800 měly na levém boku rozšiřující port. Vedly na něj hlavně obrazové a zvukové signály a hodiny, ne adresy a data, a nic pro něj nevyšlo. Dream předpokládá port doplněný o celou sběrnici.
 
 | | Legacy 7800 | s Dream |
 |---|---|---|
-| Procesor | SALLY (6502C) 1,79 MHz | + 68000 7,16 MHz |
+| Procesor | SALLY (6502C) 1,79 MHz | + 68000 14,318 MHz |
 | RAM | 4 KB | + 128 KB sdílených + 4 KB pro ADPCM |
 | Obraz | MARIA | stejná MARIA, čte i z 128 KB |
 | Zvuk | TIA mono | TIA uprostřed (basy), POKEY vlevo, POKEY vpravo, 8bitový DAC s dekodérem ADPCM uprostřed |
@@ -16,7 +16,7 @@ Nejstarší kusy 7800 měly na levém boku rozšiřující port. Vedly na něj h
 | Signál | Směr z konzole | K čemu |
 |---|---|---|
 | A0–A15, D0–D7, R/W | oba | celá sběrnice 6502 |
-| PHI2, MCLK 7,16 MHz, RESET | ven | společné hodiny, vše běží synchronně |
+| PHI2, krystal 14,318 MHz, RESET | ven | společné hodiny, vše běží synchronně |
 | MHALT | ven | právě čte MARIA |
 | /BR, /BG | dovnitř, ven | žádost o sběrnici a její přidělení |
 | /EXTSEL | dovnitř | odpojí vnitřní dekodér a cartridge, odpovídá Dream |
@@ -30,14 +30,15 @@ Dream má vlastní stereo výstup. Přes anténní výstup konzole jde dál jen 
 
 Pořadí: **MARIA, 68k, 6502.** 68k si bere sběrnici po jednom cyklu a 6502 zatím stojí, stejně jako při DMA MARIE.
 
-- Hodiny 68k jsou přesně 4× hodiny 6502. Jeden cyklus sběrnice 68k (4 takty) je jeden cyklus 6502.
-- Bajt v okně konzole stojí 68k 4 takty a 0 až 3 takty zarovnání na PHI2. Slovo jsou dva bajty za sebou.
-- TIA a RIOT běží na 1,19 MHz, přístup k nim trvá 6 taktů.
+- 68k jede přímo na krystalu konzole: **14,318 MHz = 2× MARIA = 8× 6502.** Všechny tři čipy mění stav ve společných okamžicích, nic se nemusí přizpůsobovat.
+- Bajt v okně konzole trvá jeden cyklus 6502, tedy 8 taktů 68k, a navíc 0 až 7 taktů zarovnání na PHI2. Slovo jsou dva bajty za sebou.
+- Když sběrnici drží MARIA, 68k u okna konzole čeká na konec jejího DMA. Ve své RAM běží dál.
+- TIA a RIOT běží na 1,19 MHz, přístup k nim trvá 12 taktů 68k.
 - 6502 ztratí přesně ty cykly, které si 68k vzala.
 - Bit BUSLOCK sběrnici podrží pro delší přenos. MARIA má přednost i tak.
 - **128 KB RAM je dvoubránová.** 68k v ní pracuje bez čekání, i když odtud MARIA nebo 6502 zrovna čte.
 
-Rozpočet na snímek NTSC (262 řádků po 454 taktech): 118 948 taktů 68k, nejvýš 29 737 cyklů 6502 bez odečtení DMA.
+Rozpočet na snímek NTSC (262 řádků po 454 taktech): 237 896 taktů 68k (118 948 taktů MARIE), nejvýš 29 737 cyklů 6502 bez odečtení DMA.
 
 ## 3. Paměť očima 68k
 
@@ -88,7 +89,7 @@ POKEY na $0450 a $0460 odpovídají zvyklostem existujících rozšíření, tak
 | 20, 21 | DACPOS | kde dekodér čte | nic |
 | 22 | DACVOL | hlasitost 0–63 | totéž |
 
-Po zapnutí je Dream **vypnutý a neviditelný**, 68k stojí v resetu a konzole se chová jako obyčejná 7800. Zapne ho až zápis $80 do CONTROL.
+Po zapnutí je Dream **vypnutý a neviditelný**, 68k stojí v resetu a konzole se chová jako obyčejná 7800. Odpovídají jen registry ID a CONTROL. Zapne ho až zápis $80 do CONTROL.
 
 ## 6. Přerušení 68k (autovektory)
 

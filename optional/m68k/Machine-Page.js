@@ -18,7 +18,7 @@ function machinePage(host,config){
  const powerButton=button('▶ Zapnout se zvukem','Spustí stroj i zvuk',async()=>{await out.start();if(!machine)await boot();else run();powerButton.hidden=true;screen.focus({preventScroll:true});},true);
  const pause=button('⏸ Pauza','Zastaví a znovu spustí stroj',()=>{if(running)stop('Pauza');else run();});
  const slider=(label,name,initial,apply)=>{const i=make('input',{type:'range',min:0,max:100,value:initial});i.setAttribute('aria-label',label);i.addEventListener('input',()=>{apply(i.value/100);memory.set(key(name),i.value);});return make('label',{className:'m68-slider'},label+' ',i);};
- const keyMode=select([{value:'keys',label:'⌨ Klávesnice píše'},{value:'joy',label:'🕹 Šipky + pravý Ctrl = joystick'}],'Režim klávesnice');
+ const keyMode=select(((a)=>config.joystickFirst?a.reverse():a)([{value:'keys',label:'⌨ Klávesnice píše'},{value:'joy',label:config.joyLabel||'🕹 Šipky + pravý Ctrl = joystick'}]),'Režim klávesnice');
  const drives=config.driveNames.map((_,n)=>{
   const name=make('span',{className:'m68-disk',textContent:'prázdná'}),file=make('input',{type:'file',accept:config.accept,hidden:true});
   file.addEventListener('change',async()=>{const f=file.files[0];file.value='';if(!f)return;try{const d=await IO.readDisk(f,config.wanted);insert(n,d.data,d.name);}catch(e){fail(e);}});
@@ -33,7 +33,7 @@ function machinePage(host,config){
   if(data&&machine)machine.insert(n,data,name);else if(!data&&machine)machine.insert(n,null);
   disks[n]=data?{data,name}:null;drives[n].name.textContent=data?name:'prázdná';if(data)say(name+' je v '+config.driveNames[n]+(machine&&running?'. '+config.insertHint:''));
  }
- async function rom(){if(customRom)return customRom;const m=config.models.find(m=>m.id===model.value)||config.models[0];return m.data||(m.data=await IO.embedded(m.rom()));}
+ async function rom(){if(config.noRom)return null;if(customRom)return customRom;const m=config.models.find(m=>m.id===model.value)||config.models[0];return m.data||(m.data=await IO.embedded(m.rom()));}
  async function boot(){
   const mine=++starting;stop('Zapínám…');drive.silence();const image0=await rom();if(mine!==starting)return;
   const m=config.create({model:model.value,ram:+ram.value,rom:image0,rate:out.ctx?out.ctx.sampleRate:44100});machine=null;
@@ -55,7 +55,7 @@ function machinePage(host,config){
  function tick(now){
   if(!running)return;raf=root.requestAnimationFrame(tick);
   try{
-   due+=Math.min(200,now-last)*FPS/1000;last=now;joysticks();let n=0;
+   due+=Math.min(200,now-last)*(config.fps||FPS)/1000;last=now;joysticks();let n=0;
    if(out.on){if(out.queued>0.14&&due>0)due=Math.min(due,0.99);else if(out.queued<0.05&&due<1)due=1;}
    const begin=root.performance.now();
    while(due>=1&&n<8){due--;machine.runFrame();n++;const [l,r]=machine.takeAudio();if(out.on)out.push(l,r);if(root.performance.now()-begin>45){due=0;break;}}
@@ -67,7 +67,7 @@ function machinePage(host,config){
  function run(){if(running||!machine)return;running=true;if(config.onRun)config.onRun();due=0;last=shown=root.performance.now();frames=0;pause.textContent='⏸ Pauza';say('Běží · klikni do obrazu, '+(config.mouse?'klávesnice a myš patří stroji · Esc vrátí myš':'klávesnice patří stroji'));raf=root.requestAnimationFrame(tick);}
  function stop(text){running=false;root.cancelAnimationFrame(raf);drive.silence();pause.textContent='▶ Pokračovat';if(text)say(text);}
  // --- keyboard and mouse
- const JOY={ArrowUp:1,ArrowDown:2,ArrowLeft:4,ArrowRight:8,ControlRight:128};
+ const JOY={ArrowUp:1,ArrowDown:2,ArrowLeft:4,ArrowRight:8,ControlRight:128,...config.joyKeys};
  const names=new Map(); // physical key -> what it pressed, so that the release matches
  function onKey(e,down){
   if(!machine||e.isComposing)return;const joy=keyMode.value==='joy'&&JOY[e.code];
@@ -103,7 +103,7 @@ function machinePage(host,config){
   make('div',{className:'m68-bar'},powerButton,pause,button('↻ Reset',(config.noSave?'Vypne a zapne stroj, vložený program zůstane':'Vypne a zapne stroj, diskety zůstanou'),boot),model,ram,button('⛶ Celá obrazovka','Obraz přes celou obrazovku',()=>{const p=screen.requestFullscreen&&screen.requestFullscreen();screen.focus();return p;})),
   screen,make('div',{className:'m68-foot'},status,lights),
   make('div',{className:'m68-bar'},...drives.map(d=>d.box),config.demo?button('📼 Naše demo','Spustí naše demo MD.js ULTRA',async()=>{demoData=demoData||await IO.embedded(config.demo);insert(0,demoData.slice(),config.demoName);await out.start();powerButton.hidden=true;await boot();screen.focus({preventScroll:true});}):''),
-  make('div',{className:'m68-bar'},slider('🔊 Hlasitost','volume',memory.get(key('volume'),80),v=>out.setVolume(v)),config.quiet?'':slider('💾 Zvuk disketovky','drive',memory.get(key('drive'),50),v=>drive.setVolume(v)),keyMode,pads,...extra,button(config.romLabel,'Použije vlastní ROM jen v této stránce',()=>romInput.click()),romInput));
+  make('div',{className:'m68-bar'},slider('🔊 Hlasitost','volume',memory.get(key('volume'),80),v=>out.setVolume(v)),config.quiet?'':slider('💾 Zvuk disketovky','drive',memory.get(key('drive'),50),v=>drive.setVolume(v)),keyMode,pads,...extra,config.noRom?'':button(config.romLabel,'Použije vlastní ROM jen v této stránce',()=>romInput.click()),romInput));
  const api={focus:()=>screen.focus({preventScroll:true}),disk:n=>disks[n]&&disks[n].data,async power(){await out.start().catch(()=>{});powerButton.hidden=true;await boot();},get machine(){return machine;},out,drive,boot,run,stop,insert,get running(){return running;}};
  boot().catch(fail);return api;
 }

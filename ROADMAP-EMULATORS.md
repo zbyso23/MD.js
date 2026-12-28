@@ -19,7 +19,7 @@
 
 ## Atari 7800 Dream
 
-Vlastní rozšíření na dvířkách v boku konzole: 68000, 128 KB, dva POKEY, DAC s dekodérem ADPCM. Specifikace: `optional/a7800/DREAM.md`. Pořadí: 7800 a Legacy demo, Dream a jeho demo, pak hry.
+Vlastní rozšíření na dvířkách v boku konzole: 68000, 128 KB, dva POKEY, DAC s dekodérem ADPCM. Specifikace: `optional/a7800/DREAM.md`. Hotovo: stroj, Dream a demo pro oba. Dál: volná hra na cartridge, hry pro Dream, export `.a78` ze studia.
 
 ## Společné studio pro osmibity
 

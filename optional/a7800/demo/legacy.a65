@@ -1,0 +1,321 @@
+; MD.js ULTRA pro Atari 7800, cast pro samotnou konzoli: 6502, 4 KB RAM, MARIA a TIA. GPL-3.0-only.
+BACKGRND = $20
+WSYNC   = $24
+MSTAT   = $28
+DPPH    = $2c
+DPPL    = $30
+CHARBASE = $34
+CTRL    = $3c
+AUDC0   = $15
+AUDF0   = $17
+AUDV0   = $19
+BALLS   = 12
+; nulta stranka
+time    = $40
+phase   = $41
+fine    = $42
+textlo  = $43
+texthi  = $44
+tick    = $45
+step    = $46
+ptr     = $48
+ballx   = $4a
+bally   = $4b
+index   = $4c
+zone    = $4d
+shift   = $4e
+hue     = $4f
+length  = $50                    ; 5 delek seznamu
+vol0    = $56
+vol1    = $57
+seconds = $58
+dream   = $59
+handler = $5a
+dli     = $5c
+spare   = $5e
+DLL     = $1800
+LINES   = $1900                  ; seznamy micku, 5 x 64 bajtu
+STRIP   = $1a80                  ; seznam beziciho textu a jeho znaky
+CELLS   = $1a90
+LOGO    = $1b00                  ; 16 seznamu po 8 bajtech
+EMPTY   = $1bf0
+
+*= $c000
+start:  sei
+        cld
+        ldx #$ff
+        txs
+        lda #$7f                ; MARIA zatim nekresli
+        sta CTRL
+        lda #0
+        tax
+@zero:  sta $40,x
+        inx
+        cpx #$c0
+        bne @zero
+        tax
+@ram:   sta $1800,x
+        sta $1900,x
+        sta $1a00,x
+        sta $1b00,x
+        inx
+        bne @ram
+        ; napis: 16 radku pisma, kazdy ma vlastni seznam
+        lda #0
+        sta index
+        ldx #0
+@logo:  ldy index
+        lda logolo,y
+        sta LOGO,x
+        lda #$60
+        sta LOGO+1,x
+        lda logohi,y
+        sta LOGO+2,x
+        lda #(32-20)
+        sta LOGO+3,x
+        lda #0
+        sta LOGO+4,x
+        sta LOGO+5,x
+        sta LOGO+6,x
+        txa
+        clc
+        adc #8
+        tax
+        inc index
+        lda index
+        cmp #16
+        bne @logo
+        ldx #0
+@dll:   lda dlldata,x
+        sta DLL,x
+        inx
+        cpx #dllend-dlldata
+        bne @dll
+        lda #<CELLS             ; bezici text: 21 znaku
+        sta STRIP
+        lda #$60
+        sta STRIP+1
+        lda #>CELLS
+        sta STRIP+2
+        lda #$20+(32-21)
+        sta STRIP+3
+        lda #>FONT
+        sta CHARBASE
+        ldx #31
+@pal:   lda palette,x
+        beq @skip
+        sta $20,x
+@skip:  dex
+        bpl @pal
+        lda #0
+        sta BACKGRND
+        jsr detect
+        lda #<text
+        sta textlo
+        lda #>text
+        sta texthi
+        lda #1
+        sta tick
+        lda #<none
+        sta handler
+        lda #>none
+        sta handler+1
+        lda #<DLL
+        sta DPPL
+        lda #>DLL
+        sta DPPH
+@v:     bit MSTAT
+        bpl @v
+        lda #$50                ; DMA zapnuto, 160 bodu, znaky po dvou bajtech
+        sta CTRL
+
+frame:  bit MSTAT               ; zacatek zatemneni
+        bpl frame
+        inc time
+        inc phase
+        jsr balls
+        jsr scroll
+@top:   bit MSTAT
+        bmi @top
+        ldy phase
+        ldx #100
+@line:  lda rainbow,y           ; nova barva na kazdem radku, driv nez MARIA zastavi procesor
+        sta WSYNC
+        sta $23
+        iny
+        dex
+        bne @line
+        jsr music
+        lda time
+        bne @same               ; jednou za 256 obrazu
+        inc seconds
+@same:  jsr leave               ; umi stroj neco vic? viz dream.a65
+        jmp frame
+
+; ---- micky: kazdy zasahne jednu nebo dve zony po 16 radcich, zbytek doplni diry DMA
+balls:  ldx #4
+        lda #0
+@clr:   sta length,x
+        dex
+        bpl @clr
+        lda #BALLS-1
+        sta index
+@one:   ldy index
+        lda time
+        clc
+        adc ballpx,y
+        tax
+        lda sinx,x
+        sta ballx
+        lda time
+        asl
+        clc
+        adc ballpy,y
+        tax
+        lda siny,x
+        sta bally
+        lsr
+        lsr
+        lsr
+        lsr
+        sta zone
+        tax
+        lda bally
+        and #15
+        clc
+        adc #>BALL
+        jsr put
+        lda bally
+        and #15
+        beq @next
+        inc zone
+        ldx zone
+        clc
+        adc #>BALL-16
+        jsr put
+@next:  dec index
+        bpl @one
+        ldx #4                  ; konce seznamu
+@end:   lda zonelo,x
+        clc
+        adc length,x
+        sta ptr
+        lda zonehi,x
+        sta ptr+1
+        ldy #1
+        lda #0
+        sta (ptr),y
+        dex
+        bpl @end
+        rts
+put:    pha                     ; A = stranka dat, X = zona
+        lda zonelo,x
+        clc
+        adc length,x
+        sta ptr
+        lda zonehi,x
+        sta ptr+1
+        lda length,x
+        cmp #52
+        bcs @full
+        adc #4
+        sta length,x
+        ldy #0
+        lda #<BALL
+        sta (ptr),y
+        ldy index
+        lda ballpal,y
+        ldy #1
+        sta (ptr),y
+        iny
+        pla
+        sta (ptr),y
+        iny
+        lda ballx
+        sta (ptr),y
+        rts
+@full:  pla
+        rts
+
+; ---- bezici text
+scroll: inc fine
+        lda fine
+        cmp #8
+        bcc @pos
+        lda #0
+        sta fine
+        ldy #0
+        lda (textlo),y
+        bpl @ok
+        lda #<text
+        sta textlo
+        lda #>text
+        sta texthi
+@ok:    inc textlo
+        bne @copy
+        inc texthi
+@copy:  lda (textlo),y
+        bmi @blank
+        sta CELLS,y
+        iny
+        cpy #21
+        bne @copy
+        beq @pos
+@blank: lda #0
+        sta CELLS,y
+        iny
+        cpy #21
+        bne @blank
+@pos:   lda #0
+        sec
+        sbc fine
+        sta STRIP+4
+        rts
+
+; ---- hudba: bas a melodie na dvou hlasech TIA
+music:  lda vol0
+        beq @q0
+        lda time
+        and #3
+        bne @q0
+        dec vol0
+@q0:    lda vol0
+        sta AUDV0
+        lda vol1
+        beq @q1
+        lda time
+        and #1
+        bne @q1
+        dec vol1
+@q1:    lda vol1
+        sta AUDV0+1
+        dec tick
+        bne @done
+        lda #8
+        sta tick
+        ldx step
+        lda bassc,x
+        beq @mel
+        sta AUDC0
+        lda bassf,x
+        sta AUDF0
+        lda #12
+        sta vol0
+@mel:   lda melc,x
+        beq @next
+        sta AUDC0+1
+        lda melf,x
+        sta AUDF0+1
+        lda #9
+        sta vol1
+@next:  inx
+        cpx #64
+        bne @keep
+        ldx #0
+@keep:  stx step
+@done:  rts
+
+zonelo: .byte <LINES,<(LINES+64),<(LINES+128),<(LINES+192),<(LINES+256)
+zonehi: .byte >LINES,>(LINES+64),>(LINES+128),>(LINES+192),>(LINES+256)
+dlldata:
+        .byte 15,>EMPTY,<EMPTY

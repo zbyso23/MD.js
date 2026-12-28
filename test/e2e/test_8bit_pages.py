@@ -24,9 +24,15 @@ def c64(page,url,label):
     f.locator('button',has_text='⏏').first.click();f.locator('button',has_text='Reset').first.click();page.wait_for_timeout(5500);f.locator('.m68-screen').click()
     page.keyboard.type('print"ahoj+8"',delay=70);page.keyboard.press('Enter',delay=70);page.wait_for_timeout(700);text=f.evaluate(TEXT)
     check(label+' C64: typing in BASIC','PRINT"AHOJ+8"' in text and 'AHOJ+8  ' in text.split('PRINT"AHOJ+8"')[-1],text.strip()[-90:])
+def a7800(page,url,label):
+    page.goto('about:blank');page.goto(url);f=frame(page,"typeof __a7800!=='undefined'&&!!__a7800.machine&&__a7800.running");f.locator('button.primary').first.click()
+    f.locator('select').first.select_option('dream');f.locator('button',has_text='Reset').first.click();page.wait_for_timeout(3000);check(label+' A7800: the first scene is the plain console',f.evaluate("!__a7800.machine.dream.running&&new Set(__a7800.machine.pixels).size>14"),f.locator('.m68-lights').inner_text())
+    page.wait_for_timeout(11000);check(label+' A7800: Dream opened the door',f.evaluate("__a7800.machine.dream.running&&!__a7800.machine.dream.crash&&new Set(__a7800.machine.pixels).size>30"),f.locator('.m68-lights').inner_text());page.screenshot(path='/tmp/a7800page.png')
+    f.locator('select').first.select_option('legacy');page.wait_for_timeout(1500);check(label+' A7800: without Dream',f.evaluate("!__a7800.machine.dream&&__a7800.running"))
 with sync_playwright() as p:
     b=p.chromium.launch(executable_path=EXE,args=['--no-sandbox','--autoplay-policy=no-user-gesture-required']);page=b.new_page(viewport={'width':1280,'height':950});page.on('pageerror',lambda e:errors.append(str(e)))
     c64(page,(ROOT/'optional/c64/index.html').as_uri(),'page');page.screenshot(path='/tmp/c64page.png')
     if (ROOT/'index-ultra.html').exists():c64(page,(ROOT/'index-ultra.html').as_uri()+'#optional/c64/index.html','index-ultra')
+    a7800(page,(ROOT/'optional/a7800/index.html').as_uri(),'page');a7800(page,(ROOT/'index-ultra.html').as_uri()+'#optional/a7800/index.html','index-ultra')
     b.close()
 check('no page errors',not errors,errors[:3]);sys.exit(bool(failed))
