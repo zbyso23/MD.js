@@ -231,6 +231,10 @@ V emulátoru běží souboj kolem 33 obrázků za sekundu, v nejhorších chvíl
 
 Všechny příkazy V2 a 128 KB, z toho 72 KB na assety. Má jediný profil 6: 160×192, 12 barev a pozadí. Obraz čte MARIA rovnou z karty, SET_TARGET nemá účinek. Registry jsou na `$200031–$20003F`, proudy slov na `$200040` a `$200060`, podrobnosti v [`docs/TECH_SPEC.md`](../../docs/TECH_SPEC.md), kapitola 15. V `demo/dream/` je hra STINY pro 7800, sestaví ji `node build.cjs`. Pravidla, kamery a postavy má společné s Amigou (`demo/amiga/duel.h`).
 
+### V2 Lite v Atari ST a STE
+
+Port pro cartridge je jen pro čtení, příkazy se proto posílají jako adresy čtení. Profil 8 má 320×160 bodů v 16 barvách, hotový obraz leží na `$FA0000` a 68000 ho kopíruje na obrazovku. Na assety zbývá 74 KB. Adresy a příklad jsou v [`docs/TECH_SPEC.md`](../../docs/TECH_SPEC.md), kapitola 16. `demo/st/` je hra STINY, sestaví ji `node build.cjs`. Pozadí má v kartě jen právě zobrazená kamera, spodních 40 řádků je panel. V emulátoru asi 31 obrázků za sekundu na ST i STE.
+
 ### STINY na osmibitech
 
 `demo/stiny8/` je tatáž hra pro ZX Spectrum, C64 a Atari XE na V1. Sestaví ji `node build.cjs`, potřebuje cc65 a sdcc. Modely, pózy, nábytek v popředí i stín leží v kartě jako hotové příkazy. Procesor pošle za postavu jeden SET_VIEW a jedenáct dvojic CALL, asi 190 bajtů. Změřeno v emulátoru:

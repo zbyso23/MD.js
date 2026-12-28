@@ -34,9 +34,13 @@ static void draw_one(struct fighter *f,volatile u8 *card){ /* the address of the
 }
 static void draw_fighter(struct fighter *f){draw_one(f,card);}
 static void cover(u8 c,const u8 *front){const struct mask *m=masks+mask_from[c];u8 id=3+mask_from[c]-mask_from[room*3];s16 n=mask_from[c+1]-mask_from[c];while(n--){if(!front[m->body])blit(id,m->x,m->y,KEY);id++;m++;}}
+#ifndef SEE_HIGH                               /* how far from the middle of the picture a chest may be, for the camera c */
+#define SEE_HIGH(c) -45
+#define SEE_LOW(c) 40
+#endif
 /* the camera that sees both best; the present one has an advantage, so that it does not jump */
 static s32 score(u8 c){
- s16 i,t[3];s32 s=0;const struct view *old=cam;cam=&views[room*3+c];for(i=0;i<2;i++){s16 x,top;to_camera(F[i].x,-9*256,F[i].z,t);if(t[2]<14*256){cam=old;return 30000;} /* right under the camera */x=divs(mul(200,t[0]),t[2]);if(x<0)x=-x;top=divs(mul(200,t[1]),t[2]);if(x>112)s+=mul(x-112,120);if(top>40)s+=mul(top-40,120);if(top<-45)s+=mul(-45-top,120);s+=t[2]>>2;
+ s16 i,t[3];s32 s=0;const struct view *old=cam;cam=&views[room*3+c];for(i=0;i<2;i++){s16 x,top;to_camera(F[i].x,-9*256,F[i].z,t);if(t[2]<14*256){cam=old;return 30000;} /* right under the camera */x=divs(mul(200,t[0]),t[2]);if(x<0)x=-x;top=divs(mul(200,t[1]),t[2]);if(x>112)s+=mul(x-112,120);if(top>SEE_LOW(c))s+=mul(top-SEE_LOW(c),120);if(top<SEE_HIGH(c))s+=mul(SEE_HIGH(c)-top,120);s+=t[2]>>2;
    {const struct mask *m=masks+mask_from[room*3+c],*e=masks+mask_from[room*3+c+1];x=160+divs(mul(200,t[0]),t[2]);top+=100;for(;m<e;m++)if(PIXEL_X(x)>m->x+4&&PIXEL_X(x)<m->x+(s16)m->w-4&&PIXEL_Y(top)>m->y&&PIXEL_Y(top)<m->y+(s16)m->h&&!in_front(bodies_floor[room]+m->body*4,F[i].x,F[i].z)){s+=2600;break;}}} /* hidden behind the furniture */
  {s16 a[3],b[3];to_camera(F[0].x,-2560,F[0].z,a);to_camera(F[1].x,-2560,F[1].z,b);if(a[2]>1000&&b[2]>1000){s16 g=divs(mul(200,a[0]),a[2])-divs(mul(200,b[0]),b[2]);if(g<0)g=-g;if(g<40)s+=mul(40-g,60);}}
  cam=old;return s;

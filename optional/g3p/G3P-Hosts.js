@@ -21,11 +21,14 @@ function packXEwide(m,from,to){for(let y=0;y<192;y++)for(let c=0;c<40;c++)m[to+x
 function packXElow(m,from,to){for(let y=0;y<192;y++)for(let c=0;c<40;c++){const a=from+(y>>1)*40,p=nib(m,a,c*2)&3,q=nib(m,a,c*2+1)&3;m[to+xeLine(y)+c]=p*0x50|q*5;}return 15360;}
 /* Amiga: four bitplanes one after another, the highest bit of a byte is the left pixel */
 function packPlanes(m,from,to,p){const row=p.width>>3,plane=row*p.height;for(let y=0;y<p.height;y++)for(let c=0;c<row;c++){let a=from+(y*row+c)*4,p0=0,p1=0,p2=0,p3=0;for(let k=0;k<4;k++){const v=m[a++],h=v>>4,l=v&15;p0=p0<<2|(h&1)<<1|l&1;p1=p1<<2|h&2|l>>1&1;p2=p2<<2|h>>1&2|l>>2&1;p3=p3<<2|h>>2&2|l>>3;}const o=to+y*row+c;m[o]=p0;m[o+plane]=p1;m[o+plane*2]=p2;m[o+plane*3]=p3;}return p.width*p.height;}
+/* Atari ST: the planes change after every word, so the 68000 copies the picture to the screen without touching a bit */
+function packST(m,from,to,p){const groups=p.width*p.height>>4;for(let g=0;g<groups;g++){let a=from+g*8,p0=0,p1=0,p2=0,p3=0;for(let k=0;k<8;k++){const v=m[a++],h=v>>4,l=v&15;p0=p0<<2|(h&1)<<1|l&1;p1=p1<<2|h&2|l>>1&1;p2=p2<<2|h>>1&2|l>>2&1;p3=p3<<2|h>>2&2|l>>3;}const o=to+g*8;m[o]=p0>>8;m[o+1]=p0;m[o+2]=p1>>8;m[o+3]=p1;m[o+4]=p2>>8;m[o+5]=p2;m[o+6]=p3>>8;m[o+7]=p3;}return p.width*p.height;}
 const planar=(width,height)=>({width,height,bytes:width*height>>1,pack:packPlanes});
 /* Atari 7800 Dream: MARIA in 160B, zones of 16 lines from the last one up, three zones side by side in 4 KB. A colour is its register, 4, 8 and 12 show the background */
 function packMaria(m,from,to){for(let y=0;y<192;y++){const z=y>>4,o=to+Math.floor(z/3)*4096+(15-(y&15))*256+z%3*80;for(let c=0;c<80;c++){const v=m[from+y*80+c],a=v>>4,b=v&15;m[o+c]=(a&3)<<6|(b&3)<<4|a>>2<<2|b>>2;}}return 160*192;}
 const HOSTS={
  dream:{v2:true,lite:true,scanout:true,profiles:{6:{width:160,height:192,bytes:16384,pack:packMaria}}},
+ st:{v2:true,lite:true,scanout:true,profiles:{8:{width:320,height:160,bytes:25600,pack:packST}}},
  a500:{v2:true,order:i=>i,profiles:{16:planar(320,256),17:planar(640,256),18:planar(320,200)}},
  zx:{base:0x4000,order:zxOrder,profiles:{1:{width:128,height:96,bytes:6912,pack:packZX}}},
  c64:{base:0x2000,order:i=>i,profiles:{2:{width:160,height:100,bytes:8000,pack:packC64(true)},5:{width:160,height:200,bytes:8000,pack:packC64(false)}}},
@@ -52,5 +55,22 @@ function attachMinZX(m){
   return zxTransfer(g,m._framecount,t,(a,v,t)=>{if(m._ula&&m.mem[a]!==v)m._ula.runTo(t);m.mem[a]=v;},m.cpu.is_halted())-m._cyclecount; // MinZX skips the rest of the frame after HALT
  };m._g3p=port;return port;
 }
-const api={HOSTS,zxRegister,zxTransfer,attachMinZX,ZX_FRAME,ZX_LOW,ZX_DATA};if(typeof module!=='undefined'&&module.exports)module.exports=api;root.MDG3PHosts=api;
+/* Atari ST and STE: the cartridge port is made for reading only, a write ends as a bus error. What the program tells the card is therefore hidden in the
+ * address it reads. $FA0000: the finished picture. $FA8000 + 2 v: a byte of the stream, $FA8200 + 2 v: CONTROL, $FA8400 + 2 v: PROFILE. $FA8600: STATUS and
+ * the error, $FA8602: the identity and the version, $FA8604: CAPS. $FB8000 + 2 v: a word of the stream, v from -16384 to 16383, the lower byte first.
+ * CONTROL MAP turns the last one into fifteen bits of packed data without a sign, UNMAP back again. */
+class STPort{
+ constructor(card){this.card=card;this.power();}
+ power(){this.card.power();this.packed=false;this.bits=0;this.left=0;}
+ read(a,cycles){
+  const g=this.card,o=a&0xffff;g.sync(cycles);
+  if(a&0x10000){const v=o>>1;if(!this.packed){const w=v-0x4000;g.write(1,w&255);g.write(1,w>>8&255);}else{this.bits=(this.bits<<15|v)&0x3fffff;this.left+=15;while(this.left>=8){this.left-=8;g.write(1,this.bits>>this.left&255);}}return 0xffff;}
+  if(o<0x8000)return g.sram[g.L.stage+(o&0x7ffe)]<<8|g.sram[g.L.stage+(o|1)];const v=o>>1&255;
+  switch(o>>9&63){
+   case 0:g.write(1,v);break;case 1:if(v&32){this.packed=true;this.bits=this.left=0;}if(v&64)this.packed=false;g.write(2,v&~96);break;case 2:g.write(3,v);break;
+   case 3:return v===0?g.read(0)<<8|g.read(6):v===1?0x5003:v===2?g.read(7)<<8:0xffff;
+  }return 0xffff;
+ }
+}
+const api={HOSTS,STPort,zxRegister,zxTransfer,attachMinZX,ZX_FRAME,ZX_LOW,ZX_DATA};if(typeof module!=='undefined'&&module.exports)module.exports=api;root.MDG3PHosts=api;
 })(typeof window!=='undefined'?window:globalThis);

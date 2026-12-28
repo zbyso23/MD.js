@@ -13,6 +13,7 @@ Tenhle dokument má stačit k napsání čipu pro FPGA. Kratší popis pro progr
 | Zapojení a časování sběrnic (kapitola 11) | **Návrh.** Funguje v emulátoru, na železe ho nikdo nezkusil. |
 | Dělení na bloky, výběr FPGA (kapitola 12) | Doporučení. |
 | V2 Lite v Atari 7800 Dream (kapitola 15) | Příkazy a převod závazné na bit. Dream sám je smyšlený. |
+| V2 Lite v Atari ST a STE (kapitola 16) | Příkazy, převod a adresy závazné na bit. Časování portu je **návrh**. |
 
 Když se text a kód liší, platí `optional/g3p/G3P-Core.js` a rozdíl je chyba dokumentu.
 
@@ -142,6 +143,7 @@ Bity se vyhodnotí v tomto pořadí, všechny v jednom zápisu:
 | 17 | Amiga | 640×256 | 81 920 B |
 | 18 | Amiga | 320×200 | 32 000 B |
 | 6 (výchozí) | Dream | 160×192 | 16 384 B |
+| 8 (výchozí) | ST | 320×160 | 25 600 B |
 
 Zápis do PROFILE je chyba 7, když profil hostiteli nepatří, když je BUSY, nebo když je STAGED. Při chybě se zápis ignoruje. Plátno se nemaže. Změna mezi šířkou 320 a 640 uvolní assety.
 
@@ -753,6 +755,7 @@ Sloupce jsou prvních 16 znaků SHA-256 z plátna a ze všech obrazů za sebou. 
 | space-c64 | c64 | 2 | 8642 | 22 | `33350f8e6f4260fc` | `61795a79ffb610b6` |
 | space-xe | xe | 4 | 7631 | 38 | `492785df69461046` | `cf028a745aaa4050` |
 | space-xe-wide | xe | 7 | 6803 | 36 | `7f513b8fb67dfb57` | `5efd3ae6912cec70` |
+| lite-st | st | 8 | 6719 | 40 | `8820f2a94fc158f7` | `93ab43028103cf27` |
 
 **Pořadí oživování:**
 
@@ -802,7 +805,79 @@ Barva `p` je registr MARIE `$20 + p`. Barvy 0, 4, 8 a 12 ukážou pozadí, zbýv
 
 Hra je v `optional/g3p/demo/dream/`. **Na čip** stačí 128 KB, tedy 64 bloků ECP5 a typ LFE5U-45 bez vnější paměti.
 
-## 16. Co není rozhodnuté
+## 16. V2 Lite v Atari ST a STE
+
+Stejný čip a 128 KB jako v kapitole 15, jen jinak rozdělené, protože ST má obraz 320 bodů široký. Karta patří do portu pro cartridge.
+
+| Adresa v kartě | Velikost | Obsah |
+|---|---:|---|
+| `$00000` | 25 600 B | plátno |
+| `$06400` | 25 600 B | STAGE, jedna banka |
+| `$0C800` | 75 776 B | assety, nejvýš 64 |
+| `$1F000` | 4 KB | FIFO |
+
+### 16.1 Zápis čtením
+
+Port má 16 datových vodičů jen směrem do počítače a adresy A1–A15. `/ROM4` vybírá `$FA0000–$FAFFFF`, `/ROM3` `$FB0000–$FBFFFF`. Zápis tam skončí chybou sběrnice. Program proto **čte** a hodnotu pro kartu schová do adresy. Karta ji převezme při sestupné hraně `/ROM3` nebo `/ROM4` spolu s `/UDS` nebo `/LDS`. Jeden přístup je jeden zápis, ať se čte bajt nebo slovo.
+
+| Adresa | Význam |
+|---|---|
+| `$FA0000 + n` | obraz ze STAGE, `n` = 0 až 25 598 |
+| `$FA8000 + 2·v` | bajt `v` do proudu |
+| `$FA8200 + 2·v` | CONTROL = `v` |
+| `$FA8400 + 2·v` | PROFILE = `v` |
+| `$FA8600` | horní bajt STATUS, dolní ERROR |
+| `$FA8602` | `$5003`, ID a verze |
+| `$FA8604` | horní bajt CAPS = `$0F` |
+| `$FB8000 + 2·v` | slovo `v` do proudu, nižší bajt první, `v` = −16 384 až 16 383 |
+
+- Pro slovo platí `v = ((A15–A1) − $4000)` a karta ho rozšíří na 16 bitů se znaménkem. Program napíše `add.w d0,d0` a `tst.b (a0,d0.w)`, kde `a0 = $FB8000`. Větší čísla pošle po bajtech.
+- **CONTROL bit 5 (MAP)** přepne `$FB0000–$FBFFFF` na balená data: každé čtení přidá 15 bitů z A15–A1 od nejvyššího a karta z nich skládá celé bajty. **Bit 6 (UNMAP)** přepne zpátky a zbylé bity zahodí. Hodí se na obrázky, 15 bajtů je 8 čtení.
+- Čtení z adres pro zápis vrátí `$FFFF`. Přerušení ani `/RESET` na portu nejsou, program kartu na začátku resetuje sám.
+- Na `$FA0000` nesmí být `$FA52235F` ani `$ABCDEF42`, jinak si TOS myslí, že je tam program. Po zapnutí tam proto musí být nuly.
+- PRESENT adresu nepotřebuje. Karta po převodu nastaví STAGED, program obraz zkopíruje na skrytou obrazovku a dá COMMIT. Kreslit další obraz smí už během kopírování.
+
+**Převod**, `W·H` = 51 200 taktů. Bod `(x, y)` barvy `p`, rovina `b` = 0 až 3:
+
+`bajt na y·160 + (x >> 4)·8 + b·2 + (x >> 3 & 1)`, bit `7 − (x & 7)` je bit `b` barvy `p`.
+
+### 16.2 Příklad
+
+Reset, jeden obraz z proudu v `a1` (délka `d1` bajtů) a jeho kopie na obrazovku `a2`:
+
+```asm
+        lea     $fa8000,a0      ; bajty
+        tst.b   $fa8200+2       ; CONTROL = 1, reset
+send:   moveq   #0,d0
+        move.b  (a1)+,d0
+        add.w   d0,d0
+        tst.b   (a0,d0.w)
+        subq.w  #1,d1
+        bne.s   send
+done:   move.b  $fa8600,d0      ; STAGED
+        btst    #3,d0
+        beq.s   done
+        lea     $fa0000,a3
+        move.w  #6399,d1
+copy:   move.l  (a3)+,(a2)+
+        dbra    d1,copy
+        tst.b   $fa8200+8       ; COMMIT = 4
+```
+
+### 16.3 Změřeno na STINY
+
+V emulátoru, plných 320 bodů, 950 trojúhelníků, pozadí a masky nábytku:
+
+| | ST | STE |
+|---|---:|---:|
+| Obrázků za sekundu | 31 | 31 |
+| Kopie obrazu (`movem.l`, 13 registrů), z taktů | 15 ms | 15 ms |
+
+Do karty se vejde jen pozadí jedné kamery. Při střihu ho 68000 pošle znovu, balené je to 13 648 čtení a obraz se na 2 až 3 snímky zastaví. Hra je v `optional/g3p/demo/st/`.
+
+**Ověřit na skutečném stroji:** zatížení sběrnice (port nemá oddělovače), doběh adres kolem `/ROM3` a `/ROM4` a STE, kde port obsluhuje jiný obvod.
+
+## 17. Co není rozhodnuté
 
 - Všechno z kapitoly 11 na skutečném stroji, hlavně kolize s ULA, začátek `/DMA` a kontakty A500.
 - Spectrum 128K a novější: jiná délka snímku i kolize. V1 je navržená jen pro 48K.
@@ -816,4 +891,5 @@ Hra je v `optional/g3p/demo/dream/`. **Na čip** stačí 128 KB, tedy 64 bloků 
 3. C64, podmínky pro /DMA a BA: Programmer's Reference Guide, <https://www.devili.iki.fi/Computers/Commodore/C64/Programmers_Reference/Chapter_6/page_368.html>
 4. Atari, konektor cartridge: <https://atarimuseum.ctrl-alt-rees.com/archives/atari-8-bit-faq/faq-doc-43.html>
 5. Amiga, 86 kontaktů: <https://old.pinouts.ru/Slots/amiga_zorro_i.shtml>; závazný je A500/A2000 Technical Reference Manual
-6. Lattice ECP5: <https://www.latticesemi.com/products/fpgaandcpld/ecp5>
+6. Atari ST, port pro cartridge: <https://atarimagazines.com/st-log/issue27/138_1_A_16-BIT_CARTRIDGE_PORT_INTERFACE.php>, <https://mikrosk.github.io/doitarchive/doit_st/0f0605.htm>
+7. Lattice ECP5: <https://www.latticesemi.com/products/fpgaandcpld/ecp5>

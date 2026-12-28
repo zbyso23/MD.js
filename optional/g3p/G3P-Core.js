@@ -9,6 +9,8 @@ const V1={size:0x18000,stage:0x4000,bank:0x2000,pool:0x8000,poolSize:0xf000,fifo
 const V2={size:0x40000,stage:0xa000,bank:0,pool:0x14000,poolSize:0x24000,fifo:0x38000,fifoSize:0x4000,materials:256,assets:64},V2HIGH={...V2,stage:0x14000,pool:0x28000,poolSize:0x10000};
 /* V2 Lite: 128 KB for the Atari 7800 Dream, two pictures of 16 KB that MARIA reads straight from the card */
 const LITE={size:0x20000,stage:0x4000,bank:0x4000,pool:0xc000,poolSize:0x12000,fifo:0x1e000,fifoSize:0x2000,materials:256,assets:64};
+/* V2 Lite for the Atari ST: one picture of 320 x 160 ready for the processor */
+const LITE_ST={...LITE,stage:0x6400,bank:0,pool:0xc800,poolSize:0x12800,fifo:0x1f000,fifoSize:0x1000};
 const ERROR={OPCODE:1,LENGTH:2,PARAMETER:3,ASSET:4,POOL:5,OVERFLOW:6,PROFILE:7};
 const S={READY:1,BUSY:2,DONE:4,STAGED:8,ERROR:128},C={RESET:1,ACK:2,COMMIT:4,HOLD:8,FREE:16,MAP:32,UNMAP:64};
 /* opcode: length of its data, -1 = checked by the command */
@@ -20,7 +22,7 @@ const sat=v=>v<-32768?-32768:v>32767?32767:v;
 const STATE=['profile','front','mapped','last','gate','head','count','code','budget','converting','staged','done','hold','dmaLeft','dmaAt','poolAt','target','staging','cx','cy','focal','near'];
 class G3P{
  constructor({host,hostClock,clock=CLOCK}){
-  if(!HOSTS[host])throw new Error('G3P nezná hostitele '+host);this.host=host;this.ratio=clock/hostClock;this.v2=!!HOSTS[host].v2;this.lite=!!HOSTS[host].lite;this.L=this.lite?LITE:this.v2?V2:HOSTS[host].scanout?V1:V1ONE;this.sram=new Uint8Array(this.L.size);this.materials=new Uint8Array(this.L.materials*5);this.view=new Int16Array(12);this.matrix=new Int16Array(12);this.stats={clocks:0,frames:0,bytes:0};this.last=0;this.power();
+  if(!HOSTS[host])throw new Error('G3P nezná hostitele '+host);this.host=host;this.ratio=clock/hostClock;this.v2=!!HOSTS[host].v2;this.lite=!!HOSTS[host].lite;this.L=host==='st'?LITE_ST:this.lite?LITE:this.v2?V2:HOSTS[host].scanout?V1:V1ONE;this.sram=new Uint8Array(this.L.size);this.materials=new Uint8Array(this.L.materials*5);this.view=new Int16Array(12);this.matrix=new Int16Array(12);this.stats={clocks:0,frames:0,bytes:0};this.last=0;this.power();
  }
  get profiles(){return HOSTS[this.host].profiles;}
  power(){this.gate=0;this.sram.fill(0);this.front=0;this.mapped=false;this.last=0;this.reset();}

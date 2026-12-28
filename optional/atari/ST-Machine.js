@@ -7,6 +7,7 @@
 (function(root){'use strict';
 const {M68000}=typeof module!=='undefined'&&module.exports?require('../m68k/M68K-Core.js'):root.MDM68K;
 const {ZXAY}=typeof module!=='undefined'&&module.exports?require('../../zx/ZX-AY.js'):root.ZXAY;
+const G=typeof module!=='undefined'&&module.exports?{...require('../g3p/G3P-Core.js'),...require('../g3p/G3P-Hosts.js')}:{...root.MDG3P,...root.MDG3PHosts};
 const CPU_HZ=8021248,LINE=512,LINES=313,FIRST=63,MFP_HZ=2457600,PRESCALE=[0,4,10,16,50,64,100,200];
 
 class MFP{
@@ -75,6 +76,7 @@ class STMachine{
   this.ram=new Uint8Array((this.banks[0]+this.banks[1])*1024);this.mono=!!options.mono;
   this.width=this.mono?640:640;this.height=this.mono?400:200;this.pixels=new Uint32Array(640*400);
   this.drives=[null,null];this.mfp=new MFP();this.kbd=new ACIA();this.midi=new ACIA();this.midiOut=null;this.psgWrite=null;this.unknown=new Map();this.sampleRate=options.sampleRate||44100;this.audioL=new Float32Array(4096);this.audioR=new Float32Array(4096);this.onFloppy=null;
+  this.cart=options.g3p?new G.STPort(new G.G3P({host:'st',hostClock:CPU_HZ})):null;this.g3p=this.cart&&this.cart.card;
   this.cpu=new M68000(this);this.reset();
  }
  reset(){
@@ -85,6 +87,7 @@ class STMachine{
   this.ym=new ZXAY(this.sampleRate,2000000);this.audioAt=0;this.audioLen=0;this.snd={on:false,pos:0,end:0,phase:0,l:0,r:0};this.motor=[false,false];
   this.mfp.reset();this.kbd.rx=[];this.kbd.full=false;this.kbd.control=0;this.midi.rx=[];this.midi.full=false;this.midi.control=0;
   this.mfp.gpip=this.mono?0x7f:0xff;if(this.ste)this.mfp.gpip=this.mono?0xff:0x7f;this.mfp.gpip=this.mono?this.mfp.gpip&0x7f:this.mfp.gpip|0x80;
+  if(this.cart)this.cart.power();
   this.cpu.cycles=0;this.lastSync=0;this.overlay=true;this.cpu.reset();this.overlay=false;
  }
  resetLine(){this.video=0;this.sync=0;this.res=this.mono?2:0;const g=this.mfp.gpip;this.mfp.reset();this.mfp.gpip=g;this.kbd.control=this.midi.control=0;} // RESET instruction: chips only, never the CPU or RAM size
@@ -109,7 +112,7 @@ class STMachine{
   if(a<0x400000){const x=this.ramAddress(a);return x<0?0xffff:this.ram[x]<<8|this.ram[x+1];}
   const r=a-this.romBase;if(r>=0&&r<this.rom.length)return this.rom[r]<<8|this.rom[r+1];
   if(a>=0xff8000)return this.io16(a,fc);
-  if(a>=0xfa0000&&a<0xfc0000)return 0xffff;
+  if(a>=0xfa0000&&a<0xfc0000)return this.cart?this.cart.read(a,this.cpu.cycles):0xffff;
   this.berr(a,true,fc);
  }
  read8(a,fc){
