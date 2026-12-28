@@ -1,6 +1,6 @@
 ; STINY: the card and multiplication for the Z80 (sdcc, arguments on the stack). GPL-3.0-only.
         .module fast
-        .globl _ready,_put,_putw,_putn,_zopen,_putz,_mulhi,_smul7,_send_view,_send_bones,_send_place,_door_turn,tables_init
+        .globl _ready,_put,_putw,_putn,_zopen,_putz,_mulhi,_smul7,_send_view,_send_bones,_send_place,_door_turn,tables_init,mul,__mulint,__divuint,__moduint
         .globl _view_c,_view_s,_view_r,_view_t,_view_x,_view_z,_view_m,_bones_order,_bones_part,_bones_at,_bones_id
         .area _DATA
 _view_c: .ds 1
@@ -478,4 +478,53 @@ _door_turn:
 zero:   xor a
         out (DATA),a
         out (DATA),a
+        ret
+
+; the library of sdcc wants arguments in registers, this program sends them on the stack: own multiplication and division
+__mulint: pop hl
+        pop de
+        pop bc
+        push bc
+        push de
+        push hl
+        ld hl,#0
+        ld a,#16
+li1:    add hl,hl
+        rl e
+        rl d
+        jr nc,li2
+        add hl,bc
+li2:    dec a
+        jr nz,li1
+        ret
+__divuint: pop hl
+        pop de
+        pop bc
+        push bc
+        push de
+        push hl
+        call divide
+        ex de,hl
+        ret
+__moduint: pop hl
+        pop de
+        pop bc
+        push bc
+        push de
+        push hl
+divide: ld hl,#0                ; de / bc: quotient de, the rest hl
+        ld a,#16
+li3:    ex af,af'
+        sla e
+        rl d
+        adc hl,hl
+        or a
+        sbc hl,bc
+        jr nc,li4
+        add hl,bc
+        jr li5
+li4:    inc e
+li5:    ex af,af'
+        dec a
+        jr nz,li3
         ret

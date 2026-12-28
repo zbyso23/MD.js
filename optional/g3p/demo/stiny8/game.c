@@ -57,7 +57,7 @@ static void furniture(u8 i){
  u8 c=room*3+camera_now,k=cover_from[c],e=cover_from[c+1],x=F[i].x>>8,z=F[i].z>>8,s;
  for(;k!=e;k++){s=cover_side[k];if(s&1&&x<cover_x0[k])continue;if(s&2&&x>cover_x1[k])continue;if(s&4&&z<cover_z0[k])continue;if(s&8&&z>cover_z1[k])continue;call(3,cover_at[k],cover_size[k]);}
 }
-static void probe(u8 l){tell(0,room);tell(1,camera_now);tell(2,F[0].hp);tell(3,F[1].hp);tell(4,F[0].move);tell(5,F[1].move);tell(6,F[0].wins);tell(7,F[1].wins);tell(8,l);}
+static void probe(u8 l){tell(0,room);tell(1,camera_now);tell(2,F[0].hp);tell(3,F[1].hp);tell(4,F[0].move);tell(5,F[1].move);tell(6,F[0].wins);tell(7,F[1].wins);tell(8,l);tell(9,to_other);tell(10,(F[1].x-F[0].x)>>8);tell(11,(F[1].z-F[0].z)>>8);}
 static void draw_scene(u8 title){
  u8 a;const struct camera *c=cameras+room*3+camera_now;begin();blit(camera_now,0,0,255);place_of(0);place_of(1);a=T[0][2]>=T[1][2]?0:1;put(0x27);put(4);putn((const u8*)c->light,4);
  draw(a);furniture(a);ready();a^=1;draw(a);furniture(a);ready();if(title==1)blit(10,WIDE/2-56,20,4);finish();if(!title)bars();present();probe(title);if(shown_camera!=room*3+camera_now)colours(room*3+camera_now);

@@ -2,6 +2,7 @@
         .include "machine.inc"
         .export _ready,_put,_putw,_putn,_putz,_zopen,_mulhi,_smul7,_send_view,_send_bones,_send_place,_view_x,_view_z,_view_m,_door_turn,tables_init
         .export _view_c,_view_s,_view_r,_view_t,_bones_order,_bones_part,_bones_at,_bones_id
+        .exportzp p1,p2,p3,p4
         .import popa,popax
         .importzp ptr1,ptr2,tmp1,tmp2,tmp3,tmp4
         .zeropage

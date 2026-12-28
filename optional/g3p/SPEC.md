@@ -241,6 +241,19 @@ Všechny příkazy V2 a 128 KB, z toho 72 KB na assety. Má jediný profil 6: 16
 | Trojúhelníků na obě postavy | 694 | 694 | 694 |
 | Póz | 44 | 44 | 38 |
 
+### SERPENTINA
+
+`demo/serpentina/` je závod dvanácti aut na čtyřech tratích pro ZX Spectrum, C64 a Atari XE. Sestaví ho `node build.cjs`, potřebuje cc65 a sdcc.
+
+- Trať je řetěz dílků po 6 m, 240 na okruh. V kartě je jeden dílek ve třech podobách. Procesor posílá pro každý z dvaceti viditelných jen SET_VIEW se zkosenou maticí (zatáčka a svah) a CALL, tedy 33 bajtů.
+- Auto má jeden uložený model, barvu mu dá krátký uložený seznam MATERIAL před ním. Kulisy stojí v souřadnicích dílku, takže vlastní matici nepotřebují.
+- Na C64 a Atari je jedna ze čtyř barev nad obzorem nebe a pod ním tráva. Hranici přepíná přerušení zároveň s novým obrazem.
+- Pravidla běží 25krát za sekundu nezávisle na kreslení.
+
+| | C64 | ZX | Atari XE |
+|---|---:|---:|---:|
+| Obrázků za sekundu po startu, při plném poli aut | 16 | 18 | 24 |
+
 ### Ověřit na skutečné Amize
 
 AUTOCONFIG a časování sběrnice podle A500/A2000 Technical Reference Manual, předávání sběrnice mezi 68000 a kartou, skutečná propustnost do chip RAM při zapnutém obrazu, chování vedle jiných zařízení na bočním konektoru a napájení.

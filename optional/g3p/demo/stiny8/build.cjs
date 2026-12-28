@@ -52,5 +52,5 @@ function tables(name){
 }
 const temp=()=>fs.mkdtempSync(os.tmpdir()+'/stiny8'),run=(dir,...a)=>execFileSync(a[0],a.slice(1),{cwd:dir,stdio:['ignore','pipe','pipe']}).toString(),bytes=(n,v)=>{let s=n+':\n';for(let i=0;i<v.length;i+=24)s+='        .byte '+[...v].slice(i,i+24).map(x=>x&255).join(',')+'\n';return s;};
 const write=(f,name,b)=>{fs.writeFileSync(path.join(O,'g3p',f),`/* STINY, optional/g3p/demo/stiny8, GPL-3.0-only */\n(typeof window!=='undefined'?window:globalThis).${name}='${zlib.gzipSync(Buffer.from(b),{level:9}).toString('base64')}';\nif(typeof module!=='undefined')module.exports=globalThis.${name};\n`);};
-module.exports={tables,temp,run,bytes,write,here,O,table,D,Snd,FONT,ROOMS};
+module.exports={tables,squeeze,temp,run,bytes,write,here,O,table,D,Snd,FONT,ROOMS};
 if(require.main===module)for(const n of process.argv[2]?[process.argv[2]]:['c64','xe','zx']){const f=here(n+'.cjs');if(fs.existsSync(f))require(f)(module.exports);else{const t=tables(n);console.log(n,'karta',t.pool,JSON.stringify(t.sizes));}}

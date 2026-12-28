@@ -1,0 +1,16 @@
+'use strict';
+/* SERPENTINA for the Atari XL and XE: an XEX of two parts, the first fills the card while the program loads. GPL-3.0-only. */
+const fs=require('fs'),path=require('path');
+module.exports=B=>{
+ const t=B.tables('xe'),d=B.temp(),W=f=>path.join(d,f),{arr}=B,w=v=>[v&255,v>>8&255],hz=n=>16.3516*2**((n-1)/12),note=(n,f)=>n?Math.max(1,Math.min(255,Math.round(1773447/56/f(n)-1))):0;
+ fs.writeFileSync(W('tables.h'),t.g);fs.writeFileSync(W('load.h'),t.l);fs.writeFileSync(W('machine.h'),t.defines+'#define PROBE ((u8*)0x0600)\n');fs.writeFileSync(W('machine.inc'),'STATUS=$d500\nDATA=$d501\nCONTROL=$d502\nBORDER=$d01a\nMAKE_TABLES=1\n.ifdef FIRST\nRING=$9e00\n.else\nRING=$0700\n.endif\n');
+ /* colours of the road, of the sky and of the ground: meadows, mountains, desert, night */
+ fs.writeFileSync(W('extra.c'),'#include "race.h"\n'+arr('u8','theme_back',[4,4,4,0])+arr('u8','theme_sky',[0x9a,0x88,0x8a,0x72])+arr('u8','theme_ground',[0xc8,0xc6,0xf8,0x04])+arr('u8','tune',B.TUNE.map(n=>note(n,hz)))+arr('u8','deep',B.BASS.map(n=>note(n,n=>hz(n)*4))));
+ const cc=f=>{const o=W(path.basename(f)+'.o');B.run(d,'cc65','-t','none','-Oirs','-Cl','-I',d,'-I',B.here('.'),'-o',W(path.basename(f)+'.s'),f.startsWith('/')?f:B.here(f));B.run(d,'ca65','-I',d,'-o',o,W(path.basename(f)+'.s'));return o;},as=(f,...o)=>{const n=W(f+(o.length?'1':'')+'.o');B.run(d,'ca65',...o,'-I',d,'-o',n,['fast65.s','xefirst.s'].includes(f)?B.old(f):B.here(f));return n;};
+ const link=(name,cfg,objects)=>{fs.writeFileSync(W(name+'.cfg'),cfg);B.run(d,'ld65','-C',name+'.cfg','-o',name+'.out','-m',name+'.map','-Ln',name+'.labels',...objects,'none.lib');return {out:fs.readFileSync(W(name+'.out')),L:new Map(fs.readFileSync(W(name+'.labels'),'utf8').trim().split('\n').map(l=>{const [,a,n]=l.split(' ');return [n.slice(1),parseInt(a,16)];}))};};
+ const common='STARTUP:load=MAIN,type=ro;CODE:load=MAIN,type=ro;RODATA:load=MAIN,type=ro;LOWDATA:load=MAIN,type=ro,optional=yes;FIRSTB:load=MAIN,type=ro,optional=yes;DATA:load=MAIN,type=ro;';
+ const one=link('first',`MEMORY{ZP:start=$80,size=$7f,type=rw;MAIN:start=$2000,size=$7500,file=%O;TAB:start=$9500,size=$900,type=rw;}\nSEGMENTS{ZEROPAGE:load=ZP,type=zp;${common}TABLES:load=TAB,type=bss,align=256;BSS:load=TAB,type=bss,define=yes;}\nSYMBOLS{__STACKTOP__:type=export,value=$a000;}\n`,[as('xefirst.s'),cc('load.c'),as('fast65.s','-D','FIRST=1')]);
+ const two=link('game',`MEMORY{ZP:start=$80,size=$7f,type=rw;MAIN:start=$2000,size=$8000,file=%O;TAB:start=$0800,size=$800,type=rw;VARS:start=$1000,size=$f00,type=rw;}\nSEGMENTS{ZEROPAGE:load=ZP,type=zp;${common.replace('RODATA:load=MAIN,type=ro','RODATA:load=MAIN,type=ro,align=1024')}TABLES:load=TAB,type=bss,align=256;BSS:load=VARS,type=bss,define=yes;}\nSYMBOLS{__STACKTOP__:type=export,value=$2000;}\n`,[as('xe.s'),cc('game.c'),cc(W('extra.c')),as('fast65.s'),as('road65.s')]);
+ const seg=o=>[...w(0x2000),...w(0x2000+o.length-1),...o];B.write('G3P-Serpentina-XE.js','MDG3PSerpentinaXE',[255,255,...seg(one.out),...w(0x2e2),...w(0x2e3),0,0x20,...seg(two.out),...w(0x2e0),...w(0x2e1),0,0x20]);if(process.env.KEEP)fs.cpSync(d,process.env.KEEP,{recursive:true});fs.rmSync(d,{recursive:true});
+ console.log('XE první část',one.out.length,'hra',two.out.length,'z 32768, proměnné',two.L.get('__BSS_SIZE__'),'karta',t.pool);return two.L;
+};

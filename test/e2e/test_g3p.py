@@ -24,7 +24,9 @@ def eight(page,url,label,var):
     f.wait_for_function(f"{var}.machine&&{var}.machine.g3p&&{var}.machine.g3p.stats.frames>60",timeout=60000)
     check(label+': demo runs with the card',f.evaluate(f"{var}.machine.g3p.code===0&&{var}.running"),f.evaluate(f"{var}.machine.g3p.stats.frames"))
     shot(f,'canvas',label.replace(' ','-'))
-    o=f.evaluate(f"async()=>{{const o=await {var}.snapshot();const n=o.card;await {var}.restore(o);return [n,!!{var}.machine.g3p,{var}.machine.g3p.stats.frames>60];}}");check(label+': snapshot keeps the card',o==['g3p',True,True],o)
+    for game in ('STINY','SERPENTINA'):
+        f.locator('button',has_text='Hra '+game).first.click();f.wait_for_function(f"{var}.running&&{var}.machine&&{var}.machine.g3p&&{var}.machine.g3p.stats.frames>40",timeout=90000);check(label+': '+game+' runs',f.evaluate(f"{var}.machine.g3p.code===0"));shot(f,'canvas',label.replace(' ','-')+'-'+game.lower())
+    o=f.evaluate(f"async()=>{{const o=await {var}.snapshot();const n=o.card;await {var}.restore(o);return [n,!!{var}.machine.g3p,{var}.machine.g3p.stats.frames>30];}}");check(label+': snapshot keeps the card',o==['g3p',True,True],o)
     f.get_by_label('Rozšiřující konektor').select_option('');f.wait_for_function(f"{var}.machine&&!{var}.machine.g3p&&{var}.running",timeout=30000);check(label+': card out',True)
 def zx(page,url,label):
     page.goto('about:blank');page.goto(url);f=frame(page,"!!document.querySelector('.mdzx-canvas')");f.get_by_role('button',name='Demo G3P').click()
@@ -39,6 +41,7 @@ def zx(page,url,label):
         page.wait_for_timeout(1000);n=seen()
         if n>=6:break
     page.wait_for_timeout(1500);check(label+': STINY from the tape',n>=6,n);shot(f,'.mdzx-canvas',label.replace(' ','-')+'-stiny')
+    f.get_by_role('button',name='Hra SERPENTINA').click();page.wait_for_timeout(9000);n=seen();check(label+': SERPENTINA from the tape',n>=6,n);shot(f,'.mdzx-canvas',label.replace(' ','-')+'-serpentina')
 def amiga(page,url,label):
     page.goto('about:blank');page.goto(url);f=frame(page,"typeof __amiga!=='undefined'&&!!__amiga.machine&&__amiga.running");check(label+': no card at first',f.evaluate("!__amiga.machine.g3p"))
     f.get_by_role('button',name='Hra STINY').click();f.wait_for_function("__amiga.machine&&__amiga.machine.g3p&&__amiga.machine.g3p.stats.frames>30",timeout=120000);f.locator('.m68-screen').click();page.keyboard.press('ControlRight',delay=200);page.wait_for_timeout(5000)
