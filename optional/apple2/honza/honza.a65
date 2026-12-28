@@ -43,6 +43,10 @@ flip    = $6e
 clip    = $48
 late    = $47
 links   = $46
+swing2  = $45                   ; sekera ve skoku
+bangx   = $0374                 ; hvězda po ráně
+bangy   = $0375
+bangt   = $0376
 col     = $6f
 sw      = $70
 sh      = $71
@@ -1309,8 +1313,8 @@ render: jsr clean
         stx t4
         lda impk,x
         beq @walks
-        cmp #20
-        bcs @nobody
+        cmp #1                  ; odkulil se pryč
+        beq @nobody
         lda #P_IMPKO
         bne @one
 @walks: lda clk
@@ -1333,7 +1337,14 @@ render: jsr clean
         jsr drawx
 @nobody: ldx t4
         jmp @imp
-@actors: ldx #3
+@actors: lda bangt
+        beq @nobang
+        dec bangt
+        ldx bangx
+        ldy bangy
+        lda #P_BANG
+        jsr drawx
+@nobang: ldx #3
 @actor: stx t4
         lda actor,x
         beq @none
@@ -1482,7 +1493,11 @@ pose:   ldx st                  ; který obrázek patří ke stavu
         beq @fly
         lda #P_HURT
         rts
-@fly:   lda vy
+@fly:   lda swing2
+        beq @plain
+        lda #P_HIT1
+        rts
+@plain: lda vy
         bmi @up
         cmp #3
         bcc @up
@@ -1743,7 +1758,9 @@ ground: lda fresh               ; odsud začne po ráně
         sta sroom
         lda #0
         sta fresh
-@started: jsr footrow
+@started: lda #0
+        sta swing2
+        jsr footrow
         jsr stands
         bcs @firm
         lda #S_AIR              ; došla podlaha
@@ -1968,7 +1985,20 @@ wallat: jsr tilecol             ; C = v postavě je na sloupci zeď
 
 air:    lda kb
         bne @drift
-        lda run
+        lda swing2              ; sekat jde i ve skoku
+        beq @ready
+        dec swing2
+        beq @ready
+        jsr foes
+        jmp @steer
+@ready: lda joy
+        bpl @steer
+        lda joyold
+        bmi @steer
+        lda #6
+        sta swing2
+        jsr whack
+@steer:         lda run
         bne @drift
         lda joy                 ; ve vzduchu se dá trochu řídit
         and #12
@@ -2352,8 +2382,13 @@ sideof: .byte 5,251
 hit:    inc cnt
         lda cnt
         cmp #2
-        bne @wait
+        bne @more
         jsr whack
+        jmp @wait
+@more:  bcc @wait               ; sekera letí dál a může trefit i později
+        cmp #6
+        bcs @wait
+        jsr foes
 @wait:  lda cnt
         cmp #6
         bcc @out
@@ -2363,7 +2398,9 @@ hit:    inc cnt
 
 whack:  lda #2                  ; rána sekerou (naplocho, je to slušný kluk): čertíci, sudy, tajné jídlo a zlý čert
         jsr effect
-        ldy #12
+        jsr foes
+        jmp cells
+foes:   ldy #12
         lda dir
         beq @r
         ldy #244
@@ -2390,29 +2427,38 @@ whack:  lda #2                  ; rána sekerou (naplocho, je to slušný kluk):
         sec
         sbc impy,x
         clc
-        adc #20
-        cmp #41
+        adc #38                 ; i ze skoku na čertíka pod sebou
+        cmp #59
         bcs @imp
         lda #30
         sta impk,x
         stx t4
+        lda impx,x              ; prásk
+        sta bangx
+        lda impy,x
+        sta bangy
+        lda #4
+        sta bangt
+        lda #2
+        jsr effect
         ldx #3
         lda #5
         jsr addscore
         ldx t4
 @walls: lda boss
-        beq @cells
+        beq @none
         lda bossi
-        bne @cells
+        bne @none
         lda bossx
         sec
         sbc jx
         clc
         adc #11
         cmp #23
-        bcs @cells
+        bcs @none
         jmp bosshit
-@cells: lda jx                  ; tři políčka pod sebou
+@none:  rts
+cells:  lda jx                  ; tři políčka pod sebou
         jsr tilecol
         sta t5
         lda py
@@ -2657,9 +2703,11 @@ world:  lda event
         tay
         ldx t1
         jsr at
+        cmp #'m'                ; houba se obětuje
+        beq @food
         cmp #' '
         bne @gone
-        sty t1
+@food:  sty t1
         jsr random
         and #3
         tax
@@ -3114,6 +3162,12 @@ bosshit: lda #3
         sta bossi
         lda #12
         sta bosst
+        lda bossx
+        sta bangx
+        lda #136
+        sta bangy
+        lda #4
+        sta bangt
         ldx #2
         lda #5
         jsr addscore
@@ -3178,6 +3232,8 @@ load:   lda room                ; mapa: každá má 220 znaků
         stx fallv
         stx fallv+1
         stx fallv+2
+        stx bangt
+        stx swing2
         ldy #7
 @old:   lda #0
         sta crumbt,y
