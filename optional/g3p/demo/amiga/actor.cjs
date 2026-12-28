@@ -9,12 +9,14 @@ const NAMES=Object.keys(RAMPS),mat=n=>8+NAMES.indexOf(n)*8;
 /* ---- bodies: rings {y,x,z,cx,cz} with n corners, joined and closed */
 const cross=(a,b,c)=>{const u=b.map((v,i)=>v-a[i]),q=c.map((v,i)=>v-a[i]);return [u[1]*q[2]-u[2]*q[1],u[2]*q[0]-u[0]*q[2],u[0]*q[1]-u[1]*q[0]];},dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2],unit=v=>{const l=Math.hypot(...v)||1;return v.map(x=>x/l);};
 function tri(out,a,b,c,inside,m){let n=cross(a,b,c);if(Math.hypot(...n)<1e-4)return;const mid=[0,1,2].map(i=>(a[i]+b[i]+c[i])/3-inside[i]);if(dot(n,mid)>0){[b,c]=[c,b];}else n=n.map(v=>-v);out.push({p:[a,b,c],n:unit(n),m});}
+let LITE=false; // fewer triangles for the small pictures of the 8-bit machines
 function loft(out,rings,n,m,turn=.5,hidden=false){ // hidden: the ends are inside another part
+ if(LITE){if(n===3&&rings[0].cx)return;if(n===5&&typeof m!=='function'){n=4;turn=0;}if(n===8)n=6;if(hidden&&rings.length===3&&typeof m!=='function')rings=[rings[0],rings[2]];}
  const pts=rings.map(r=>Array.from({length:n},(_,i)=>{const a=(i+turn)/n*2*Math.PI;return [(r.cx||0)+Math.cos(a)*r.x,r.y,(r.cz||0)+Math.sin(a)*(r.z??r.x)];})),mid=r=>[r.cx||0,r.y,r.cz||0],mt=(k,i)=>typeof m==='function'?m(k,i):m;
  for(let k=0;k+1<rings.length;k++){const c=[0,1,2].map(i=>(mid(rings[k])[i]+mid(rings[k+1])[i])/2);for(let i=0;i<n;i++){const j=(i+1)%n;tri(out,pts[k][i],pts[k][j],pts[k+1][j],c,mt(k,i));tri(out,pts[k][i],pts[k+1][j],pts[k+1][i],c,mt(k,i));}}
  for(const [k,s] of [[0,1],[rings.length-1,-1]]){const r=rings[k];if(r.x<.05||hidden)continue;const c=add(mid(r),[0,s*.5*(rings[1].y>rings[0].y?1:-1),0]);for(let i=1;i+1<n;i++)tri(out,pts[k][0],pts[k][i],pts[k][i+1],c,mt(k?rings.length-2:0,-1));}
 }
-const add=(a,b)=>a.map((v,i)=>v+b[i]),brick=(out,x0,y0,z0,x1,y1,z1,m)=>{const c=[(x0+x1)/2,(y0+y1)/2,(z0+z1)/2],P=(i)=>[i&1?x1:x0,i&2?y1:y0,i&4?z1:z0];for(const f of [[0,1,3,2],[4,5,7,6],[0,1,5,4],[2,3,7,6],[0,2,6,4],[1,3,7,5]]){tri(out,P(f[0]),P(f[1]),P(f[2]),c,m);tri(out,P(f[0]),P(f[2]),P(f[3]),c,m);}};
+const add=(a,b)=>a.map((v,i)=>v+b[i]),brick=(out,x0,y0,z0,x1,y1,z1,m)=>{const c=[(x0+x1)/2,(y0+y1)/2,(z0+z1)/2],P=(i)=>[i&1?x1:x0,i&2?y1:y0,i&4?z1:z0];for(const f of LITE&&y0<3?[[4,5,7,6]]:[[0,1,3,2],[4,5,7,6],[0,1,5,4],[2,3,7,6],[0,2,6,4],[1,3,7,5]]){tri(out,P(f[0]),P(f[1]),P(f[2]),c,m);tri(out,P(f[0]),P(f[2]),P(f[3]),c,m);}};
 /* bones: 0 pelvis, 1 torso, 2 head, 3 upper and 4 lower left arm, 5 and 6 right arm, 7 thigh and 8 shin left, 9 and 10 right */
 function human(){
  const B=Array.from({length:11},()=>[]),front=(a,b)=>(k,i)=>i===1?b:a; // side 1 of 6 looks forward
@@ -69,4 +71,4 @@ const w16=v=>{v=Math.max(-32768,Math.min(32767,Math.round(v)));return [v&255,v>>
 /* centre of a bone, for sorting far to near */
 const CENTRE=[[0,.5,0],[0,-3,0],[0,-1.2,0],[0,1.4,0],[0,2,0],[0,1.4,0],[0,2,0],[0,2.2,0],[0,2.4,0],[0,2.2,0],[0,2.4,0]];
 const PALETTE=[0xfc9,0xa53,0x57a,0x235,0x7a5]; // 10 to 14: light skin, brown, blue, dark blue, green
-module.exports={human,ghoul,bake,packets,RAMPS,NAMES,mat,ORDER,CENTRE,PALETTE,mulm,ry,w16};
+module.exports={lite:f=>{LITE=true;try{return f();}finally{LITE=false;}},human,ghoul,bake,packets,RAMPS,NAMES,mat,ORDER,CENTRE,PALETTE,mulm,ry,w16};

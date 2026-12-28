@@ -5,7 +5,7 @@
 const HOSTS=(typeof module!=='undefined'&&module.exports?require('./G3P-Hosts.js'):root.MDG3PHosts).HOSTS;
 const CLOCK=25000000,CANVAS=0,PACKET=257;
 /* V1: 96 KB. V2: 256 KB, a low resolution leaves more of it for pictures. */
-const V1={size:0x18000,stage:0x4000,bank:0x2000,pool:0x8000,poolSize:0xf000,fifo:0x17000,fifoSize:0x1000,materials:256,assets:64};
+const V1={size:0x18000,stage:0x4000,bank:0x2000,pool:0x8000,poolSize:0xf000,fifo:0x17000,fifoSize:0x1000,materials:256,assets:64},V1ONE={...V1,pool:0x6000,poolSize:0x11000}; // only ANTIC reads the picture from the card, elsewhere the second bank is free
 const V2={size:0x40000,stage:0xa000,bank:0,pool:0x14000,poolSize:0x24000,fifo:0x38000,fifoSize:0x4000,materials:256,assets:64},V2HIGH={...V2,stage:0x14000,pool:0x28000,poolSize:0x10000};
 /* V2 Lite: 128 KB for the Atari 7800 Dream, two pictures of 16 KB that MARIA reads straight from the card */
 const LITE={size:0x20000,stage:0x4000,bank:0x4000,pool:0xc000,poolSize:0x12000,fifo:0x1e000,fifoSize:0x2000,materials:256,assets:64};
@@ -20,7 +20,7 @@ const sat=v=>v<-32768?-32768:v>32767?32767:v;
 const STATE=['profile','front','mapped','last','gate','head','count','code','budget','converting','staged','done','hold','dmaLeft','dmaAt','poolAt','target','staging','cx','cy','focal','near'];
 class G3P{
  constructor({host,hostClock,clock=CLOCK}){
-  if(!HOSTS[host])throw new Error('G3P nezná hostitele '+host);this.host=host;this.ratio=clock/hostClock;this.v2=!!HOSTS[host].v2;this.lite=!!HOSTS[host].lite;this.L=this.lite?LITE:this.v2?V2:V1;this.sram=new Uint8Array(this.L.size);this.materials=new Uint8Array(this.L.materials*5);this.view=new Int16Array(12);this.matrix=new Int16Array(12);this.stats={clocks:0,frames:0,bytes:0};this.last=0;this.power();
+  if(!HOSTS[host])throw new Error('G3P nezná hostitele '+host);this.host=host;this.ratio=clock/hostClock;this.v2=!!HOSTS[host].v2;this.lite=!!HOSTS[host].lite;this.L=this.lite?LITE:this.v2?V2:HOSTS[host].scanout?V1:V1ONE;this.sram=new Uint8Array(this.L.size);this.materials=new Uint8Array(this.L.materials*5);this.view=new Int16Array(12);this.matrix=new Int16Array(12);this.stats={clocks:0,frames:0,bytes:0};this.last=0;this.power();
  }
  get profiles(){return HOSTS[this.host].profiles;}
  power(){this.gate=0;this.sram.fill(0);this.front=0;this.mapped=false;this.last=0;this.reset();}
@@ -127,7 +127,7 @@ class G3P{
  state(){const s={};for(const k of STATE)s[k]=this[k];return {...s,assets:this.assets.map(a=>a&&{...a}),materials:[...this.materials],view:[...this.view],matrix:[...this.matrix],light:[...this.light],sram:this.sram.slice()};}
  restore(s){
   if(!s||!this.profiles[s.profile]||!(s.sram instanceof Uint8Array)||s.sram.length!==V1.size||[s.view,s.matrix].some(m=>!Array.isArray(m)||m.length!==12||!m.every(Number.isInteger))||!Array.isArray(s.light)||s.light.length!==4||!s.light.every(Number.isInteger)||!Array.isArray(s.assets)||s.assets.length!==V1.assets||!Array.isArray(s.materials)||s.materials.length!==V1.materials*5||STATE.some(k=>typeof s[k]!==typeof this[k]||typeof s[k]==='number'&&!Number.isFinite(s[k])))throw new Error('Poškozený stav karty G3P');
-  const n=(v,max)=>Number.isInteger(v)&&v>=0&&v<=max;if(!n(s.head,V1.fifoSize-1)||!n(s.count,V1.fifoSize)||!n(s.dmaLeft,8192)||!n(s.dmaAt,8192)||!n(s.poolAt,V1.poolSize)||!s.assets.every(a=>a===null||n(a.at,V1.pool+V1.poolSize)&&a.at>=V1.pool&&n(a.w,65535)&&n(a.h,65535)&&a.size===(a.w+1>>1)*a.h&&a.at+a.size<=V1.pool+V1.poolSize))throw new Error('Poškozený stav karty G3P');
+  const n=(v,max)=>Number.isInteger(v)&&v>=0&&v<=max;if(!n(s.head,V1.fifoSize-1)||!n(s.count,V1.fifoSize)||!n(s.dmaLeft,8192)||!n(s.dmaAt,8192)||!n(s.poolAt,this.L.poolSize)||!s.assets.every(a=>a===null||n(a.at,V1.fifo)&&a.at>=this.L.pool&&n(a.w,65535)&&n(a.h,65535)&&a.size===(a.w+1>>1)*a.h&&a.at+a.size<=V1.fifo))throw new Error('Poškozený stav karty G3P');
   this.select(s.profile);for(const k of STATE)this[k]=s[k];this.assets=s.assets.map(a=>a&&{...a});this.materials.set(s.materials);this.view.set(s.view);this.matrix.set(s.matrix);this.light=[...s.light];this.sram.set(s.sram);
  }
  // --- space, light, stored lists of commands, textured spans

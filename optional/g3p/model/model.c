@@ -95,7 +95,7 @@ static int run(int op,int n,const u8*b,int inside){
 int main(void){
  static u8 in[1<<20];int n=fread(in,1,sizeof in,stdin),p=2;if(n<2)return 1;host=in[0];v2=host>=A500;for(int i=0;i<256;i++)noise[i]=(i*(i+1)/2&255)^0xa5;
  static const s16 size[19][2]={{0},{128,96},{160,100},{80,96},{160,192},{160,200},{160,192},{160,96},[16]={320,256},[17]={640,256},[18]={320,200}};W=size[in[1]][0];H=size[in[1]][1];stride=W/2;
- POOL=host==DREAM?0xc000:v2?W>320?0x28000:0x14000:0x8000;POOLSIZE=host==DREAM?0x12000:v2?W>320?0x10000:0x24000:0xf000;ASSETS=64;MATS=256;cx=160;cy=128;focal=256;near_=128;ambient=7;view[0]=view[5]=view[10]=matrix[0]=matrix[5]=matrix[10]=256;
+ POOL=host==DREAM?0xc000:v2?W>320?0x28000:0x14000:host==XE?0x8000:0x6000;POOLSIZE=host==DREAM?0x12000:v2?W>320?0x10000:0x24000:host==XE?0xf000:0x11000;ASSETS=64;MATS=256;cx=160;cy=128;focal=256;near_=128;ambient=7;view[0]=view[5]=view[10]=matrix[0]=matrix[5]=matrix[10]=256;
  putchar(0);while(p+1<n&&!code){int op=in[p],l=in[p+1],q=len(op);if(q==-2){fail(1);break;}if(q>=0?l!=q:l<4){fail(2);break;}if(p+2+l>n)break;run(op,l,in+p+2,0);p+=2+l;}
  fwrite(ram,1,stride*H,stdout);putchar(code);return 0;
 }

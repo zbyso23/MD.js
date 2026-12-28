@@ -12,7 +12,7 @@ let seed=5;const rnd=(a,b)=>{seed=(seed*1103515245+12345)&0x7fffffff;return a+(s
 test('registers: identity, profile, sticky errors that only a reset clears',()=>{
  const g=make();assert.deepEqual([g.read(4),g.read(5),g.read(6),g.read(7),g.read(3),g.read(0)],[0x50,3,0,3,2,S.READY]);
  for(const [stream,code] of [[packet(0x40),ERROR.OPCODE],[[1,2,0,0],ERROR.LENGTH],[packet(1,16),ERROR.PARAMETER],[packet(2,1,6,0,0,1,0),ERROR.PARAMETER],[packet(2,1,1,0,0,0,0),ERROR.PARAMETER],[packet(2,1,1,0,0,33,0),ERROR.PARAMETER],[packet(0x28,...w(0,0,0,0,0,0,0,0,0),249,0,0,0),ERROR.PARAMETER],[packet(0x21,...w(1,1,1,0)),ERROR.PARAMETER],
-  [packet(9,3,...w(0,0),255),ERROR.ASSET],[packet(8,3,0,0,1),ERROR.ASSET],[packet(7,64,...w(8,8)),ERROR.PARAMETER],[packet(7,0,...w(0,8)),ERROR.PARAMETER],[[...packet(7,0,...w(256,470)),...packet(7,1,...w(256,11))],ERROR.POOL],[[...packet(7,0,...w(8,8)),...packet(8,0,...w(31),1,2)],ERROR.ASSET],[[...packet(7,0,...w(8,8)),...packet(7,0,...w(9,8))],ERROR.ASSET],[[...packet(7,0,...w(8,8)),...packet(9,0,...w(0,0),16)],ERROR.PARAMETER]]){
+  [packet(9,3,...w(0,0),255),ERROR.ASSET],[packet(8,3,0,0,1),ERROR.ASSET],[packet(7,64,...w(8,8)),ERROR.PARAMETER],[packet(7,0,...w(0,8)),ERROR.PARAMETER],[[...packet(7,0,...w(256,530)),...packet(7,1,...w(256,15))],ERROR.POOL],[[...packet(7,0,...w(8,8)),...packet(8,0,...w(31),1,2)],ERROR.ASSET],[[...packet(7,0,...w(8,8)),...packet(7,0,...w(9,8))],ERROR.ASSET],[[...packet(7,0,...w(8,8)),...packet(9,0,...w(0,0),16)],ERROR.PARAMETER]]){
   const g=send(make(),stream);assert.equal(g.read(6),code,JSON.stringify(stream.slice(0,8)));assert.equal(g.read(0),S.ERROR);send(g,packet(1,3));assert.equal(g.pixel(0,0),0,'nothing is drawn after an error');g.write(2,C.RESET);assert.equal(g.read(0),S.READY);send(g,packet(1,3));assert.equal(g.pixel(0,0),3);}
  g.write(3,9);assert.equal(g.read(6),ERROR.PROFILE);const q=make();q.write(1,1);q.write(3,5);assert.equal(q.read(6),ERROR.PROFILE,'profile only when idle');
 });
@@ -55,7 +55,7 @@ test('assets: upload in parts, key colour, scaling, repeating layer, release',()
  send(g,packet(7,4,...w(7,5)),packet(8,4,...w(0),...bytes.slice(0,9)),packet(8,4,...w(9),...bytes.slice(9)),packet(1,14),packet(9,4,...w(20,30),3));for(let y=0;y<5;y++)for(let x=0;x<7;x++)assert.equal(g.pixel(20+x,30+y),A[y*7+x]===3?14:A[y*7+x]);
  send(g,packet(1,14),packet(10,4,...w(-3,-2,33,17),255));for(let y=0;y<15;y++)for(let x=0;x<30;x++)assert.equal(g.pixel(x,y),A[Math.floor((y+2)*5/17)*7+Math.floor((x+3)*7/33)]);assert.equal(g.pixel(30,0),14);
  send(g,packet(1,14),packet(11,4,...w(10,10,40,20,-4,-13),255));for(let y=0;y<20;y++)for(let x=0;x<40;x++)assert.equal(g.pixel(10+x,10+y),A[((y-13)%5+5)%5*7+((x-4)%7+7)%7]);assert.equal(g.pixel(50,10),14);
- send(g,packet(12),packet(7,0,...w(256,480)));assert.equal(g.read(6),0,'the whole pool again');send(g,packet(7,4,...w(1,1)));assert.equal(g.read(6),ERROR.POOL);
+ send(g,packet(12),packet(7,0,...w(256,544)));assert.equal(g.read(6),0,'the whole pool again');send(g,packet(7,4,...w(1,1)));assert.equal(g.read(6),ERROR.POOL);
 });
 test('ZX picture: order of the lines, two colours in a cell, both bright or none',()=>{
  const g=make('zx');send(g,solid(1,2),solid(2,14),solid(3,1),packet(3,...w(4,8,4,4),1),packet(3,...w(4,8,1,2),2),packet(3,...w(5,8,1,1),3),packet(15));const m=drain(g);assert.equal(m.size,6912);assert.deepEqual([Math.min(...m.keys()),Math.max(...m.keys())],[0x4000,0x5aff]);

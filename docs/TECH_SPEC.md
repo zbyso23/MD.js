@@ -57,11 +57,12 @@ Příkazy se vykonávají přesně v pořadí, v jakém přišly, a jeden začne
 |---|---:|---|
 | `$0000` | 16 KB | plátno |
 | `$4000` | 8 KB | STAGE, banka 0 |
-| `$6000` | 8 KB | STAGE, banka 1 (jen Atari) |
-| `$8000` | 60 KB | assety |
+| `$6000` | 8 KB | STAGE, banka 1, **jen Atari** |
+| `$8000` | 60 KB | assety na Atari |
+| `$6000` | 68 KB | assety na ZX a C64, které druhou banku nepotřebují |
 | `$17000` | 4 KB | FIFO |
 
-Celkem 96 KB, bez Atari 88 KB. ABI 0.2 mělo 64 KB, z toho 16 KB na assety, a V1 neumělo 3D.
+Celkem 96 KB na všech strojích. ABI 0.2 mělo 64 KB, z toho 16 KB na assety, a V1 neumělo 3D.
 
 ### V2
 

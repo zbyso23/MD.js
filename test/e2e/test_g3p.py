@@ -34,6 +34,11 @@ def zx(page,url,label):
         page.wait_for_timeout(1000);n=seen()
         if n>=7:break
     check(label+': demo from the tape',n>=7,n);shot(f,'.mdzx-canvas',label.replace(' ','-'))
+    f.get_by_role('button',name='Hra STINY').click();n=99
+    for _ in range(60):
+        page.wait_for_timeout(1000);n=seen()
+        if n>=6:break
+    page.wait_for_timeout(1500);check(label+': STINY from the tape',n>=6,n);shot(f,'.mdzx-canvas',label.replace(' ','-')+'-stiny')
 def amiga(page,url,label):
     page.goto('about:blank');page.goto(url);f=frame(page,"typeof __amiga!=='undefined'&&!!__amiga.machine&&__amiga.running");check(label+': no card at first',f.evaluate("!__amiga.machine.g3p"))
     f.get_by_role('button',name='Hra STINY').click();f.wait_for_function("__amiga.machine&&__amiga.machine.g3p&&__amiga.machine.g3p.stats.frames>30",timeout=120000);f.locator('.m68-screen').click();page.keyboard.press('ControlRight',delay=200);page.wait_for_timeout(5000)
