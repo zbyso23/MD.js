@@ -81,7 +81,7 @@ class STMachine{
   this.mmu=0;this.video=0;this.counter=0;this.sync=0;this.res=this.mono?2:0;this.palette=new Uint16Array(16);this.colours=new Uint32Array(16);this.lineOffset=0;this.hscroll=0;
   this.psg=new Uint8Array(16);this.psgSelect=0;this.line=0;this.lineStart=0;this.hbl=false;this.vbl=false;this.frames=0;
   this.fdc={status:0,track:0,sector:1,data:0,head:[0,0],irqAt:0,irq:false,mode:0,count:0,address:0,direction:1,ok:true};
-  this.joy=[0,0];this.buttons=0;this.mouseX=this.mouseY=0;this.joystickMode=false;this.ikbdBuffer=[];this.blit=new Uint16Array(32);this.ste8=new Uint8Array(256);this.wireStart=-1e6;
+  this.joy=[0,0];this.buttons=0;this.mouseX=this.mouseY=0;this.joystickMode=false;this.ikbdBuffer=[];this.blit=new Uint16Array(32);this.blitJob=null;this.blitAt=0;this.ste8=new Uint8Array(256);this.wireStart=-1e6;
   this.ym=new ZXAY(this.sampleRate,2000000);this.audioAt=0;this.audioLen=0;this.snd={on:false,pos:0,end:0,phase:0,l:0,r:0};this.motor=[false,false];
   this.mfp.reset();this.kbd.rx=[];this.kbd.full=false;this.kbd.control=0;this.midi.rx=[];this.midi.full=false;this.midi.control=0;
   this.mfp.gpip=this.mono?0x7f:0xff;if(this.ste)this.mfp.gpip=this.mono?0xff:0x7f;this.mfp.gpip=this.mono?this.mfp.gpip&0x7f:this.mfp.gpip|0x80;
@@ -143,7 +143,7 @@ class STMachine{
   if(a>=0xff8240&&a<0xff8260)return this.setPalette((a-0xff8240)>>1,v);
   if(a===0xff8604)return this.fdcWrite(v&255);
   if(a===0xff8606){if((v^this.fdc.mode)&0x100){this.fdc.count=0;this.fdc.ok=true;}this.fdc.mode=v;return;}
-  if(this.ste&&a>=0xff8a00&&a<0xff8a40){this.blit[(a-0xff8a00)>>1]=v;if(a===0xff8a3c&&v&0x8000)this.blitter();return;}
+  if(this.ste&&a>=0xff8a00&&a<0xff8a40){this.blit[(a-0xff8a00)>>1]=v;if(a<0xff8a3a&&a>=0xff8a20)this.blitJob=null;if(a===0xff8a3c&&v&0x8000)this.blitter();return;}
   if(a===0xff8800){this.psgSelect=v>>8&15;return;}
   this.out8(a,v>>8,fc);this.out8(a+1,v&255,fc);
  }
@@ -185,7 +185,7 @@ class STMachine{
   if(a>=0xff8800&&a<0xff8900){if(a&2){if(!(a&1)){this.audioSync();this.psg[this.psgSelect]=v;if(this.psgSelect<14){this.ym.select(this.psgSelect);this.ym.write(v);}if(this.psgWrite)this.psgWrite(this.psgSelect,v);}}else if(!(a&1))this.psgSelect=v&15;return;}
   if(this.ste){
    if(a>=0xff8900&&a<0xff8940){this.ste8[a&255]=v;if(a===0xff8923)this.wireStart=this.cpu.cycles;else if(a===0xff8901){this.audioSync();const on=!!(v&1);if(on&&!this.snd.on)this.soundStart();this.snd.on=on;this.soundLine(on);}return;}
-   if(a>=0xff8a00&&a<0xff8a40){const i=(a-0xff8a00)>>1;this.blit[i]=a&1?this.blit[i]&0xff00|v:this.blit[i]&255|v<<8;if(a===0xff8a3c&&v&0x80)this.blitter();return;}
+   if(a>=0xff8a00&&a<0xff8a40){const i=(a-0xff8a00)>>1;this.blit[i]=a&1?this.blit[i]&0xff00|v:this.blit[i]&255|v<<8;if(i>15&&i<29)this.blitJob=null;if(a===0xff8a3c&&v&0x80)this.blitter();return;}
    if(a>=0xff9200&&a<0xff9224)return;
   }
   switch(a){
@@ -283,11 +283,15 @@ class STMachine{
   if(c>=0xf0){const o=d.offset(f.head[n],side,1);if(o>=0)d.data.fill(0xe5,o,o+d.spt*512);d.changed=true;return this.fdcDone(0,1600000);}
   return this.fdcDone(0,1600000);
  }
- // --- STE blitter, whole job at once, the CPU waits
+ // --- STE blitter: alone on the bus in HOG mode, otherwise 64 accesses, then 64 for the CPU, which may restart it at once
  blitter(){
+  if(!this.blitJob)this.blitJob=this.blitWork();if(this.blitJob.next().done)this.blitJob=null;else this.blitAt=this.cpu.cycles+256;
+ }
+ *blitWork(){
   const b=this.blit,s16=v=>v<<16>>16,sxi=s16(b[16]),syi=s16(b[17]),dxi=s16(b[23]),dyi=s16(b[24]);
   let src=((b[18]&255)<<16|b[19])&0xfffffe,dst=((b[25]&255)<<16|b[26])&0xfffffe,rows=b[28];if(!rows){b[30]&=0x7fff;return;}const width=b[27]||65536;
-  const hop=b[29]>>8&3,op=b[29]&15,skew=b[30]&15,nfsr=b[30]&0x40,fxsr=b[30]&0x80,smudge=b[30]&0x2000;let line=b[30]>>8&15,buf=0,n=0;
+  const hop=b[29]>>8&3,op=b[29]&15,skew=b[30]&15,nfsr=b[30]&0x40,fxsr=b[30]&0x80,hog=b[30]&0x4000,smudge=b[30]&0x2000;let line=b[30]>>8&15,buf=0,n=0;
+  const save=()=>{b[18]=src>>16&255;b[19]=src&0xffff;b[25]=dst>>16&255;b[26]=dst&0xffff;b[28]=rows;b[30]=b[30]&0xf0ff|line<<8;this.cpu.cycles+=n*4;n=0;};
   const rd=a=>{n++;return this.read16(a,5);};
   while(rows){
    const useSource=!!(hop&2||smudge);buf=0;let fresh=false;
@@ -303,11 +307,12 @@ class STMachine{
     const needs=mask!==0xffff||(op!==0&&op!==3&&op!==12&&op!==15),d=needs?rd(dst):0;
     let r=0;if(op&1)r|=s&d;if(op&2)r|=s&~d;if(op&4)r|=~s&d;if(op&8)r|=~s&~d;
     n++;this.write16(dst,(r&mask|d&~mask)&0xffff,5);dst+=last?dyi:dxi;
+    if(n>=64&&!hog&&!(last&&rows===1)){save();yield;}
    }
    if(useSource)src+=syi;
    line=line+(dyi<0?-1:1)&15;rows--;
   }
-  b[18]=src>>16&255;b[19]=src&0xffff;b[25]=dst>>16&255;b[26]=dst&0xffff;b[28]=0;b[30]=b[30]&0x70ff|line<<8;this.mfp.setInput(3,false);this.mfp.setInput(3,true);this.cpu.cycles+=n*4;
+  save();b[30]&=0x7fff;this.mfp.setInput(3,false);this.mfp.setInput(3,true);
  }
  // --- picture
  position(){const x=this.cpu.cycles-this.lineStart,l=this.line-FIRST;if(this.mono||l<0||l>=200)return this.counter;return this.counter+(Math.max(0,Math.min(160,(x-56>>1)))&~1);}
@@ -340,6 +345,7 @@ class STMachine{
   while(this.frames===frame){
    const end=this.lineStart+LINE;
    while(cpu.cycles<end){
+    if(this.blitJob&&this.blit[30]&0x8000&&cpu.cycles>=this.blitAt)this.blitter();
     cpu.irq=this.mfp.pending()>=0?6:this.vbl?4:this.hbl?2:0;
     if(cpu.stopped&&cpu.irq<=cpu.mask)cpu.cycles+=Math.max(4,Math.min(end-cpu.cycles,64));else cpu.step();
     this.catchUp();

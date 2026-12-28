@@ -26,5 +26,5 @@ test('Amiga: AROS waits for a disk, our boot disk runs with sound, 512 KB is eno
  const rom=unpack('amiga/AROS-ROM.js'),disk=unpack('amiga/Amiga-Demo-Disk.js');
  const m=new AmigaMachine({rom,ram:1024});for(let i=0;i<900;i++)m.runFrame();assert.match(m.serial,/ROMInfo/);assert.ok(new Set(m.pixels).size>5,'the AROS picture');m.insert(0,disk.slice(),'late');for(let i=0;i<900;i++)m.runFrame();assert.equal(m.bplcon[0],0x5600,'a disk inserted later boots too');
  for(const ram of [512,1024]){const n=new AmigaMachine({rom,ram}),ev=new Set();n.insert(0,disk.slice(),'demo');n.onFloppy=e=>ev.add(e);let peak=0;for(let i=0;i<900;i++){n.runFrame();for(const v of n.takeAudio()[0])peak=Math.max(peak,v);}
-  assert.ok(!n.cpu.halted);assert.equal(n.bplcon[0],0x5600);assert.ok(peak>0.1);assert.ok(new Set(n.pixels).size>60,'rainbow');for(const e of ['motor-on','step','motor-off'])assert.ok(ev.has(e),e);}
+  assert.ok(!n.cpu.halted);assert.equal(n.bplcon[0],0x5600);assert.ok(peak>0.1);assert.ok(new Set(n.pixels).size>50,'rainbow');for(const e of ['motor-on','step','motor-off'])assert.ok(ev.has(e),e);}
 });

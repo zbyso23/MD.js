@@ -38,3 +38,15 @@ test('disks: full floppy is refused without damage, names are cleaned, blank for
  const s=D.blankST('X'),before=s.slice();assert.throws(()=>D.addToST(s,'a.bin',new Uint8Array(800000)),/místa/);assert.deepEqual(s,before);for(let i=0;i<111;i++)D.addToST(s,'f'+i,new Uint8Array(1));assert.throws(()=>D.addToST(s,'g',new Uint8Array(1)),/adresáři/);assert.equal(D.shortName('Žluťoučký kůň.txt'),'ZLUTOUCKTXT');
  const a=D.blankADF('X'),b=a.slice();assert.throws(()=>D.addToADF(a,'a',new Uint8Array(900000)),/místa/);assert.deepEqual(a,b);D.addToADF(a,'a',new Uint8Array(400000));assert.throws(()=>D.addToADF(a,'A',new Uint8Array(1)),/už na disketě/);assert.throws(()=>D.addToADF(new Uint8Array(901120),'a',new Uint8Array(1)),/OFS/);
 });
+test('C: processor and both blitters draw the same picture',()=>{
+ let seed=5;const R=n=>{seed=(seed*1103515245+12345)&0x7fffffff;return (seed>>8)%n;};
+ for(let round=0;round<2;round++){let body='';for(let i=0;i<40;i++){const c=R(16),k=R(6);if(k<2)body+=`box(${R(400)-60},${R(260)-40},${R(3)?R(60):R(330)},${R(3)?R(20):R(150)},${c});`;else if(k<4)body+=`print(${R(360)-30},${R(220)-12},"${'AHOJ svete, "'.replace(/"/g,'').slice(0,1+R(11))+(R(3)?'':'0123456789 abcdefghijklmnopqrstuvwxyz ABCDEFG')+(R(5)?'':'\\n2. radek')}",${c});`;else if(k===4)body+=`big(${R(300)-20},${R(190)-9},"Ab3",${c},${1+R(5)});`;else body+=`disc(${R(320)},${R(200)},${R(40)},${c});`;}
+  const src=`int main(void){cls(${R(16)});${body}for(;;)vsync();}`,shots=[];
+  for(const kind of ['st','ste','amiga']){const r=compile(src,{target:kind==='amiga'?'amiga':'st'});let m;
+   if(kind==='amiga'){m=new AmigaMachine({rom:unpack('amiga/AROS-ROM.js'),ram:512});m.insert(0,D.bootADF(r.image,r.bss,'T'),'t');for(let i=0;i<900;i++)m.runFrame();const c=m.chip;let p=0;for(let a=0x20000;a<0x7f000;a+=2)if(c[a]===0&&c[a+1]===0xe0&&c[a+4]===0&&c[a+5]===0xe2&&c[a+8]===0&&c[a+9]===0xe4){p=(c[a+2]<<24|c[a+3]<<16|c[a+6]<<8|c[a+7])>>>0;break;}assert.ok(p);
+    shots.push((x,y)=>{let v=0;for(let q=0;q<4;q++)v|=(c[p+q*8000+y*40+(x>>3)]>>7-(x&7)&1)<<q;return v;});}
+   else{const d=D.blankST('T');D.addToST(d,'T.PRG',D.programPRG(r.image,r.bss),'AUTO');const s=new STMachine({rom:unpack(kind==='ste'?'atari/EmuTOS-256.js':'atari/EmuTOS-192.js'),ste:kind==='ste',ram:512});s.insert(0,d,'t');for(let i=0;i<800;i++)s.runFrame();const p=s.video,c=s.ram;shots.push((x,y)=>{let v=0;for(let q=0;q<4;q++)v|=(c[p+y*160+(x>>4<<3)+q*2+(x>>3&1)]>>7-(x&7)&1)<<q;return v;});}
+  }
+  for(let y=0;y<200;y++)for(let x=0;x<320;x++){const a=shots[0](x,y);assert.equal(shots[1](x,y),a,`STE round ${round} ${x},${y} ${src}`);assert.equal(shots[2](x,y),a,`Amiga round ${round} ${x},${y} ${src}`);}
+ }
+});

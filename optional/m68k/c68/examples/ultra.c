@@ -2,11 +2,11 @@
    Stejný zdroják běží na Atari ST/STE i na Amize. Ctrl+Enter ho přeloží a spustí. */
 
 short rainbow[456];              /* barvy 0xRGB pro jednotlivé řádky */
-short sx[40], sy[40], sz[40];    /* hvězdy */
+short sx[12], sy[12], sz[12];    /* hvězdy */
 int px[8], py[8];                /* rohy krychle na obrazovce */
-char cx[8] = {-1, 1, 1,-1,-1, 1, 1,-1};
-char cy[8] = {-1,-1, 1, 1,-1,-1, 1, 1};
-char cz[8] = {-1,-1,-1,-1, 1, 1, 1, 1};
+char cx[8] = {-24, 24, 24,-24,-24, 24, 24,-24};
+char cy[8] = {-24,-24, 24, 24,-24,-24, 24, 24};
+char cz[8] = {-24,-24,-24,-24, 24, 24, 24, 24};
 char from[12] = {0,1,2,3, 4,5,6,7, 0,1,2,3};
 char to[12]   = {1,2,3,0, 5,6,7,4, 4,5,6,7};
 
@@ -14,7 +14,7 @@ char text[] = "          AHOJ! TOHLE JE CECKO PRELOZENE PRIMO V PROHLIZECI ... U
 short tune[32] = {440,523,659,0, 587,523,494,0, 440,0,523,698, 659,0,523,0,
                   392,523,659,784, 0,659,587,523, 494,0,587,784, 698,659,587,494};
 short bass[4] = {110, 87, 131, 98};
-int frame;
+int time, beat;                  /* čas v padesátinách sekundy, poslední doba hudby */
 
 int hue(int h) {                 /* odstín 0 až 89 na barvu 0xRGB */
   int part = h % 90 / 15, up = h % 15;
@@ -28,63 +28,72 @@ int hue(int h) {                 /* odstín 0 až 89 na barvu 0xRGB */
   return 0xF00 | (15 - up);
 }
 
-void cube(int t) {
+void cube(int t) {               /* spočítá rohy */
   int i, x, y, z, n;
   int sa = sinus(t), ca = sinus(t + 64), sb = sinus(t * 3 / 2), cb = sinus(t * 3 / 2 + 64);
   for (i = 0; i < 8; i++) {
-    x = cx[i] * 34; y = cy[i] * 34; z = cz[i] * 34;
+    x = cx[i]; y = cy[i]; z = cz[i];
     n = (x * ca - y * sa) >> 8;  y = (x * sa + y * ca) >> 8;  x = n;
     n = (x * cb - z * sb) >> 8;  z = (x * sb + z * cb) >> 8;  x = n;
     n = (y * ca - z * sa) >> 8;  z = (y * sa + z * ca) >> 8;  y = n;
-    px[i] = 160 + x * 200 / (z + 220);
-    py[i] = 118 + y * 200 / (z + 220);
+    px[i] = 160 + x * 210 / (z + 220);
+    py[i] = 118 + y * 210 / (z + 220);
   }
+}
+
+void wires(void) {
+  int i;
   for (i = 0; i < 12; i++)
     line(px[from[i]], py[from[i]], px[to[i]], py[to[i]], 6);
 }
 
 void stars(void) {
   int i;
-  for (i = 0; i < 40; i++) {
+  for (i = 0; i < 12; i++) {
     sx[i] -= sz[i];
-    if (sx[i] < 0) { sx[i] = 319; sy[i] = 62 + rnd(110); }
-    plot(sx[i], sy[i], sz[i] > 2 ? 1 : 8);
+    if (sx[i] < 0) { sx[i] = 319; sy[i] = 64 + rnd(108); }
+    plot(sx[i], sy[i], sz[i] > 3 ? 1 : 4);
   }
 }
 
 void music(void) {
-  int step = frame / 4;
-  if (frame % 4 == 0) {
-    if (tune[step & 31]) sound(0, tune[step & 31], 11);
-    if (step % 2 == 0) sound(1, bass[step / 8 & 3], 12);
-    if (step % 4 == 2) drum();
-  } else if (frame % 4 == 3) sound(0, tune[step & 31], 6);
+  int step = time / 8;
+  if (step == beat) return;      /* ještě hraje minulý tón */
+  beat = step;
+  sound(0, tune[step & 31], 11);
+  if (step % 2 == 0) sound(1, bass[step / 8 & 3], 12);
+  if (step % 4 == 2) drum();
 }
 
 int main(void) {
-  int i, shift = 0;
-  char part[42];
+  int i, pictures = 0, second = 0, fps = 0;
 
   for (i = 0; i < 456; i++) rainbow[i] = hue(i / 2);
-  for (i = 0; i < 40; i++) { sx[i] = rnd(320); sy[i] = 62 + rnd(110); sz[i] = 1 + rnd(4); }
+  for (i = 0; i < 12; i++) { sx[i] = rnd(320); sy[i] = 64 + rnd(108); sz[i] = 2 + rnd(5); }
   color(6, 0xF8D);
 
-  for (;;) {
-    cls(0);
+  for (i = 0; i < 2; i++) {      /* nadpis stačí jednou do každého ze dvou obrazů */
     big(80, 6, "MD.js", 7, 4);
     big(100, 40, "ULTRA", 5, 3);
-    stars();
-    cube(frame);
+    flip();
+  }
 
-    shift = frame / 4 % (sizeof(text) - 42);
-    for (i = 0; i < 41; i++) part[i] = text[shift + i];
-    part[41] = 0;
-    print(-(frame % 4) * 2, 186, part, 1);
-
-    raster(5, rainbow + frame * 2 % 180);   /* barva 5 = duha po řádcích */
+  for (;;) {
+    time = ticks();              /* pohyb podle času, ne podle rychlosti kreslení */
+    box(0, 186, 320, 8, 0);      /* smaž jen to, co se hýbe */
+    box(0, 64, 320, 108, 0);     /* Amiga maže, a mezitím už počítá krychli */
+    cube(time);
+    raster(5, rainbow + time * 2 % 180);    /* barva 5 = duha po řádcích */
     music();
+    stars();
+    wires();
+    print(-(time % 8), 186, text + time / 8 % (sizeof(text) - 42), 1);
+
+    pictures++;                             /* kolik obrázků za sekundu? */
+    if (time - second >= 50) { fps = pictures; pictures = 0; second = time; }
+    box(280, 0, 40, 8, 0);
+    number(280, 0, fps, 1);
     flip();                                 /* ukaž hotový obraz */
-    frame++;
     if (key() == 27) break;                 /* Esc skončí */
   }
   return 0;

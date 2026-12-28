@@ -30,12 +30,17 @@ test('MFP: priorities, end of interrupt, masked timers still count, delay mode r
 });
 test('blitter: every logic op and halftone source, end masks, skew both ways',()=>{
  const m=bare({ste:true}),R=(a,v)=>io16(m,0xff8a00+a,v),L=(a,v)=>{R(a,v>>>16);R(a+2,v);};const half=[...Array(16)].map((_,i)=>{const v=rnd(65536);R(i*2,v);return v;});
- const go=(o)=>{R(0x20,o.sx??2);R(0x22,o.sy??2);L(0x24,o.src??0x8000);R(0x28,o.m1??0xffff);R(0x2a,o.m2??0xffff);R(0x2c,o.m3??0xffff);R(0x2e,o.dx??2);R(0x30,o.dy??2);L(0x32,o.dst??0x9000);R(0x36,o.w??1);R(0x38,o.h??1);R(0x3a,(o.hop??2)<<8|(o.op??3));R(0x3c,0x8000|(o.line||0)<<8|(o.skew||0));};
+ const go=(o)=>{R(0x20,o.sx??2);R(0x22,o.sy??2);L(0x24,o.src??0x8000);R(0x28,o.m1??0xffff);R(0x2a,o.m2??0xffff);R(0x2c,o.m3??0xffff);R(0x2e,o.dx??2);R(0x30,o.dy??2);L(0x32,o.dst??0x9000);R(0x36,o.w??1);R(0x38,o.h??1);R(0x3a,(o.hop??2)<<8|(o.op??3));R(0x3c,0xc000|(o.line||0)<<8|(o.skew||0));};
  for(let op=0;op<16;op++)for(let hop=0;hop<4;hop++){const s=rnd(65536),d=rnd(65536),mask=rnd(65536);io16(m,0x8000,s);io16(m,0x9000,d);go({op,hop,m1:mask,line:5});const src=hop===0?0xffff:hop===1?half[5]:hop===2?s:s&half[5];let r=0;if(op&1)r|=src&d;if(op&2)r|=src&~d;if(op&4)r|=~src&d;if(op&8)r|=~src&~d;assert.equal(w(m,0x9000),(r&mask|d&~mask)&0xffff,`op ${op} hop ${hop}`);assert.ok(!(m.read16(0xff8a3c,5)&0x8000));}
  for(const sk of [0,1,8,15]){noise(m,0x8000,40);go({w:8,h:1,skew:sk});let e=0;for(let i=0;i<8;i++){const v=w(m,0x8000+i*2);assert.equal(w(m,0x9000+i*2),((e<<16|v)>>>sk)&0xffff,'skew '+sk);e=v;}
   noise(m,0x8000,40);go({w:8,h:1,skew:sk,sx:-2,dx:-2,src:0x800e,dst:0x900e});let hi=0;const word=[];for(let i=7;i>=0;i--){const v=w(m,0x8000+i*2);word[i]=(((v<<16|hi)>>>0)>>>sk)&0xffff;hi=v;}for(let i=0;i<8;i++)assert.equal(w(m,0x9000+i*2),word[i],`skew back ${sk} word ${i}`);}
  noise(m,0x8000,3200);go({w:10,h:16,sy:2+20,dy:2+140,m1:0x0fff,m3:0xf000});for(let y=0;y<16;y++)for(let x=1;x<9;x++)assert.equal(w(m,0x9000+y*(18+142)+x*2),w(m,0x8000+y*(18+22)+x*2));
  const st=bare();assert.throws(()=>st.read16(0xff8a00,5),e=>e&&e.bus===true,'bus error on a plain ST');
+});
+test('blitter shares the bus unless told to hog it, and can be restarted by the processor',()=>{
+ const m=bare({ste:true}),R=(a,v)=>io16(m,0xff8a00+a,v),go=mode=>{for(const [a,v] of [[0x28,0xffff],[0x2a,0xffff],[0x2c,0xffff],[0x2e,2],[0x30,2],[0x32,1],[0x34,0],[0x36,100],[0x38,20],[0x3a,0x0f]])R(a,v);m.ram.fill(0,0x10000,0x11000);const t=m.cpu.cycles;R(0x3c,mode);return m.cpu.cycles-t;},done=()=>m.ram.subarray(0x10000,0x10fa0).reduce((n,v)=>n+(v===255),0);
+ assert.equal(go(0xc000),8000);assert.equal(done(),4000);assert.equal(go(0x8000),256);assert.equal(done(),128);assert.ok(m.read16(0xff8a3c,5)&0x8000);let n=0;while(m.read16(0xff8a3c,5)&0x8000){io(m,0xff8a3c,0x80);n++;}assert.equal(n,31);assert.equal(done(),4000);
+ go(0x8000);frames(m,1);assert.equal(done(),4000,'finishes by itself');assert.ok(!(m.read16(0xff8a3c,5)&0x8000));
 });
 test('YM2149 tone and silence, STE DMA sound rates, mono, stereo, looping and end interrupt',()=>{
  const m=bare({ste:true});const psg=(r,v)=>{io(m,0xff8800,r);io(m,0xff8802,v);};psg(0,284&255);psg(1,1);psg(7,0x3e);psg(8,15);const run=n=>{const L=[],R=[];for(let i=0;i<n;i++){m.runFrame();const [l,r]=m.takeAudio();L.push(...l);R.push(...r);}return [L,R];};const cross=a=>{const q=a.reduce((x,y)=>x+y,0)/a.length;let n=0;for(let i=1;i<a.length;i++)if(a[i-1]<q&&a[i]>=q)n++;return n;};

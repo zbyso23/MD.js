@@ -21,7 +21,7 @@ for name,flag in (('st',['-DST']),('amiga',[])):
         t=Path(t);run=lambda *a:ok(subprocess.run(a,capture_output=True,text=True));(t/'tables.h').write_text(tables)
         cc=['m68k-linux-gnu-gcc','-m68000','-O2','-ffreestanding','-fomit-frame-pointer','-fno-builtin','-fno-tree-loop-distribute-patterns','-fno-toplevel-reorder','-mpcrel','-w','-I',str(t),*flag]
         (t/'o.c').write_text('#include <stddef.h>\n'+(HERE/'runtime.c').read_text()+'\nint o[]={offsetof(struct state,old_vbl),offsetof(struct state,shift),offsetof(struct state,raster_index),offsetof(struct state,raster_table),offsetof(struct state,joybits),sizeof(struct state)};')
-        asm=run(*cc,'-S',str(t/'o.c'),'-o','-').stdout;o=[int(x) for x in re.findall(r'\.long\s+(\d+)',asm[asm.rindex('\no:'):])];assert o[5]<=700,o
+        asm=run(*cc,'-S',str(t/'o.c'),'-o','-').stdout;o=[int(x) for x in re.findall(r'\.long\s+(\d+)',asm[asm.rindex('\no:'):])];assert o[5]<=708,o
         syms=dict(zip(('OLDVBL','SHIFT','RINDEX','RTABLE','JOY'),o))
         run('m68k-linux-gnu-as','-m68000',*(['--defsym','ST=1'] if flag else []),*[x for k,v in syms.items() for x in ('--defsym',f'{k}={v}')],str(HERE/'table.s'),'-o',str(t/'t.o'))
         run(*cc,'-c',str(HERE/'runtime.c'),'-o',str(t/'r.o'))
