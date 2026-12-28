@@ -1,31 +1,34 @@
 /* MD.js Ultra: ZX Spectrum 48K for the studio: Z80 core, beam renderer and AY shared with the ZX page, beeper, tape, Kempston joystick. GPL-3.0-only. */
 (function(root){'use strict';
-const node=typeof module!=='undefined'&&module.exports,{ZXULA}=node?require('../../zx/ZX-ULA.js'):root.ZXULA,{ZXAY}=node?require('../../zx/ZX-AY.js'):root.ZXAY;
+const node=typeof module!=='undefined'&&module.exports,{ZXULA}=node?require('../../zx/ZX-ULA.js'):root.ZXULA,{ZXAY}=node?require('../../zx/ZX-AY.js'):root.ZXAY,{G3P}=node?require('../g3p/G3P-Core.js'):root.MDG3P||{},{zxRegister,zxTransfer}=node?require('../g3p/G3P-Hosts.js'):root.MDG3PHosts||{};
 const FRAME=69888,CLOCK=3500000,LD_BYTES=0x556;
 function tape(d){const out=[];let i=0;while(i+2<=d.length){const n=d[i]|d[i+1]<<8;i+=2;if(n<2||i+n>d.length)throw new Error('Kazeta je poškozená');out.push({flag:d[i],data:d.slice(i+1,i+n-1)});i+=n;}if(!out.length)throw new Error('Kazeta je prázdná');return out;}
 class Spectrum{
- constructor({rom,Z80,sampleRate=44100}){
+ constructor({rom,Z80,sampleRate=44100,g3p=false}){
   if(!rom||rom.length!==16384)throw new Error('Spectrum potřebuje ROM o 16 KB');this.width=320;this.height=240;this.rom=rom;this.mem=new Uint8Array(65536);this.ula=new ZXULA(this.mem);this.pixels=this.ula.pixels;this.ay=new ZXAY(sampleRate);this.rate=sampleRate/CLOCK;this.audio=new Float32Array(8192);
   this.onFetch=null;this.first=false;this.now=0; // onFetch(pc) runs before every instruction and may throw; the processor then stands before it
   this.core=new Z80({mem_read:a=>{a&=65535;if(this.first){this.first=false;if(this.onFetch)this.onFetch(a);this.last=a;if(a===LD_BYTES&&this.blocks){this.load=true;return 0;}}return this.mem[a];},mem_write:(a,v)=>{a&=65535;if(a<0x4000)return;if(a<0x5b00&&this.mem[a]!==v)this.ula.runTo(this.t+6);this.mem[a]=v;},io_read:p=>this.input(p&65535),io_write:(p,v)=>this.output(p&65535,v)});
-  const m=this;this.cpu={halted:false,get pc(){return m.core.getState().pc;},step(){m.step();}};this.blocks=null;this.keysDown=new Set();this.stick=0;this.reset();
+  const m=this;this.cpu={halted:false,get pc(){return m.core.getState().pc;},step(){m.step();}};this.g3p=g3p?new G3P({host:'zx',hostClock:CLOCK}):null;this.blocks=null;this.keysDown=new Set();this.stick=0;this.reset();
  }
- reset(){this.mem.fill(0);this.mem.set(this.rom);this.t=0;this.frames=0;this.level=0;this.sound=0;this.frac=0;this.sum=0;this.length=0;this.at=0;this.ayAt=0;this.ayOwed=0;this.typed=[];this.queue=null;this.ay.reset();this.core.reset();this.ula.t=0;if(this.blocks)this.start();}
+ reset(){this.mem.fill(0);this.mem.set(this.rom);this.t=0;this.frames=0;this.level=0;this.sound=0;this.frac=0;this.sum=0;this.length=0;this.at=0;this.ayAt=0;this.ayOwed=0;this.typed=[];this.queue=null;this.ay.reset();if(this.g3p)this.g3p.power();this.core.reset();this.ula.t=0;if(this.blocks)this.start();}
  saveExtra(){return this.core.getState();}
  loadExtra(s){this.core.setState(s);}
  // --- one instruction
  step(){
   this.first=true;const n=this.core.run_instruction();this.first=false;this.t+=this.core.is_halted()?Math.max(4,n):n;if(this.load){this.load=false;this.loadBytes();}
+  if(this.g3p)this.g3pBus();
   if(this.t>=FRAME){this.soundTo(FRAME);this.ula.endFrame();this.t-=FRAME;this.sound=0;this.frames++;this.ula.flash=!!(this.frames&16);this.ayTo(1);this.ayAt=0;this.core.interrupt(false,255);}
  }
+ g3pBus(){const g=this.g3p;if(g.active)g.sync(this.frames*FRAME+this.t);if(g.dmaLeft&&this.t<FRAME)this.t=zxTransfer(g,this.frames,this.t,(a,v,t)=>{if(this.mem[a]!==v)this.ula.runTo(t);this.mem[a]=v;});}
  /* a stop thrown from onFetch would lose the delayed EI of the previous instruction */
  stopped(){if(this.mem[this.last]===0xfb){const s=this.core.getState();s.do_delayed_ei=true;this.core.setState(s);}this.first=false;}
  // --- ports
  input(p){
+  if(this.g3p){const r=zxRegister(p);if(r>=0){this.g3p.sync(this.frames*FRAME+this.t);return this.g3p.read(r);}}
   if((p&0xc002)===0xc000)return this.ay.read();if(!(p&1)){let v=0xbf;for(let r=0;r<8;r++)if(!(p>>8+r&1))for(const k of this.keysDown){if((k>>3&7)===r)v&=~(1<<(k&7));if(k&64&&r===0)v&=~1;if(k&128&&r===7)v&=~2;}return v;}
   if(!(p&0xe0)){const s=this.stick;return (s&8?1:0)|(s&4?2:0)|(s&2?4:0)|(s&1?8:0)|(s&128?16:0);}return 255;
  }
- output(p,v){if((p&0xc002)===0xc000)this.ay.select(v);else if((p&0xc002)===0x8000){this.ayTo(this.t/FRAME);this.ay.write(v);}if(!(p&1)){if((v&7)!==this.ula.border){this.ula.runTo(this.t+8);this.ula.border=v&7;}const l=v&16?1:0;if(l!==this.level){this.soundTo(this.t);this.level=l;}}}
+ output(p,v){if(this.g3p){const r=zxRegister(p);if(r>=0){this.g3p.sync(this.frames*FRAME+this.t);this.g3p.write(r,v);return;}}if((p&0xc002)===0xc000)this.ay.select(v);else if((p&0xc002)===0x8000){this.ayTo(this.t/FRAME);this.ay.write(v);}if(!(p&1)){if((v&7)!==this.ula.border){this.ula.runTo(this.t+8);this.ula.border=v&7;}const l=v&16?1:0;if(l!==this.level){this.soundTo(this.t);this.level=l;}}}
  // --- sound: the beeper is added up into samples, the AY renders its share of the frame
  soundTo(t){let n=t-this.sound;this.sound=t;while(n>0){const need=(1-this.frac)/this.rate;if(n<need){this.sum+=this.level*n;this.frac+=n*this.rate;return;}this.sum+=this.level*need;n-=need;if(this.length<this.audio.length)this.audio[this.length++]=this.sum*this.rate;this.sum=0;this.frac=0;}}
  ayTo(part){const whole=this.rate*FRAME;const want=Math.floor((this.ayTotal||0)+whole*part)-(this.ayDone||0);if(want>0){const b=this.ay.render(want);(this.ayParts=this.ayParts||[]).push(b);this.ayDone=(this.ayDone||0)+want;}if(part===1)this.ayTotal=(this.ayTotal||0)+whole;}

@@ -1,0 +1,1486 @@
+; G3P ULTRA for the ZX Spectrum 48K. GPL-3.0-only. The same four scenes as scenes.a65, on a canvas of 128 x 96.
+; "put a|b|c" sends bytes to the card: #number, register, (variable). The data register answers to any port with the low byte $7F.
+STATUS  equ $d0bf
+CONTROL equ $d2bf
+PROFILE equ $d3bf
+IDREG   equ $d4bf
+        org $8000
+start:  ld bc,IDREG
+        in a,(c)
+        cp $50
+        jr z,found
+        ld hl,nocard
+say:    ld a,(hl)
+        or a
+        ret z
+        push hl
+        rst $10
+        pop hl
+        inc hl
+        jr say
+nocard: db 13,"KARTA G3P NENI V KONEKTORU",13,0
+found:  di
+        ld sp,$7fff
+        ld hl,vars
+        ld de,vars+1
+        ld bc,VARS-1
+        ld (hl),0
+        ldir
+        ld hl,$fd00             ; interrupt table: every byte leads to $FCFC
+        ld de,$fd01
+        ld bc,256
+        ld (hl),$fc
+        ldir
+        ld a,$c3
+        ld ($fcfc),a
+        ld hl,irq
+        ld ($fcfd),hl
+        ld a,$fd
+        ld i,a
+        im 2
+        ld bc,CONTROL
+        ld a,1
+        out (c),a
+        ld bc,PROFILE
+        out (c),a
+        ld bc,CONTROL
+        ld a,8
+        out (c),a
+        xor a
+        out ($fe),a
+        ld hl,blob
+        ld de,blobend-blob
+stream: call ready
+        ld b,128
+        ld c,$7f
+sbyte:  ld a,(hl)
+        out (c),a
+        inc hl
+        dec de
+        ld a,d
+        or e
+        jr z,sent
+        djnz sbyte
+        jr stream
+sent:   call sound0
+        call enter
+        ei
+
+; ---- the loop: at most one finished frame waits while the next one is made
+main:   ld a,(pend)
+        cp 2
+        jr nc,main
+        call input
+        ld a,(tick)
+        ld hl,last
+        ld c,(hl)
+        ld (hl),a
+        sub c
+        ld (dt),a
+        ld e,a
+        ld d,0
+        ld hl,(timer)
+        or a
+        sbc hl,de
+        ld (timer),hl
+        jr c,next
+        ld a,(fired)
+        or a
+        jr z,same
+next:   xor a
+        ld (fired),a
+        ld a,(scene)
+        inc a
+        and 3
+        ld (scene),a
+        call enter
+same:   ld a,(scene)
+        add a,a
+        ld e,a
+        ld d,0
+        ld hl,scenes
+        add hl,de
+        ld a,(hl)
+        inc hl
+        ld h,(hl)
+        ld l,a
+        call jphl
+        call ready
+        ld a,(scene)
+        add a,8
+        ld b,a
+        put #9|#6|b|#0|#0|#0|#0|#8
+        put #9|#6|#7|#80|#0|#0|#0|#8
+        put #15|#0
+        ld hl,pend
+        inc (hl)
+        ld hl,frames
+        inc (hl)
+        ld a,(tick)
+        ld hl,second
+        sub (hl)
+        cp 50
+        jr c,main
+        ld a,(hl)
+        add a,50
+        ld (hl),a
+        ld a,(frames)
+        ld hl,frames
+        ld (hl),0
+        call digits
+        jp main
+jphl:   jp (hl)
+enter:  ld hl,700               ; fourteen seconds each
+        ld a,(scene)
+        cp 2
+        jr nz,e1
+        call dungeon0
+        ld hl,1400
+e1:     ld (timer),hl
+        ret
+digits: ld b,0
+d10:    cp 10
+        jr c,d1
+        sub 10
+        inc b
+        jr d10
+d1:     push af
+        ld a,b
+        ld c,0
+        call digit
+        pop af
+        ld c,4
+digit:  add a,a                 ; A: digit, C: byte in the line
+        add a,a
+        add a,a
+        ld e,a
+        ld d,0
+        ld hl,glyphs
+        add hl,de
+        add hl,de
+        add hl,de
+        add hl,de
+        call ready
+        ld b,8
+dline:  put #8|#7|#7|c|#0
+        ld e,4
+dbyte:  ld a,(hl)
+        out ($7f),a
+        inc hl
+        dec e
+        jr nz,dbyte
+        ld a,c
+        add a,24
+        ld c,a
+        djnz dline
+        ret
+ready:  push bc                 ; keeps everything but A
+        ld bc,STATUS
+rd1:    in a,(c)
+        jp m,dead
+        rra
+        jr nc,rd1
+        pop bc
+        ret
+dead:   ld a,r                  ; the card refused something: a mistake in the program
+        out ($fe),a
+        jr dead
+input:  ld a,$7f                ; space, Kempston, Q A O P
+        in a,($fe)
+        cpl
+        and 1
+        add a,a
+        add a,a
+        add a,a
+        add a,a
+        ld b,a
+        ld a,$fb
+        in a,($fe)
+        cpl
+        and 1
+        or b
+        ld b,a
+        ld a,$fd
+        in a,($fe)
+        cpl
+        and 1
+        add a,a
+        or b
+        ld b,a
+        ld a,$df
+        in a,($fe)
+        cpl
+        and 3
+        ld c,a
+        and 2
+        add a,a
+        or b
+        ld b,a
+        ld a,c
+        and 1
+        add a,a
+        add a,a
+        add a,a
+        or b
+        ld b,a
+        in a,($1f)              ; right left down up fire
+        ld c,a
+        cp 32                   ; nothing there reads as 255
+        jr nc,i1
+        and 16
+        or b
+        ld b,a
+        bit 3,c
+        jr z,i2
+        set 0,b
+i2:     bit 2,c
+        jr z,i3
+        set 1,b
+i3:     bit 1,c
+        jr z,i4
+        set 2,b
+i4:     bit 0,c
+        jr z,i1
+        set 3,b
+i1:     ld hl,joy
+        ld a,(hl)
+        ld (hl),b
+        cpl
+        and b
+        and 16
+        ret z
+        ld (fired),a
+        ret
+irq:    push af
+        push bc
+        push de
+        push hl
+        ld bc,STATUS
+        in a,(c)
+        and 8
+        jr z,q1
+        ld bc,CONTROL
+        ld a,4
+        out (c),a
+        ld hl,pend
+        dec (hl)
+q1:     ld hl,(tick)
+        inc hl
+        ld (tick),hl
+        call play
+        pop hl
+        pop de
+        pop bc
+        pop af
+        ei
+        ret
+
+; ---- multiplication by quarters of squares
+mul:    ld d,a                  ; A times E: DE. HL, BC, A lost
+        sub e
+        jr nc,mu1
+        neg
+mu1:    ld c,a
+        ld a,d
+        add a,e
+        ld l,a
+        ld h,sq/256
+        jr nc,mu2
+        inc h
+mu2:    ld a,(hl)
+        inc h
+        inc h
+        ld d,(hl)
+        ld h,sq/256
+        ld l,c
+        sub (hl)
+        ld e,a
+        inc h
+        inc h
+        ld a,d
+        sbc a,(hl)
+        ld d,a
+        ret
+smul:   ld (ma),a               ; both signed
+        ld b,a
+        ld a,e
+        ld (mb),a
+        ld a,b
+        call mul
+        ld bc,(ma)              ; C: first, B: second
+        bit 7,c
+        jr z,s1
+        ld a,d
+        sub b
+        ld d,a
+s1:     bit 7,b
+        ret z
+        ld a,d
+        sub c
+        ld d,a
+        ret
+sine0:  ld h,sine/256
+        ld l,a
+        ld a,(hl)
+        ret
+
+; ---- 1: layers
+parallax: call ready
+        put #1|#1|#5
+        ld hl,(tick)
+        srl h
+        rr l
+        ld (t2),hl
+        srl h
+        rr l
+        put #11|#14|#4|#0|#0|#10|#0|#128|#0|#12|#0|l|h|#0|#0|#8
+        ld a,(t2)
+        call sine0
+        sra a
+        sra a
+        ld b,a
+        sra a
+        sra a
+        add a,10
+        ld c,a                  ; y
+        ld a,b
+        add a,50
+        ld b,a                  ; x
+        ld a,(tick)
+        call sine0
+        sra a
+        sra a
+        sra a
+        sra a
+        add a,18
+        ld d,a                  ; width, height one and a half
+        srl a
+        add a,d
+        ld e,a
+        put #10|#10|#6|b|#0|c|#0|d|#0|e|#0|#8
+        ld hl,(t2)
+        put #11|#14|#0|#0|#0|#28|#0|#128|#0|#32|#0|l|h|#0|#0|#8
+        ld hl,(tick)
+        put #11|#14|#1|#0|#0|#50|#0|#128|#0|#24|#0|l|h|#0|#0|#8
+        add hl,hl
+        put #11|#14|#5|#0|#0|#72|#0|#128|#0|#24|#0|l|h|#0|#0|#255
+        push hl
+        ld a,(tick)
+        rra
+        rra
+        and 1
+        add a,63
+        ld b,a
+        put #9|#6|#3|#48|#0|b|#0|#8
+        pop hl
+        ld a,l
+        add a,a
+        cpl
+        ld b,a
+        call bigtree
+        ld a,b
+        add a,128
+        ld b,a
+bigtree: call ready
+        ld a,b
+        sub 60
+        ld c,a
+        sbc a,a
+        ld d,a
+        put #10|#10|#2|c|d|#34|#0|#48|#0|#64|#0|#8
+        ret
+
+; ---- 2: road
+road:   call ready
+        put #1|#1|#5
+        ld a,(tick)
+        add a,a
+        ld (pos),a
+        ld hl,(tick)
+        srl h
+        rr l
+        ld a,l
+        call sine0
+        ld (cx),a
+        ld b,a
+        bit 7,a
+        jr z,r1
+        neg
+r1:     ld (mb),a
+        ld a,b
+        sra a
+        ld l,a
+        add a,a
+        sbc a,a
+        ld h,a
+        put #11|#14|#0|#0|#0|#(HORIZON-31)|#0|#128|#0|#32|#0|l|h|#0|#0|#8
+        put #3|#9|#0|#0|#HORIZON|#0|#128|#0|#(HL-HORIZON)|#0|#4
+        ld hl,depth             ; bright stripes of grass
+        ld a,(pos)
+        ld c,a
+        ld b,0                  ; row
+        ld de,0                 ; E: start, D: stripe now
+grass:  ld a,(hl)
+        inc hl
+        add a,c
+        and 32
+        cp d
+        jr z,g1
+        ld d,a
+        or a
+        jr z,g2
+        ld e,b
+        jr g1
+g2:     call stripe
+g1:     inc b
+        ld a,b
+        cp ROWS
+        jr nz,grass
+        ld a,d
+        or a
+        call nz,stripe
+        ld ix,rows              ; one record for a row: bend, wide, kerb, dash, y, depth, trees
+        ld iy,mid
+        ld b,ROWS
+rline:  push bc
+        ld a,b
+        and 3
+        call z,ready
+        ld e,(ix+0)
+        ld a,(mb)
+        call mul
+        ld a,(cx)
+        rla
+        ld a,d
+        jr nc,r2
+        neg
+r2:     add a,64
+        ld (iy+0),a
+        ld b,a                  ; middle
+        sub (ix+2)
+        ld e,a
+        sbc a,a
+        ld d,a
+        ld a,(pos)
+        add a,(ix+5)
+        and 16
+        ld c,a
+        put #3|#9|e|d|(ix+4)|#0
+        ld a,(ix+2)
+        add a,a
+        put a|#0|#1|#0
+        ld a,c
+        or a
+        ld a,3
+        jr nz,r3
+        dec a
+r3:     out ($7f),a
+        ld a,b
+        sub (ix+1)
+        ld e,a
+        sbc a,a
+        ld d,a
+        put #3|#9|e|d|(ix+4)|#0
+        ld a,(ix+1)
+        add a,a
+        put a|#0|#1|#0|#0
+        ld a,c
+        or a
+        jr z,r4
+        ld a,b
+        sub (ix+3)
+        ld e,a
+        put #3|#9|e|#0|(ix+4)|#0
+        ld a,(ix+3)
+        add a,a
+        inc a
+        put a|#0|#1|#0|#3
+r4:     ld de,8
+        add ix,de
+        inc iy
+        pop bc
+        dec b
+        jp nz,rline
+        ld a,(pos)              ; trees, far to near
+        and 31
+        xor 31
+        add a,224
+        ld c,a
+        ld b,8
+        ld a,(tick)
+        rra
+        rra
+        rra
+        rra
+        ld (t2),a
+rtree:  push bc
+        call ready
+        ld h,rowof/256
+        ld l,c
+        ld a,(hl)
+        ld e,a
+        ld d,0
+        ld hl,mid
+        add hl,de
+        ld a,(hl)
+        ld (t3),a               ; middle of the row
+        ex de,hl
+        add hl,hl
+        add hl,hl
+        add hl,hl
+        ld de,rows
+        add hl,de
+        push hl
+        pop ix
+        ld a,(t2)
+        xor b
+        rra
+        ld a,(t3)
+        jr nc,left
+        add a,(ix+2)
+        ld e,a
+        ld a,0
+        adc a,0
+        ld d,a
+        jr plant
+left:   sub (ix+2)
+        ld l,a
+        sbc a,a
+        ld h,a
+        ld e,(ix+6)
+        ld d,0
+        or a
+        sbc hl,de
+        ex de,hl
+plant:  put #10|#10|#12|e|d
+        ld a,(ix+4)
+        sub (ix+7)
+        ld e,a
+        sbc a,a
+        ld d,a
+        put e|d|(ix+6)|#0|(ix+7)|#0|#8
+        pop bc
+        ld a,c
+        sub 32
+        ld c,a
+        djnz rtree
+        call ready
+        ld a,(joy)
+        ld hl,steer
+        bit 2,a
+        jr z,k1
+        ld c,a
+        ld a,(hl)
+        cp -32
+        jr z,k0
+        sub 2
+        ld (hl),a
+k0:     ld a,c
+k1:     bit 3,a
+        jr z,k2
+        ld a,(hl)
+        cp 32
+        jr z,k2
+        add a,2
+        ld (hl),a
+k2:     ld a,(cx)
+        sra a
+        sra a
+        sra a
+        add a,44
+        add a,(hl)
+        ld b,a
+        ld a,(tick)
+        rra
+        and 1
+        add a,HL-24
+        ld c,a
+        put #10|#10|#3|b|#0|c|#0|#40|#0|#22|#0|#8
+        ret
+stripe: call ready              ; rows E to B
+        ld a,e
+        add a,HORIZON
+        push de
+        ld d,a
+        ld a,b
+        sub e
+        ld e,a
+        put #3|#9|#0|#0|d|#0|#128|#0|e|#0|#1
+        pop de
+        ret
+
+; ---- 3: dungeon
+dungeon0: ld hl,0
+        ld (ang),hl
+        ld (steps),hl
+        xor a
+        ld (auto),a             ; 0: walks by itself
+        ld hl,STARTX*256+128
+        ld (px),hl
+        ld hl,STARTY*256+128
+        ld (py),hl
+        ld hl,script
+        ld (order),hl
+        ret
+dungeon: ld a,(dt)
+        or a
+        jr z,look
+        cp 12
+        jr c,w0
+        ld a,12
+w0:     ld b,a
+w1:     push bc
+        call walk
+        pop bc
+        djnz w1
+look:   call ready
+        put #1|#1|#0
+        put #3|#9|#0|#0|#0|#0|#128|#0|#(HL/2-8)|#0|#14
+        put #3|#9|#0|#0|#(HL/2+6)|#0|#128|#0|#(HL/2-6)|#0|#15
+        xor a
+        ld (col),a
+lray:   call ray
+        ld hl,col
+        inc (hl)
+        ld a,(hl)
+        cp COLUMNS
+        jr nz,lray
+        ret
+ray:    ld a,(col)
+        ld l,a
+        and 7
+        call z,ready
+        ld h,0
+        add hl,hl
+        ld de,fan
+        add hl,de
+        ld e,(hl)
+        inc hl
+        ld d,(hl)
+        ld hl,(ang)
+        add hl,de               ; L: angle in the quarter, H: quarter
+        ld a,h
+        and 3
+        ld h,a
+        ld a,l
+        cpl
+        ld e,a                  ; E for x, L for y
+        ld d,l
+        bit 0,h
+        jr z,y1
+        ld e,l
+        ld d,a
+y1:     ld l,h
+        ld h,0
+        add hl,hl
+        ld bc,dirs
+        add hl,bc
+        ld a,(hl)
+        ld (stx),a
+        inc hl
+        ld a,(hl)
+        ld (sty),a
+        push de
+        ld h,sin8/256
+        ld l,e
+        ld a,(hl)
+        ld (sx),a
+        ld l,d
+        ld a,(hl)
+        ld (sy),a
+        ld h,invl/256
+        ld l,e
+        ld c,(hl)
+        inc h
+        ld b,(hl)
+        ld (ddx+1),bc
+        ld a,(stx)
+        rla
+        ld a,(px)
+        jr c,y2
+        cpl
+y2:     call away               ; HL: way to the first line
+        ld (sdx),hl
+        pop de
+        ld h,invl/256
+        ld l,d
+        ld c,(hl)
+        inc h
+        ld b,(hl)
+        ld (ddy+1),bc
+        ld a,(sty)
+        rla
+        ld a,(py)
+        jr c,y3
+        cpl
+y3:     call away
+        ex de,hl                ; DE: y, HL: x
+        ld hl,(sdx)
+        exx
+        ld a,(py+1)
+        add a,a
+        add a,a
+        add a,a
+        add a,a
+        ld l,a
+        ld a,(px+1)
+        or l
+        ld l,a
+        ld h,map/256
+        ld bc,(stx)             ; C: step x, B: step y
+        exx
+dda:    or a
+        sbc hl,de
+        add hl,de
+        jr nc,dday
+        exx
+        ld a,l
+        add a,c
+        ld l,a
+        ld a,(hl)
+        exx
+        or a
+        jr nz,hitx
+ddx:    ld bc,0
+        add hl,bc
+        jr nc,dda
+        ld hl,$ffff
+        jr dda
+dday:   exx
+        ld a,l
+        add a,b
+        ld l,a
+        ld a,(hl)
+        exx
+        or a
+        jr nz,hity
+        ex de,hl
+ddy:    ld bc,0
+        add hl,bc
+        jr nc,y4
+        ld hl,$ffff
+y4:     ex de,hl
+        jr dda
+hitx:   add a,a
+        ld (tile),a
+        ld (dist),hl
+        ld a,(sy)
+        call along
+        ld a,(sty)
+        rla
+        ld a,(py)
+        jr place
+hity:   add a,a
+        inc a
+        ld (tile),a
+        ld (dist),de
+        ld a,(sx)
+        call along
+        ld a,(stx)
+        rla
+        ld a,(px)
+place:  jr c,y5
+        add a,l
+        jr y6
+y5:     sub l
+y6:     rrca
+        rrca
+        and 63
+        ld c,a
+        ld de,(dist)            ; D whole, E part
+        ld a,d
+        cp 16
+        jr c,y7
+        ld de,$0fff
+        ld a,15
+y7:     ld hl,umask
+        add a,l
+        ld l,a
+        ld a,(hl)
+        and c
+        ld (t2),a
+        ld a,d
+        cp 4
+        jr nc,far
+        or a
+        jr nz,near
+        ld h,log1/256
+        ld l,e
+        jr y8
+near:   srl d
+        rr e
+        srl d
+        rr e
+        ld h,log2/256
+        ld l,e
+        jr y8
+far:    ld a,e
+        rrca
+        rrca
+        rrca
+        rrca
+        and 15
+        ld e,a
+        ld a,d
+        add a,a
+        add a,a
+        add a,a
+        add a,a
+        or e
+        ld h,log3/256
+        ld l,a
+y8:     ld a,(col)
+        ld b,(hl)
+        ld h,logcos/256
+        add a,logcos&255
+        ld l,a
+        ld a,(hl)
+        add a,b
+        jr nc,y9
+        ld a,255
+y9:     ld l,a
+        ld h,expo/256
+        ld l,(hl)               ; height; tables by height, a page each
+        ld a,(col)
+        add a,a
+        add a,a
+        ld b,a
+        put #13|#11|b|#0
+        ld h,topl/256
+        put (hl)
+        inc h
+        put (hl)
+        inc h
+        put (hl)
+        inc h
+        put (hl)|#4
+        ex de,hl
+        ld a,(tile)
+        ld hl,wallmat
+        add a,l
+        ld l,a
+        ld a,(hl)
+        ex de,hl
+        out ($7f),a
+        ld a,(t2)
+        out ($7f),a
+        inc h
+        put (hl)
+        inc h
+        put (hl)
+        ret
+away:   push bc                 ; A * BC / 256
+        ld e,c
+        ld (ma),a
+        call mul
+        pop bc
+        push de
+        ld a,(ma)
+        ld e,b
+        call mul
+        pop bc                  ; B: high byte of the first product
+        ld l,b
+        ld h,0
+        add hl,de
+        ret
+along:  ld (ma),a               ; low byte of A * dist / 256 in L
+        ld de,(dist)
+        push de
+        call mul
+        pop hl
+        push de
+        ld e,h
+        ld a,(ma)
+        call mul
+        pop bc
+        ld a,b
+        add a,e
+        ld l,a
+        ret
+walk:   ld a,(joy)
+        ld c,a
+        and 15
+        jr z,h1
+        ld a,1
+        ld (auto),a
+h1:     ld a,(auto)
+        or a
+        jr nz,hand
+        ld a,(steps)
+        or a
+        jr nz,h2
+        ld hl,(order)
+        ld a,(hl)
+        or a
+        jp z,dungeon0
+        ld (what),a
+        inc hl
+        ld a,(hl)
+        inc hl
+        ld (order),hl
+h2:     dec a
+        ld (steps),a
+        ld a,(what)
+        dec a
+        jr z,forward
+        dec a
+        jr z,turnr
+turnl:  ld hl,(ang)
+        ld de,-8
+        jr h3
+turnr:  ld hl,(ang)
+        ld de,8
+h3:     add hl,de
+        ld (ang),hl
+        ret
+hand:   push bc
+        bit 2,c
+        call nz,turnl
+        pop bc
+        push bc
+        bit 3,c
+        call nz,turnr
+        pop bc
+        push bc
+        bit 0,c
+        call nz,forward
+        pop bc
+        bit 1,c
+        ret z
+        call about
+        call forward
+about:  ld a,(ang+1)
+        xor 2
+        ld (ang+1),a
+        ret
+forward: ld hl,(ang)
+        ld a,h
+        and 3
+        ld h,a
+        ld a,l
+        cpl
+        ld e,a
+        ld d,l
+        bit 0,h
+        jr z,f1
+        ld e,l
+        ld d,a
+f1:     ld l,h
+        ld h,0
+        add hl,hl
+        ld bc,dirs
+        add hl,bc
+        ld b,(hl)
+        inc hl
+        ld c,(hl)
+        push bc
+        push de
+        ld h,move/256
+        ld l,e
+        ld e,(hl)
+        ld hl,(px)
+        call shift              ; HL: new place, A: field with the margin
+        jr z,f2
+        ld b,a
+        ld a,(py+1)
+        add a,a
+        add a,a
+        add a,a
+        add a,a
+        or b
+        call free
+        jr nz,f2
+        ld (px),hl
+f2:     pop de
+        pop bc
+        ld b,c
+        ld h,move/256
+        ld l,d
+        ld e,(hl)
+        ld hl,(py)
+        call shift
+        ret z
+        add a,a
+        add a,a
+        add a,a
+        add a,a
+        ld b,a
+        ld a,(px+1)
+        or b
+        call free
+        ret nz
+        ld (py),hl
+        ret
+free:   ld e,a
+        ld d,map/256
+        ld a,(de)
+        or a
+        ret
+shift:  ld a,e                  ; HL by E in the direction of B; zero flag: nothing
+        or a
+        ret z
+        ld d,0
+        bit 7,b
+        jr nz,f3
+        add hl,de
+        push hl
+        ld de,70
+        add hl,de
+        jr f4
+f3:     sbc hl,de
+        push hl
+        ld de,70
+        sbc hl,de
+f4:     ld a,h
+        pop hl
+        ld e,a
+        or 1                    ; clears zero
+        ld a,e
+        ret
+
+; ---- 4: solids
+solids: call ready
+        put #1|#1|#0
+        ld hl,(tick)
+        push hl
+        srl h
+        rr l
+        put #11|#14|#14|#0|#0|#0|#0|#128|#0|#(HL-28)|#0|l|h|#0|#0|#255
+        pop hl
+        put #11|#14|#13|#0|#0|#(HL-28)|#0|#128|#0|#28|#0|l|h|#0|#0|#255
+        call matrix
+        ld a,(tick)
+        call sine0
+        rla
+        jr c,behind
+        ld a,128
+        call moon
+        call cube
+        xor a
+        jp moon
+behind: xor a
+        call moon
+        call cube
+        ld a,128
+        jp moon
+matrix: ld de,(tick)            ; a = tick, b = 0.75 tick
+        ld h,d
+        ld l,e
+        add hl,hl
+        add hl,de
+        srl h
+        rr l
+        srl h
+        rr l
+        ld d,l                  ; D: b, E: a
+        ld (angles),de
+        ld h,cosr/256
+        ld l,e
+        ld a,(hl)
+        ld (m0),a
+        ld (t2),a               ; R ca
+        ld l,d
+        ld a,(hl)
+        ld (m1+1),a
+        inc h
+        ld a,(hl)
+        neg
+        ld (m2+1),a
+        ld l,e
+        ld a,(hl)
+        ld (t3),a               ; R sa
+        neg
+        ld (m0+2),a
+        xor a
+        ld (m0+1),a
+        ld a,d
+        call sine0
+        ld (t4),a               ; sb
+        ld a,d
+        add a,64
+        call sine0
+        ld (t5),a               ; cb
+        ld a,(t4)
+        ld e,a
+        ld a,(t3)
+        call smul2
+        ld (m1),a
+        ld a,(t5)
+        ld e,a
+        ld a,(t3)
+        call smul2
+        ld (m2),a
+        ld a,(t4)
+        ld e,a
+        ld a,(t2)
+        call smul2
+        ld (m1+2),a
+        ld a,(t5)
+        ld e,a
+        ld a,(t2)
+        call smul2
+        ld (m2+2),a
+        ret
+smul2:  call smul
+        sla e
+        ld a,d
+        rla
+        ret
+moon:   ld hl,tick              ; A: phase; a small octahedron
+        add a,(hl)
+        ld b,a
+        add a,64
+        call sine0
+        sra a
+        ld c,a
+        sra a
+        sra a
+        neg
+        add a,c                 ; three eighths of the sine
+        add a,64
+        ld (ox),a
+        ld a,b
+        call sine0
+        sra a
+        sra a
+        sra a
+        add a,HL/2-4
+        ld (oy),a
+        ld ix,corners           ; plus and minus every axis, half size
+        ld hl,m0
+        ld b,3
+o1:     ld a,(hl)
+        sra a
+        ld (ix+0),a
+        neg
+        ld (ix+9),a
+        inc hl
+        inc hl
+        inc hl
+        ld a,(hl)
+        sra a
+        ld (ix+1),a
+        neg
+        ld (ix+10),a
+        inc hl
+        inc hl
+        inc hl
+        ld a,(hl)
+        sra a
+        ld (ix+2),a
+        neg
+        ld (ix+11),a
+        ld de,-5
+        add hl,de
+        ld de,3
+        add ix,de
+        djnz o1
+        ld b,6
+        call project
+        ld hl,octaf
+o2:     ld a,(hl)
+        cp 255
+        ret z
+        ld c,a
+        inc hl
+        ld d,(hl)
+        inc hl
+        ld e,(hl)
+        inc hl
+        push hl
+        call facet
+        pop hl
+        jr c,o2
+        push hl
+        ld a,h                  ; light: 1/32 of the area seen
+        ld hl,(area)
+        add hl,hl
+        add hl,hl
+        add hl,hl
+        ld a,h
+        cp 8
+        jr c,o3
+        ld a,7
+o3:     add a,12
+        call shine
+        call triangle
+        pop hl
+        jr o2
+shine:  ld hl,shade
+        add a,l
+        ld l,a
+        ld a,(hl)
+        ld (light),a
+        ret
+cube:   ld a,64
+        ld (ox),a
+        ld a,HL/2-6
+        ld (oy),a
+        ld ix,corners
+        ld c,0                  ; bits say which axes count with plus
+c1:     ld hl,m0
+        ld b,3
+c2:     ld d,0
+        ld e,c
+        srl e
+        ld a,(hl)
+        jr c,c3
+        neg
+c3:     ld d,a
+        inc hl
+        srl e
+        ld a,(hl)
+        jr c,c4
+        neg
+c4:     add a,d
+        ld d,a
+        inc hl
+        srl e
+        ld a,(hl)
+        jr c,c5
+        neg
+c5:     add a,d
+        inc hl
+        ld (ix+0),a
+        inc ix
+        djnz c2
+        inc c
+        bit 3,c
+        jr z,c1
+        ld b,8
+        call project
+        ld hl,cubef
+c6:     ld a,(hl)
+        cp 255
+        ret z
+        ld c,a
+        inc hl
+        ld d,(hl)
+        inc hl
+        ld e,(hl)
+        inc hl
+        push hl
+        call facet
+        jr c,c7
+        ld a,(area+1)
+        ld b,a
+        ld a,(area)             ; two thirds of the C64 size: finer steps
+        add a,a
+        ld a,b
+        rla
+        cp 12
+        jr c,c8
+        ld a,11
+c8:     call shine
+        push de
+        push bc
+        call triangle
+        pop bc
+        pop de
+        pop hl
+        push hl
+        ld d,e
+        ld e,(hl)
+        call triangle
+c7:     pop hl
+        inc hl
+        jr c6
+project: ld ix,corners          ; B corners
+        ld hl,screen
+p1:     push bc
+        push hl
+        ld a,(ix+2)
+        add a,64
+        ld l,a
+        ld h,persp/256
+        ld a,(hl)
+        ld (t2),a
+        ld a,(ix+0)
+        call scale
+        ld hl,ox
+        add a,(hl)
+        pop hl
+        ld (hl),a
+        inc hl
+        push hl
+        ld a,(ix+1)
+        call scale
+        ld hl,oy
+        add a,(hl)
+        pop hl
+        ld (hl),a
+        inc hl
+        ld de,3
+        add ix,de
+        pop bc
+        djnz p1
+        ret
+scale:  ld (ma),a               ; signed A * t2 / 128
+        ld b,a
+        ld a,(t2)
+        ld e,a
+        ld a,b
+        call mul
+        ld a,(ma)
+        rla
+        ld a,d
+        jr nc,p2
+        ld hl,t2
+        sub (hl)
+p2:     sla e
+        rla
+        ret
+corner: ld l,a                  ; A: number, HL: place on the screen
+        ld h,0
+        add hl,hl
+        ld a,screen&255
+        add a,l
+        ld l,a
+        ld h,screen/256
+        ret
+facet:  push bc                 ; corners C, D, E. Carry: turned away; area = twice the triangle
+        push de
+        ld a,c
+        call corner
+        ld b,(hl)
+        inc hl
+        ld c,(hl)
+        ld a,d
+        call corner
+        ld a,(hl)
+        sub b
+        ld (t3),a
+        inc hl
+        ld a,(hl)
+        sub c
+        ld (t4),a
+        ld a,e
+        call corner
+        ld a,(hl)
+        sub b
+        ld (t5),a
+        inc hl
+        ld a,(hl)
+        sub c
+        ld e,a
+        ld a,(t3)
+        call smul
+        push de
+        ld a,(t4)
+        ld e,a
+        ld a,(t5)
+        call smul
+        pop hl
+        or a
+        sbc hl,de
+        ld (area),hl
+        pop de
+        pop bc
+        jr z,back
+        bit 7,h
+        jr nz,back
+        or a
+        ret
+back:   scf
+        ret
+triangle: call ready            ; corners C, D, E
+        put #6|#13
+        ld a,c
+        call point
+        ld a,d
+        call point
+        ld a,e
+        call point
+        put (light)
+        ret
+point:  call corner
+        put (hl)|#0
+        inc hl
+        put (hl)|#0
+        ret
+
+; ---- AY of the Melodik interface: melody, bass, a hat of noise
+sound0: ld hl,ayinit
+        ld b,14
+a1:     ld a,14
+        sub b
+        call ay
+        inc hl
+        djnz a1
+        ret
+ay:     push bc                 ; register A = (HL)
+        ld bc,$fffd
+        out (c),a
+        ld b,$bf
+        ld a,(hl)
+        out (c),a
+        pop bc
+        ret
+ayinit: db 0,0,0,0,0,0,6,$1c,0,0,0,0,0,0
+play:   ld hl,vols              ; decay
+        ld b,3
+        ld c,8
+a2:     ld a,(hl)
+        or a
+        jr z,a3
+        ld a,(tick)
+        and 1
+        jr z,a3
+        dec (hl)
+a3:     ld a,c
+        call ay
+        inc c
+        inc hl
+        djnz a2
+        ld hl,beat
+        ld a,(hl)
+        or a
+        jr z,a4
+        dec (hl)
+        ret
+a4:     ld (hl),6
+        ld hl,step
+        ld a,(hl)
+        ld e,a
+        inc a
+        and 63
+        ld (hl),a
+        ld d,0
+        ld hl,melody
+        add hl,de
+        ld a,(hl)
+        or a
+        jr z,a5
+        ld c,0
+        call note
+        ld a,13
+        ld (vols),a
+a5:     ld hl,bass
+        add hl,de
+        ld a,(hl)
+        ld c,2
+        call note
+        ld a,12
+        ld (vols+1),a
+        ld a,8
+        bit 0,e
+        jr nz,a6
+        ld a,5
+a6:     ld (vols+2),a
+        ret
+note:   push de
+        ld l,a
+        ld h,0
+        add hl,hl
+        ld de,periods
+        add hl,de
+        ld a,c
+        call ay
+        inc hl
+        ld a,c
+        inc a
+        call ay
+        pop de
+        ret
+scenes: dw parallax,road,dungeon,solids
+dirs:   db 1,16,-1,16,-1,-16,1,-16

@@ -24,5 +24,24 @@ const HOSTS={
 };
 /* ZX ports: registers on $D0BF to $D7BF, the data register also alone on the low byte $7F, so that OTIR and OUTI can feed it */
 const ZX_LOW=0xbf,ZX_DATA=0x7f,zxRegister=p=>(p&255)===ZX_DATA?1:(p&0xf8ff)===(0xd000|ZX_LOW)?p>>8&7:-1;
-const api={HOSTS,zxRegister,ZX_LOW,ZX_DATA};if(typeof module!=='undefined'&&module.exports)module.exports=api;root.MDG3PHosts=api;
+/* ZX: the card holds the bus. Three T for a byte, waits for the ULA while the picture is drawn, lets go after 1536 bytes for the refresh of the
+ * upper memory and never holds the bus over the interrupt. t: T state in the frame, put(address,value,t); returns the new t. */
+const ZX_FRAME=69888,ULA_WAIT=[6,5,4,3,2,1,0,0];
+function zxTransfer(g,frame,t,put,all){
+ const now=frame*ZX_FRAME;if(!all&&now+t<g.gate&&g.gate-now-t<ZX_FRAME)return t;let n=0;
+ while(g.dmaLeft&&(all||n<1536)){const l=t/224|0,h=t%224,w=l>=64&&l<256&&h<128?ULA_WAIT[h&7]:0;if(t+w+3>ZX_FRAME)break;t+=w;const v=g.dmaByte();put(g.dmaTo,v,t);t+=3;n++;}
+ g.gate=now+t+700;return t;
+}
+/* MinZX of the ZX page: machine._g3p.plug(card or null) */
+function attachMinZX(m){
+ const port={card:null,plug(c){this.card=c;if(c){c.power();c.last=now();}}},now=()=>m._framecount*ZX_FRAME+m._cyclecount,read=m._io_read,write=m._io_write,reset=m.reset,step=m.cpu.run_instruction;
+ const at=p=>{const g=port.card;if(!g)return -1;const r=zxRegister(p);if(r>=0)g.sync(now());return r;};
+ m._io_read=p=>{const r=at(p);return r<0?read.call(m,p):port.card.read(r);};m._io_write=(p,v)=>{const r=at(p);if(r<0)write.call(m,p,v);else port.card.write(r,v);};
+ m.reset=()=>{reset.call(m);if(port.card){port.card.power();port.card.last=now();}};
+ m.cpu.run_instruction=()=>{
+  const n=step.call(m.cpu),g=port.card;if(!g)return n;if(g.active)g.sync(now()+n);if(!g.dmaLeft)return n;const t=m._cyclecount+n;if(t>=ZX_FRAME)return n;
+  return zxTransfer(g,m._framecount,t,(a,v,t)=>{if(m._ula&&m.mem[a]!==v)m._ula.runTo(t);m.mem[a]=v;},m.cpu.is_halted())-m._cyclecount; // MinZX skips the rest of the frame after HALT
+ };m._g3p=port;return port;
+}
+const api={HOSTS,zxRegister,zxTransfer,attachMinZX,ZX_FRAME,ZX_LOW,ZX_DATA};if(typeof module!=='undefined'&&module.exports)module.exports=api;root.MDG3PHosts=api;
 })(typeof window!=='undefined'?window:globalThis);

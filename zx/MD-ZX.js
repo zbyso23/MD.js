@@ -241,10 +241,15 @@ function mount(host){
     if(!rt)throw new Error('MD-Runtime.js missing');
     const snapshot={profile:'zx48',ram:rt.bytesToBase64(machine.mem.subarray(0x4000)),
       romFingerprint:romIdentity(machine.mem.subarray(0,0x4000)),cpu:machine.cpu.getState(),
-      border:machine._screen.border,ay:machine._ay?machine._ay.state():null,paused:!!machine._mdzxPaused,
+      border:machine._screen.border,ay:machine._ay?machine._ay.state():null,g3p:cardState(),paused:!!machine._mdzxPaused,
       tape:tape?{cursor:tape.cursor,blocks:tape.blocks.map(b=>({flag:b.flag,payload:rt.bytesToBase64(b.payload)}))}:null};
     return rt.wrapState('zx',snapshot);
   }
+  // G3P PICO V1: a card in the expansion connector, unplugged unless somebody asks for it
+  const G3P=root.MDG3P&&root.MDG3PHosts?root.MDG3P.G3P:null;let cardIn=false;
+  function plugCard(on){cardIn=!!on;if(machine&&machine._g3p&&!!machine._g3p.card!==cardIn)machine._g3p.plug(cardIn?new G3P({host:'zx',hostClock:3500000}):null);if(cardButton)cardButton.textContent=cardIn?'🔌 G3P: zasunutá':'🔌 G3P: ne';}
+  function cardState(){const c=machine._g3p&&machine._g3p.card;if(!c)return null;const s=c.state();s.sram=rt.bytesToBase64(s.sram);return s;}
+  function readCard(s){if(!s)return null;if(!G3P)throw new Error('Tahle stránka kartu G3P nemá');if(typeof s!=='object')throw new Error('Poškozený stav karty G3P');const c=new G3P({host:'zx',hostClock:3500000});c.restore({...s,sram:rt.base64ToBytes(s.sram,65536)});return c;}
   function applyJSONState(doc){
     if(!ready||!machine)throw new Error('ZX ROM must be started before restoring');
     const data=rt.parseState(doc,'zx');
@@ -260,9 +265,11 @@ function mount(host){
       let total=0;const blocks=data.tape.blocks.map(b=>{if(!Number.isInteger(b.flag)||b.flag<0||b.flag>255)throw new Error('Invalid tape flag');const payload=rt.base64ToBytes(b.payload,8*1024*1024);total+=payload.length;if(total>8*1024*1024)throw new Error('ZX tape exceeds 8 MiB');return Object.freeze({flag:b.flag,payload});});
       loadedTape={cursor:data.tape.cursor,blocks};
     }
+    const card=readCard(data.g3p);
     // Validate first, commit atomically for normal state files.
     const state=machine.cpu.getState();
     machine.cpu.setState(data.cpu);machine.mem.set(bytes,0x4000);machine._screen.border=data.border;if(machine._ay)machine._ay.restore(data.ay);
+    plugCard(!!card);if(card){card.last=machine._framecount*69888+machine._cyclecount;card.gate=0;machine._g3p.card=card;}
     machine._mdzxPaused=!!data.paused;paused=!!data.paused;tape=loadedTape;
     machine._screen.update(machine.mem,false);inspect();
     return state;
@@ -315,6 +322,7 @@ function mount(host){
       ensureCore();extendKeyboard(root.ZXKeyboard);machine=new root.MinZX(canvas.id);
       if(root.ZXAY)root.ZXAY.attach(machine);
       if(root.ZXULA)root.ZXULA.attach(machine);
+      if(G3P){root.MDG3PHosts.attachMinZX(machine);plugCard(cardIn);}
       if(romOverride)machine._mdzxRomBytes=romOverride.slice();
       // Trap standard ROM loader calls only (compatibility still unverified).
       const run=machine.cpu.run_instruction.bind(machine.cpu);
@@ -346,7 +354,7 @@ function mount(host){
   foot.appendChild(button('↑ ROM','Select a 16 KiB ROM locally',()=>input.click()));
   // Napíše LOAD "" jako člověk na klávesnici, ať běží start nebo už jiný program.
   let demoBusy=false;
-  async function playDemo(){
+  async function playDemo(data=demoTape,name='MD.js ULTRA demo · mezerník = zpět do BASICu'){
     if(demoBusy||disposed)return;demoBusy=true;
     try{
       if(!ready){start();for(let i=0;i<100&&!ready&&booting;i++)await pauseKey(50);}
@@ -355,14 +363,16 @@ function mount(host){
       if(paused){paused=false;machine._mdzxPaused=false;}
       for(let i=0;i<200&&!atEmptyLine();i++)await pauseKey(50);
       await pauseKey(250);if(!ready)return;
-      tape={blocks:readTAP(demoTape),cursor:0,demo:true};
+      tape={blocks:readTAP(data),cursor:0,demo:true};
       await typeKeywordByMatrix('LOAD ');
       const tap=async(...codes)=>{machine._keyb.setSource('demo',codes,true);await pauseKey(90);machine._keyb.setSource('demo',[],false);await pauseKey(90);};
       await tap(17,80);await tap(17,80);await tap(13);
-      say('RUNNING · 48K · MD.js ULTRA demo · mezerník = zpět do BASICu');canvas.focus();
+      say('RUNNING · 48K · '+name);canvas.focus();
     }finally{demoBusy=false;}
   }
-  if(demoTape)foot.appendChild(button('📼 Demo','Nahraje z kazety demo MD.js ULTRA',playDemo));
+  if(demoTape)foot.appendChild(button('📼 Demo','Nahraje z kazety demo MD.js ULTRA',()=>playDemo()));
+  const cardButton=G3P?button('🔌 G3P: ne','Zasune nebo vyndá grafický koprocesor G3P PICO V1. Stroj se přitom restartuje.',()=>{plugCard(!cardIn);if(ready){machine._keyb.releaseAll();machine.reset();}say(cardIn?'Karta G3P je v konektoru':'Konektor je prázdný');}):null;
+  if(G3P){foot.appendChild(cardButton);if(typeof root.MDG3PDemoZX==='string')foot.appendChild(button('🧊 Demo G3P','Zasune kartu G3P a nahraje její demo: parallax, silnici, dungeon a 3D tělesa',async()=>{const tap=new Uint8Array(await new Response(new Blob([Uint8Array.from(root.atob(root.MDG3PDemoZX),c=>c.charCodeAt(0))]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());plugCard(true);await playDemo(tap,'demo G3P ULTRA · mezerník = další scéna · Q A O P = pohyb');}));}
   overlay.addEventListener('click',start);
   tools.appendChild(button('▶ Run','Resume emulator',start));
   tools.appendChild(button('Ⅱ Pause','Pause CPU',()=>{if(!ready)return;paused=true;machine._mdzxPaused=true;say('PAUSED · 48K');inspect();}));

@@ -42,3 +42,40 @@ test('C64: the demo, its four scenes and speed; a snapshot goes on in the same p
  const s=JSON.parse(JSON.stringify(State.save(m,{roms:[rom]}))),q=c64();q.media(un('g3p/G3P-Demo-C64.js'),'G3P.PRG');State.load(q,s,{roms:[rom]});run(m,30);run(q,30);assert.deepEqual(q.ram,m.ram);assert.deepEqual(q.pixels,m.pixels);assert.deepEqual(q.g3p.sram,m.g3p.sram);
  const e=c64({g3p:false});e.media(un('g3p/G3P-Demo-C64.js'),'G3P.PRG');run(e,120);assert.ok(e.ready(),'without the card it says so and returns to BASIC');assert.equal(e.ram[0x400+12*40+4],11);
 });
+/* --- ZX Spectrum, both cores */
+const fs=require('node:fs'),vm=require('node:vm'),ZX=path.join(__dirname,'../../zx/'),ROM=new Uint8Array(fs.readFileSync(ZX+'roms/zx48.rom')),{Spectrum}=require(O+'studio/ZX-Machine.js'),AZ=require(O+'m6502/MD-AZ80.js'),H=require(O+'g3p/G3P-Hosts.js'),{G3P}=require(O+'g3p/G3P-Core.js');
+const zenv=vm.createContext({window:{}});vm.runInContext(fs.readFileSync(ZX+'vendor/Z80-mdzx.js','utf8'),zenv);const Z80=vm.runInContext('Z80',zenv),zx=o=>new Spectrum({rom:ROM,Z80,g3p:true,...o});
+const ZBUS=`        org $8000
+        di
+        ld bc,$d4bf
+        in a,(c)
+        ld ($9000),a
+        ld bc,$d2bf
+        ld a,1
+        out (c),a
+        ld hl,scene
+        ld bc,(end-scene)*256+$7f
+        otir
+        ei
+w:      ld bc,$d0bf
+        in a,(c)
+        and 4
+        jr z,w
+        di
+        halt
+scene:${SCENE}end:`;
+const expected=m=>{const g=new G3P({host:'zx',hostClock:1e6});for(const b of AZ.assemble(ZBUS).image.slice(-56))g.write(1,b);g.run(1e9);return g.sram.subarray(0x4000,0x5b00);};
+test('ZX in the studio: OTIR feeds the card, the transfer fills the screen, holds the bus only for a while and loses no interrupt',()=>{
+ const m=zx();for(let i=0;i<150;i++)m.runFrame();const p=AZ.assemble(ZBUS);m.mem.set(p.image,0x8000);const s=m.core.getState();s.pc=0x8000;s.sp=0x7f00;s.halted=false;m.core.setState(s);const clock=()=>m.frames*69888+m.t;let max=0,irq=0;const intr=m.core.interrupt;m.core.interrupt=(...a)=>{irq++;return intr.apply(m.core,a);};const f0=m.frames;
+ for(let i=0;i<200000&&!m.core.is_halted();i++){const t=clock();m.cpu.step();max=Math.max(max,clock()-t);}assert.ok(m.core.is_halted());assert.equal(m.mem[0x9000],0x50);assert.deepEqual(m.mem.slice(0x4000,0x5b00),expected());assert.ok(max<1536*3*2.2,'longest hold '+max);assert.equal(irq,m.frames-f0);
+ const n=zx({g3p:false});assert.equal(n.input(0xd4bf),255);
+});
+test('ZX: a transfer started by the interrupt is done before the beam needs it',()=>{const g=new G3P({host:'zx',hostClock:3500000});g.transfer();let t=300,late=0;for(let k=0;k<200&&g.dmaLeft;k++){t=H.zxTransfer(g,0,t,(a,v,t)=>{const row=a<0x5800?(a>>8&0x18|a>>5&7):a-0x5800>>5;if(t>(64+row*8)*224)late++;});t+=50;}assert.equal(g.dmaLeft,0);assert.equal(late,0);assert.ok(t<34000,'T '+t);});
+test('ZX in the studio: the demo, its scenes and speed',()=>{const m=zx();m.media(un('g3p/G3P-Demo-ZX.js'));run(m,260);assert.ok(m.g3p.stats.frames>5);const at=require(O+'g3p/demo/build.cjs').zx().symbols.get('scene');demo(m,{frames:3700,scene:m=>m.mem[at],floor:[45,30,24,30]});assert.ok(new Set(m.pixels).size>=6);});
+test('MinZX of the ZX page: the same picture through the same port, the card can be unplugged, its state survives',()=>{
+ const node=()=>({connect(){},disconnect(){},frequency:{setValueAtTime(){}},Q:{}}),ctx=new Proxy({createImageData:(w,h)=>({data:new Uint8ClampedArray(w*h*4)})},{get:(o,k)=>o[k]??(()=>{}),set:()=>true}),canvas={width:0,height:0,getContext:()=>ctx,addEventListener(){}};class AudioContext{constructor(){this.sampleRate=44100;}createScriptProcessor(){return node();}createBiquadFilter(){return node();}resume(){}}
+ const window={AudioContext},g=vm.createContext({window,document:{getElementById:()=>canvas},console:{log(){},warn(){}},requestAnimationFrame:()=>1,Uint8Array,Uint8ClampedArray,Uint32Array,Float32Array,setTimeout});for(const f of ['Z80-mdzx.js','utils.js','MinZX-mdzx.js','ZXScreen.js','ZXKeyboard.js','ZXSound.js'])vm.runInContext(fs.readFileSync(ZX+'vendor/'+f,'utf8'),g);
+ const m=vm.runInContext('new MinZX("c")',g);m._mdzxRomBytes=ROM;require(ZX+'ZX-ULA.js').attach(m);const port=H.attachMinZX(m);m.start();m._accumtime=0;const go=()=>{m.mem.set(AZ.assemble(ZBUS).image,0x8000);const s=m.cpu.getState();Object.assign(s,{pc:0x8000,sp:0x7f00,halted:false});m.cpu.setState(s);for(let i=0;i<8;i++)m._onDrawFrame(0,20);};
+ for(let i=0;i<120;i++)m._onDrawFrame(0,20);go();assert.notEqual(m.mem[0x9000],0x50);port.plug(new G3P({host:'zx',hostClock:3500000}));go();assert.equal(m.mem[0x9000],0x50);assert.deepEqual(m.mem.slice(0x4000,0x5b00),expected());
+ const s=port.card.state(),c=new G3P({host:'zx',hostClock:3500000});c.restore(JSON.parse(JSON.stringify(s),(k,v)=>k==='sram'?Uint8Array.from(Object.values(v)):v));assert.deepEqual(c.state(),s);for(const bad of [{...s,count:5000},{...s,sram:new Uint8Array(3)},{...s,budget:'x'},{...s,assets:[]},null])assert.throws(()=>c.restore(bad));
+});

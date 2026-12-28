@@ -8,9 +8,9 @@ const table=(n,f)=>Array.from({length:n},(_,i)=>f(i)),clamp=(v,a,b)=>Math.max(a,
 const CAPTIONS=A.NAMES.map(n=>A.text(FONT,n)),FLOOR=A.make(32,28,(x,y)=>y<1?3:(y%7===0||(x+(y>>2)*8&31)<1)?1:0);
 const PICTURES=[['mountains',A.mountains],['trees',A.trees],['tree',A.tree],['car',A.car],['cloud',A.cloud],['ground',A.ground],['balloon',A.balloon],['fps',A.text(FONT,'00 FPS')],...CAPTIONS.map((c,i)=>['caption'+i,c]),['roadtree',A.recolour(A.tree,{2:1})],['floor',FLOOR],['stars',A.stars]];
 const MATERIALS=[null,[0,1],[0,2],[0,3],[1,1,0,1],[1,2,1,1],[1,3,2,1],[5,2,0,8],[5,1,0,8],[4,3,1,16],[4,2,0,16],null,null,[2,0,3,1,77],[2,0,1,2,5],[1,1,0,4]];
-function blob(vm,ink=()=>null){
+function blob(vm,ink=()=>null,key=A.T){
  const out=[];MATERIALS.forEach((m,id)=>{if(!m)return;const map=ink('material'+id)||[0,1,2,3];out.push(...packet(2,id,m[0],map[m[1]],map[m[2]||0],m[3]||1,m[4]||0));});
- PICTURES.forEach(([name,p],id)=>{if(!p)return;const map=ink(name)||[0,1,2,3],data=[];for(let y=0;y<p.h*vm;y++)for(let x=0;x<p.w;x+=2){const c=i=>{const v=p.p[Math.floor(y/vm)*p.w+i];return v===A.T?A.T:map[v];};data.push(c(x)<<4|c(x+1));}
+ PICTURES.forEach(([name,p],id)=>{if(!p)return;const map=ink(name)||[0,1,2,3],data=[];for(let y=0;y<p.h*vm;y++)for(let x=0;x<p.w;x+=2){const c=i=>{const v=p.p[Math.floor(y/vm)*p.w+i];return v===A.T?key:map[v];};data.push(c(x)<<4|c(x+1));}
   out.push(...packet(7,id,...w(p.w),...w(p.h*vm)));for(let i=0;i<data.length;i+=128)out.push(...packet(8,id,...w(i),...data.slice(i,i+128)));});return out;
 }
 /* --- numbers for the scenes */
@@ -61,5 +61,28 @@ function c64(){
  const src=expand(read('c64.a65')+read('scenes.a65'),1)+t.source+'';const pal=ROWS64.map((r,i)=>bytes('pal'+i,r.flatMap(c=>[c[0]<<4|c[1],c[2]]))).join('')+bytes('freqlo',freq.map(v=>v&255))+bytes('freqhi',freq.map(v=>v>>8));
  const r=assemble(src.replace('bss = *\n',pal+'bss = *\n'),{defines:t.defines});if(r.origin+r.image.length+t.bss>0xd000)throw new Error('C64: moc dlouhé '+(r.origin+r.image.length).toString(16));write('G3P-Demo-C64.js','MDG3PDemoC64',[1,8,...r.image]);return r;
 }
-const api={c64,numbers,blob,expand,tables6502};
+/* --- Z80: colours of the Spectrum for the pictures, own materials; 16 to 22 are the ramp of light */
+const INK={mountains:[0,0,1,7],trees:[0,0,4,0],tree:[0,0,12,14],car:[0,0,10,15],cloud:[0,0,0,15],ground:[0,6,4,14],balloon:[0,0,10,14],roadtree:[0,12,12,14],floor:[0,1,0,13],stars:[0,0,13,15],fps:[0,0,0,15]};
+const ZXMAT=[null,[0,12],[0,10],[0,15],[0,4],null,null,[5,2,0,8],[5,10,0,8],[4,6,0,16],[4,14,0,16],null,null,null,[2,0,1,2,5],[1,1,0,4],[1,1,0,1],[0,1],[1,1,5,1],[0,5],[1,5,7,1],[0,7],[0,15]];
+function expandZ80(source){
+ return source.split('\n').map(l=>{const m=/^(\S+:)?\s+put ([^;]+)/.exec(l);if(!m)return l;let held=null;return (m[1]?m[1]+'\n':'')+m[2].trim().split('|').map((i,n)=>{let s='';if(i==='a'){if(n)throw new Error(l);held=null;}else if(i[0]==='#'){if(i!==held)s=i==='#0'?'        xor a\n':'        ld a,0+'+i.slice(1)+'\n';held=i;}else{s='        ld a,'+i+'\n';held=null;}return s+'        out ($7f),a';}).join('\n');}).join('\n');
+}
+function assembleZ80(source,o){ // jr too far becomes jp
+ const Z=require('../../m6502/MD-AZ80.js'),lines=source.split('\n');for(;;){try{return Z.assemble(lines.join('\n'),o);}catch(e){const l=lines[e.line-1]||'';if(!/moc daleko/.test(e.message)||!/\bjr\b/.test(l))throw new Error(e.message+': '+l);lines[e.line-1]=l.replace(/\bjr\b/,'jp');}}
+}
+function zx(){
+ const o={W:128,HL:96,CW:4,HORIZON:42,R:17},n=numbers(o),b=[];for(const [id,m] of ZXMAT.entries())if(m)b.push(...packet(2,id,m[0],m[1],m[2]||0,m[3]||1,m[4]||0));b.push(...blob(1,k=>k.startsWith('caption')?INK.fps:INK[k],8).slice(MATERIALS.filter(Boolean).length*8));
+ const B=(k,v)=>bytes(k,v).replaceAll('.byte','db'),words=(k,v)=>k+':\n        dw '+v.join(',')+'\n',page=(k,v)=>'        .align 256\n'+B(k,v),sq=table(512,i=>i*i>>2),h=table(256,i=>i),top=h.map(v=>(o.HL>>1)-(v>>1)),bot=h.map(v=>(o.HL>>1)+v-(v>>1)),dv=h.map(v=>v?clamp(16384/v,0,65535):0);
+ const lo=v=>v.map(x=>x&255),hi=v=>v.map(x=>x>>8&255);
+ let s=page('sq',[...lo(sq),...hi(sq)])+page('sine',SIN)+page('map',n.map)+page('invl',[...lo(n.invl),...hi(n.invl)])+['sin8','move','log1','log2','log3','rowof'].map(k=>page(k,n[k])).join('')+page('cosr',[...n.cosr,...n.sinr])+page('expo',n.h)+page('topl',[...lo(top),...hi(top),...lo(bot),...hi(bot),...lo(dv),...hi(dv)]);
+ s+=page('persp',n.persp)+B('logcos',n.logcos)+B('shade',[16,16,17,17,18,18,19,19,20,21,22,22,18,18,19,19,20,21,22,22])+B('wallmat',[7,8,7,8,9,10])+B('umask',table(16,i=>[63,62,60,56][Math.min(i,3)]))+B('cubef',[...n.f.cube,255])+B('octaf',[...n.f.octa,255]);
+ s+=words('fan',n.fan)+B('script',[...n.route.script,0])+B('depth',n.depth)+B('rows',table(n.ROWS,i=>[n.bend[i],n.wide[i],n.kerb[i],n.dash[i],o.HORIZON+i,n.depth[i],n.treew[i],n.treeh[i]]).flat())+B('glyphs',GLYPHS.flatMap(g=>table(32,i=>(g.p[i*2]?15:0)<<4|(g.p[i*2+1]?15:0))));
+ s+=words('periods',table(64,i=>i?clamp(1773400/16/A.hz(i),1,4095):0))+B('melody',A.MELODY)+B('bass',A.BASS)+B('blob',b)+'blobend:\n';
+ const v=[['tick',2],['pend',1],['scene',1],['timer',2],['last',1],['dt',1],['frames',1],['second',1],['joy',1],['fired',1],['ma',1],['mb',1],['t2',2],['t3',1],['t4',1],['t5',1],['pos',1],['cx',1],['steer',1],['ang',2],['px',2],['py',2],['stx',1],['sty',1],['sx',1],['sy',1],['sdx',2],['dist',2],['tile',1],['col',1],['steps',2],['auto',1],['order',2],['what',1],['ox',1],['oy',1],['area',2],['light',1],['angles',2],['m0',3],['m1',3],['m2',3],['vols',3],['beat',1],['step',1],['corners',24],['mid',64],['screen',16]];
+ s+='        .align 256\nvars = *\n';let at=0;for(const [k,l] of v){s+=k+' = vars+'+at+'\n';at+=l;}if(at>256)throw new Error('ZX proměnné '+at);
+ const r=assembleZ80(expandZ80(read('scenes.z80'))+'\n'+s,{defines:{HL:o.HL,HORIZON:o.HORIZON,ROWS:n.ROWS,COLUMNS:n.C,STARTX:n.route.start[0],STARTY:n.route.start[1],VARS:at}}),end=r.symbols.get('vars')+at;if(end>0xfc00)throw new Error('ZX: moc dlouhé '+end.toString(16));
+ for(const k of ['logcos','shade','wallmat','umask'])if((r.symbols.get(k)&255)>220)throw new Error('ZX: '+k+' přes hranici stránky');
+ const {makeTape}=require('../../studio/ZX-Machine.js');write('G3P-Demo-ZX.js','MDG3PDemoZX',makeTape('G3P ULTRA',r.origin,r.image,r.symbols.get('start')));return r;
+}
+const api={c64,zx,numbers,blob,expand,tables6502};
 if(require.main===module){c64();for(const f of ['xe','zx'])if(api[f])api[f]();}else module.exports=api;

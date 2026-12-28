@@ -11,12 +11,13 @@ const LENGTH={1:1,2:6,3:9,4:7,5:7,6:13,7:5,8:-1,9:6,10:10,11:14,12:0,13:11,15:0}
 /* 0, 1, 3, 6 ... mod 256 visits every value once, the table is easy to make in any language */
 const HASH=Uint8Array.from({length:256},(_,i)=>i*(i+1)/2&255^0xa5);
 const hash=(x,y,seed)=>HASH[HASH[HASH[seed^x&255]^y&255]^(x>>8)+(y>>8)&255];
+const STATE=['profile','front','mapped','last','gate','head','count','code','budget','converting','staged','done','hold','dmaLeft','dmaAt','poolAt'];
 class G3P{
  constructor({host,hostClock,clock=CLOCK}){
   if(!HOSTS[host])throw new Error('G3P nezná hostitele '+host);this.host=host;this.ratio=clock/hostClock;this.sram=new Uint8Array(65536);this.materials=new Uint8Array(MATERIALS*5);this.stats={clocks:0,frames:0,bytes:0};this.last=0;this.power();
  }
  get profiles(){return HOSTS[this.host].profiles;}
- power(){this.sram.fill(0);this.front=0;this.mapped=false;this.last=0;this.reset();}
+ power(){this.gate=0;this.sram.fill(0);this.front=0;this.mapped=false;this.last=0;this.reset();}
  reset(){ // the picture memory of the host and the window of the cartridge stay as they are
   this.head=this.count=0;this.code=0;this.budget=0;this.converting=this.staged=this.done=this.hold=false;this.dmaLeft=0;this.dmaAt=0;this.materials.fill(0);this.freeAssets();this.select(+Object.keys(this.profiles)[0]);
  }
@@ -114,6 +115,13 @@ class G3P{
  wall(x,y0,y1,w,material,u,dv){
   const l=Math.max(0,x),r=Math.min(this.width,x+w),t=Math.max(0,y0),e=Math.min(this.height,y1),m=material*5;if(l>=r||t>=e)return 4;let v=(t-y0)*dv;
   for(let y=t;y<e;y++,v+=dv){const c=this.colour(m,u,v>>8);for(let i=l;i<r;i++)this.put(i,y,c);}return 8+(e-t)*(2+r-l);
+ }
+ /* everything as plain values, for snapshots of pages that have their own format */
+ state(){const s={};for(const k of STATE)s[k]=this[k];return {...s,assets:this.assets.map(a=>a&&{...a}),materials:[...this.materials],sram:this.sram.slice()};}
+ restore(s){
+  if(!s||!this.profiles[s.profile]||!(s.sram instanceof Uint8Array)||s.sram.length!==65536||!Array.isArray(s.assets)||s.assets.length!==ASSETS||!Array.isArray(s.materials)||s.materials.length!==MATERIALS*5||STATE.some(k=>typeof s[k]!==typeof this[k]||typeof s[k]==='number'&&!Number.isFinite(s[k])))throw new Error('Poškozený stav karty G3P');
+  const n=(v,max)=>Number.isInteger(v)&&v>=0&&v<=max;if(!n(s.head,FIFO_SIZE-1)||!n(s.count,FIFO_SIZE)||!n(s.dmaLeft,8192)||!n(s.dmaAt,8192)||!n(s.poolAt,POOL_SIZE)||!s.assets.every(a=>a===null||n(a.at,POOL+POOL_SIZE)&&a.at>=POOL&&n(a.w,65535)&&n(a.h,65535)&&a.size===(a.w+1>>1)*a.h&&a.at+a.size<=POOL+POOL_SIZE))throw new Error('Poškozený stav karty G3P');
+  this.select(s.profile);for(const k of STATE)this[k]=s[k];this.assets=s.assets.map(a=>a&&{...a});this.materials.set(s.materials);this.sram.set(s.sram);
  }
  pixel(x,y){const v=this.sram[CANVAS+y*this.stride+(x>>1)];return x&1?v&15:v>>4;}
 }
