@@ -1,4 +1,4 @@
-/* MD.js Ultra: what G3P PICO V1 knows about its hosts: native picture formats, order of the transfer, addresses. GPL-3.0-only. */
+/* MD.js Ultra: what the G3P knows about its hosts: native picture formats, order of the transfer, addresses. GPL-3.0-only. */
 (function(root){'use strict';
 const nib=(m,a,x)=>x&1?m[a+(x>>1)]&15:m[a+(x>>1)]>>4,ONES=[0,1,1,2,1,2,2,3];
 /* ZX: 128 x 96, every pixel 2 x 2. A cell of 8 x 8 has two colours: the two most frequent, the rest goes to the nearer one. */
@@ -17,7 +17,11 @@ const packC64=twice=>(m,from,to)=>{for(let y=0;y<200;y++)for(let c=0;c<40;c++)m[
 const xeLine=y=>y<100?y*40:0x1000+(y-100)*40; // ANTIC does not carry into the next 4 KB
 function packXE(m,from,to){for(let y=0;y<192;y++)for(let c=0;c<40;c++)m[to+xeLine(y)+c]=four(m,from+y*80,c*4);return 15360;}
 function packXElow(m,from,to){for(let y=0;y<192;y++)for(let c=0;c<40;c++){const a=from+(y>>1)*40,p=nib(m,a,c*2)&3,q=nib(m,a,c*2+1)&3;m[to+xeLine(y)+c]=p*0x50|q*5;}return 15360;}
+/* Amiga: four bitplanes one after another, the highest bit of a byte is the left pixel */
+function packPlanes(m,from,to,p){const row=p.width>>3,plane=row*p.height;for(let y=0;y<p.height;y++)for(let c=0;c<row;c++){let a=from+(y*row+c)*4,p0=0,p1=0,p2=0,p3=0;for(let k=0;k<4;k++){const v=m[a++],h=v>>4,l=v&15;p0=p0<<2|(h&1)<<1|l&1;p1=p1<<2|h&2|l>>1&1;p2=p2<<2|h>>1&2|l>>2&1;p3=p3<<2|h>>2&2|l>>3;}const o=to+y*row+c;m[o]=p0;m[o+plane]=p1;m[o+plane*2]=p2;m[o+plane*3]=p3;}return p.width*p.height;}
+const planar=(width,height)=>({width,height,bytes:width*height>>1,pack:packPlanes});
 const HOSTS={
+ a500:{v2:true,order:i=>i,profiles:{16:planar(320,256),17:planar(640,256),18:planar(320,200)}},
  zx:{base:0x4000,order:zxOrder,profiles:{1:{width:128,height:96,bytes:6912,pack:packZX}}},
  c64:{base:0x2000,order:i=>i,profiles:{2:{width:160,height:100,bytes:8000,pack:packC64(true)},5:{width:160,height:200,bytes:8000,pack:packC64(false)}}},
  xe:{base:0xa000,order:i=>i,scanout:true,profiles:{3:{width:80,height:96,bytes:7680,pack:packXElow},4:{width:160,height:192,bytes:7680,pack:packXE}}}

@@ -1,28 +1,32 @@
-/* MD.js Ultra: G3P PICO V1, a made-up graphics coprocessor for 8-bit computers, ABI 0.2 (see SPEC.md). It draws into its own 64 KB and hands
+/* MD.js Ultra: G3P, a made-up graphics coprocessor: PICO V1 for 8-bit computers and V2 for the Amiga 500, ABI 0.2 (see SPEC.md). It draws into its own 64 KB and hands
  * the finished picture to the video chip of the host in the host's own format. Integer mathematics only, so that the same command streams can
  * later check a hardware version byte by byte. Commands take effect at once, the time they need is counted in clocks of the card. GPL-3.0-only. */
 (function(root){'use strict';
 const HOSTS=(typeof module!=='undefined'&&module.exports?require('./G3P-Hosts.js'):root.MDG3PHosts).HOSTS;
-const CLOCK=25000000,CANVAS=0,STAGE=0x4000,BANK=0x2000,POOL=0x8000,POOL_SIZE=0x4000,FIFO=0xc000,FIFO_SIZE=0x1000,PACKET=257,MATERIALS=64,ASSETS=16;
+const CLOCK=25000000,CANVAS=0,PACKET=257;
+/* V1: 64 KB. V2: 256 KB, a low resolution leaves more of it for pictures. */
+const V1={size:0x10000,stage:0x4000,bank:0x2000,pool:0x8000,poolSize:0x4000,fifo:0xc000,fifoSize:0x1000,materials:64,assets:16};
+const V2={size:0x40000,stage:0xa000,bank:0,pool:0x14000,poolSize:0x24000,fifo:0x38000,fifoSize:0x4000,materials:256,assets:64},V2HIGH={...V2,stage:0x14000,pool:0x28000,poolSize:0x10000};
 const ERROR={OPCODE:1,LENGTH:2,PARAMETER:3,ASSET:4,POOL:5,OVERFLOW:6,PROFILE:7};
 const S={READY:1,BUSY:2,DONE:4,STAGED:8,ERROR:128},C={RESET:1,ACK:2,COMMIT:4,HOLD:8,FREE:16,MAP:32,UNMAP:64};
 /* opcode: length of its data, -1 = checked by the command */
-const LENGTH={1:1,2:6,3:9,4:7,5:7,6:13,7:5,8:-1,9:6,10:10,11:14,12:0,13:11,15:0};
+const LENGTH={1:1,2:6,3:9,4:7,5:7,6:13,7:5,8:-1,9:6,10:10,11:14,12:0,13:11,15:0},LENGTH2={...LENGTH,0x20:4,0x21:8,0x22:19,0x23:24,0x24:14,0x25:14,0x26:5,0x27:4,0x28:22,0x29:24};
 /* 0, 1, 3, 6 ... mod 256 visits every value once, the table is easy to make in any language */
 const HASH=Uint8Array.from({length:256},(_,i)=>i*(i+1)/2&255^0xa5);
 const hash=(x,y,seed)=>HASH[HASH[HASH[seed^x&255]^y&255]^(x>>8)+(y>>8)&255];
+const sat=v=>v<-32768?-32768:v>32767?32767:v;
 const STATE=['profile','front','mapped','last','gate','head','count','code','budget','converting','staged','done','hold','dmaLeft','dmaAt','poolAt'];
 class G3P{
  constructor({host,hostClock,clock=CLOCK}){
-  if(!HOSTS[host])throw new Error('G3P nezná hostitele '+host);this.host=host;this.ratio=clock/hostClock;this.sram=new Uint8Array(65536);this.materials=new Uint8Array(MATERIALS*5);this.stats={clocks:0,frames:0,bytes:0};this.last=0;this.power();
+  if(!HOSTS[host])throw new Error('G3P nezná hostitele '+host);this.host=host;this.ratio=clock/hostClock;this.v2=!!HOSTS[host].v2;this.L=this.v2?V2:V1;this.sram=new Uint8Array(this.L.size);this.materials=new Uint8Array(this.L.materials*5);if(this.v2){this.view=new Int16Array(12);this.matrix=new Int16Array(12);}this.stats={clocks:0,frames:0,bytes:0};this.last=0;this.power();
  }
  get profiles(){return HOSTS[this.host].profiles;}
  power(){this.gate=0;this.sram.fill(0);this.front=0;this.mapped=false;this.last=0;this.reset();}
  reset(){ // the picture memory of the host and the window of the cartridge stay as they are
-  this.head=this.count=0;this.code=0;this.budget=0;this.converting=this.staged=this.done=this.hold=false;this.dmaLeft=0;this.dmaAt=0;this.materials.fill(0);this.freeAssets();this.select(+Object.keys(this.profiles)[0]);
+  this.head=this.count=0;this.code=0;this.budget=0;this.converting=this.staged=this.done=this.hold=false;this.dmaLeft=0;this.dmaAt=0;this.materials.fill(0);this.freeAssets();if(this.v2)this.reset3();this.select(+Object.keys(this.profiles)[0]);
  }
- freeAssets(){this.assets=new Array(ASSETS).fill(null);this.poolAt=0;}
- select(id){this.profile=id;const p=this.profiles[id];this.width=p.width;this.height=p.height;this.stride=p.width>>1;this.out=p.bytes;}
+ freeAssets(){this.assets=new Array(this.L.assets).fill(null);this.poolAt=0;}
+ select(id){this.profile=id;const p=this.profiles[id];if(this.v2){const l=p.width>320?V2HIGH:V2;if(l!==this.L){this.L=l;this.freeAssets();}}this.width=p.width;this.height=p.height;this.stride=p.width>>1;this.out=p.bytes;}
  fail(code){if(!this.code)this.code=code;this.head=this.count=0;this.converting=this.staged=false;this.budget=0;}
  // --- time and the bus
  sync(now){const t=now-this.last;this.last=now;if(t>0)this.run(t*this.ratio);}
@@ -31,37 +35,37 @@ class G3P{
   this.budget+=clocks;
   while(this.budget>=0){
    if(this.converting){this.converting=false;this.stats.frames++;if(HOSTS[this.host].scanout){this.staged=this.done=true;}else if(this.hold)this.staged=true;else this.transfer();}
-   if(this.code||this.count<2)break;const op=this.peek(0),n=this.peek(1),want=LENGTH[op];
+   if(this.code||this.count<2)break;const op=this.peek(0),n=this.peek(1),want=(this.v2?LENGTH2:LENGTH)[op];
    if(want===undefined){this.fail(ERROR.OPCODE);break;}if(want>=0?n!==want:n<4){this.fail(ERROR.LENGTH);break;}if(this.count<n+2)break;
    if(op===15&&(this.staged||this.dmaLeft)){this.budget=0;return;} // one finished frame waits, the next one stands in the queue
-   const cost=2+n+this.execute(op,n);if(this.code)break;this.head=this.head+n+2&FIFO_SIZE-1;this.count-=n+2;this.budget-=cost;this.stats.clocks+=cost;
+   const cost=2+n+this.execute(op,n);if(this.code)break;this.head=this.head+n+2&this.L.fifoSize-1;this.count-=n+2;this.budget-=cost;this.stats.clocks+=cost;
   }
   if(this.budget>0)this.budget=0;
  }
  transfer(){this.dmaLeft=this.out;this.dmaAt=0;}
  /* the host moves one byte in one of its bus cycles: value here, address in dmaTo */
- dmaByte(){const o=HOSTS[this.host].order(this.dmaAt++,this.profile);this.dmaTo=HOSTS[this.host].base+o;if(!--this.dmaLeft)this.done=true;this.stats.bytes++;return this.sram[STAGE+o];}
- window(a){return this.sram[STAGE+(this.front?BANK:0)|a&0x1fff];}
+ dmaByte(){const o=HOSTS[this.host].order(this.dmaAt++,this.profile);this.dmaTo=(this.v2?this.staging:HOSTS[this.host].base)+o;if(!--this.dmaLeft)this.done=true;this.stats.bytes++;return this.sram[this.L.stage+o];}
+ window(a){return this.sram[this.L.stage+(this.front?this.L.bank:0)|a&0x1fff];}
  // --- registers
  read(r){
   switch(r&7){
-   case 0:return (!this.code&&FIFO_SIZE-this.count>=PACKET?S.READY:0)|(this.count||this.converting||this.budget<0||this.dmaLeft?S.BUSY:0)|(this.done?S.DONE:0)|(this.staged?S.STAGED:0)|(this.code?S.ERROR:0);
-   case 3:return this.profile;case 4:return 0x50;case 5:return 2;case 6:return this.code;case 7:return 1|(HOSTS[this.host].scanout?4:0);
+   case 0:return (!this.code&&this.L.fifoSize-this.count>=PACKET?S.READY:0)|(this.count||this.converting||this.budget<0||this.dmaLeft?S.BUSY:0)|(this.done?S.DONE:0)|(this.staged?S.STAGED:0)|(this.code?S.ERROR:0);
+   case 3:return this.profile;case 4:return 0x50;case 5:return 2;case 6:return this.code;case 7:return 1|(this.v2?2:0)|(HOSTS[this.host].scanout?4:0);
   }return 0xff;
  }
  write(r,v){
   switch(r&7){
-   case 1:if(this.code)return;if(this.count===FIFO_SIZE){this.fail(ERROR.OVERFLOW);return;}this.sram[FIFO+(this.head+this.count&FIFO_SIZE-1)]=v;this.count++;return;
+   case 1:if(this.code)return;if(this.count===this.L.fifoSize){this.fail(ERROR.OVERFLOW);return;}this.sram[this.L.fifo+(this.head+this.count&this.L.fifoSize-1)]=v;this.count++;return;
    case 2:if(v&C.RESET)this.reset();if(v&C.ACK)this.done=false;if(v&C.HOLD)this.hold=true;if(v&C.FREE)this.hold=false;if(v&C.MAP)this.mapped=!!HOSTS[this.host].scanout;if(v&C.UNMAP)this.mapped=false;
     if(v&C.COMMIT&&this.staged){this.staged=false;if(HOSTS[this.host].scanout)this.front^=1;else this.transfer();}return;
    case 3:if(this.code)return;if(!this.profiles[v]||this.read(0)&S.BUSY||this.staged){this.fail(ERROR.PROFILE);return;}this.select(v);
   }
  }
- peek(i){return this.sram[FIFO+(this.head+i&FIFO_SIZE-1)];}
+ peek(i){return this.sram[this.L.fifo+(this.head+i&this.L.fifoSize-1)];}
  // --- commands: return the clocks they need beyond reading the packet
- execute(op,n){
-  const b=i=>this.peek(2+i),u=i=>b(i)|b(i+1)<<8,s=i=>u(i)<<16>>16;
-  const bad=code=>{this.fail(code);return 0;},mat=i=>b(i)<MATERIALS,key=i=>b(i)<16||b(i)===255;
+ execute(op,n,from=-1){ // from: a packet inside an asset, played by CALL
+  const b=from<0?i=>this.peek(2+i):i=>this.sram[from+2+i],u=i=>b(i)|b(i+1)<<8,s=i=>u(i)<<16>>16;
+  const MATERIALS=this.L.materials,bad=code=>{this.fail(code);return 0;},mat=i=>b(i)<MATERIALS,key=i=>b(i)<16||b(i)===255;
   switch(op){
    case 1:{const c=b(0);if(c>15)return bad(ERROR.PARAMETER);const size=this.stride*this.height;this.sram.fill(c*17,CANVAS,CANVAS+size);return size>>1;}
    case 2:{const id=b(0),scale=b(4);if(id>=MATERIALS||b(1)>5||b(2)>15||b(3)>15||scale<1||scale>32)return bad(ERROR.PARAMETER);for(let i=0;i<5;i++)this.materials[id*5+i]=b(1+i);return 0;}
@@ -76,12 +80,13 @@ class G3P{
    case 11:{const a=this.assets[b(0)],sx=s(9),sy=s(11),m=(v,k)=>(v%k+k)%k;if(!a)return bad(ERROR.ASSET);if(!key(13))return bad(ERROR.PARAMETER);return this.copy(a,s(1),s(3),u(5),u(7),b(13),i=>m(i+sx,a.w),i=>m(i+sy,a.h));}
    case 12:this.freeAssets();return 0;
    case 13:if(!mat(7))return bad(ERROR.PARAMETER);return this.wall(s(0),s(2),s(4),b(6),b(7),b(8),u(9));
-   case 15:this.done=false;this.converting=true;return this.profiles[this.profile].pack(this.sram,CANVAS,STAGE+(HOSTS[this.host].scanout&&!this.front?BANK:0));
+   case 15:this.done=false;this.converting=true;if(this.v2){if(!this.target){return bad(ERROR.PARAMETER);}this.staging=this.target;}return this.profiles[this.profile].pack(this.sram,CANVAS,this.L.stage+(HOSTS[this.host].scanout&&!this.front?this.L.bank:0),this.profiles[this.profile]);
+   default:return this.execute3(op,b,u,s,bad,mat,key);
   }
  }
  define(id,w,h){
-  const size=(w+1>>1)*h,old=this.assets[id];if(id>=ASSETS||!w||!h){this.fail(ERROR.PARAMETER);return 0;}if(old){if(old.size!==size){this.fail(ERROR.ASSET);return 0;}old.w=w;old.h=h;return 0;}
-  if(this.poolAt+size>POOL_SIZE){this.fail(ERROR.POOL);return 0;}this.assets[id]={at:POOL+this.poolAt,w,h,size};this.poolAt+=size;return 0;
+  const size=(w+1>>1)*h,old=this.assets[id];if(id>=this.L.assets||!w||!h){this.fail(ERROR.PARAMETER);return 0;}if(old){if(old.size!==size){this.fail(ERROR.ASSET);return 0;}old.w=w;old.h=h;return 0;}
+  if(this.poolAt+size>this.L.poolSize){this.fail(ERROR.POOL);return 0;}this.assets[id]={at:this.L.pool+this.poolAt,w,h,size};this.poolAt+=size;return 0;
  }
  // --- pixels
  put(x,y,c){const a=CANVAS+y*this.stride+(x>>1);this.sram[a]=x&1?this.sram[a]&0xf0|c:this.sram[a]&15|c<<4;}
@@ -119,9 +124,36 @@ class G3P{
  /* everything as plain values, for snapshots of pages that have their own format */
  state(){const s={};for(const k of STATE)s[k]=this[k];return {...s,assets:this.assets.map(a=>a&&{...a}),materials:[...this.materials],sram:this.sram.slice()};}
  restore(s){
-  if(!s||!this.profiles[s.profile]||!(s.sram instanceof Uint8Array)||s.sram.length!==65536||!Array.isArray(s.assets)||s.assets.length!==ASSETS||!Array.isArray(s.materials)||s.materials.length!==MATERIALS*5||STATE.some(k=>typeof s[k]!==typeof this[k]||typeof s[k]==='number'&&!Number.isFinite(s[k])))throw new Error('Poškozený stav karty G3P');
-  const n=(v,max)=>Number.isInteger(v)&&v>=0&&v<=max;if(!n(s.head,FIFO_SIZE-1)||!n(s.count,FIFO_SIZE)||!n(s.dmaLeft,8192)||!n(s.dmaAt,8192)||!n(s.poolAt,POOL_SIZE)||!s.assets.every(a=>a===null||n(a.at,POOL+POOL_SIZE)&&a.at>=POOL&&n(a.w,65535)&&n(a.h,65535)&&a.size===(a.w+1>>1)*a.h&&a.at+a.size<=POOL+POOL_SIZE))throw new Error('Poškozený stav karty G3P');
+  if(!s||!this.profiles[s.profile]||!(s.sram instanceof Uint8Array)||s.sram.length!==65536||!Array.isArray(s.assets)||s.assets.length!==V1.assets||!Array.isArray(s.materials)||s.materials.length!==V1.materials*5||STATE.some(k=>typeof s[k]!==typeof this[k]||typeof s[k]==='number'&&!Number.isFinite(s[k])))throw new Error('Poškozený stav karty G3P');
+  const n=(v,max)=>Number.isInteger(v)&&v>=0&&v<=max;if(!n(s.head,V1.fifoSize-1)||!n(s.count,V1.fifoSize)||!n(s.dmaLeft,8192)||!n(s.dmaAt,8192)||!n(s.poolAt,V1.poolSize)||!s.assets.every(a=>a===null||n(a.at,V1.pool+V1.poolSize)&&a.at>=V1.pool&&n(a.w,65535)&&n(a.h,65535)&&a.size===(a.w+1>>1)*a.h&&a.at+a.size<=V1.pool+V1.poolSize))throw new Error('Poškozený stav karty G3P');
   this.select(s.profile);for(const k of STATE)this[k]=s[k];this.assets=s.assets.map(a=>a&&{...a});this.materials.set(s.materials);this.sram.set(s.sram);
+ }
+ // --- V2: space, light, stored lists of commands, textured spans
+ reset3(){this.target=this.staging=0;this.cx=160;this.cy=128;this.focal=256;this.near=128;this.light=[0,0,0,7];for(const m of [this.view,this.matrix]){m.fill(0);m[0]=m[5]=m[10]=256;}}
+ execute3(op,b,u,s,bad,mat,key){
+  const c8=i=>b(i)<<24>>24;
+  switch(op){
+   case 0x20:{const a=u(0)+u(2)*65536;if(a&1||!a||a>=0x1000000)return bad(ERROR.PARAMETER);this.target=a;return 0;}
+   case 0x21:if(!u(6))return bad(ERROR.PARAMETER);this.cx=s(0);this.cy=s(2);this.focal=u(4);this.near=u(6);return 0;
+   case 0x22:if(!mat(18))return bad(ERROR.PARAMETER);return this.space([0,6,12].map(i=>[s(i),s(i+2),s(i+4)]),b(18),null);
+   case 0x23:{const v=this.view,m=this.matrix;for(let r=0;r<12;r+=4)for(let c=0;c<4;c++){let q=0;for(let k=0;k<3;k++)q+=v[r+k]*s((k*4+c)*2);m[r+c]=sat((q>>8)+(c===3?v[r+3]:0));}return 40;}
+   case 0x29:for(let i=0;i<12;i++)this.view[i]=s(i*2);this.matrix.set(this.view);return 0;
+   case 0x24:case 0x25:{const a=this.assets[b(6)],v=op===0x24,m=(q,k)=>(q%k+k)%k;if(!a)return bad(ERROR.ASSET);if(!key(13))return bad(ERROR.PARAMETER);const fixed=v?m(u(7)>>8,a.w):m(u(9)>>8,a.h),p=s(0),d=s(11),k=b(13);let t=v?u(9):u(7);const from=s(2),to=Math.min(s(4),v?this.height:this.width),stride=a.w+1>>1;
+     if(p<0||p>=(v?this.width:this.height))return 4;for(let i=from;i<to;i++,t+=d)if(i>=0){const w=m(t>>8,v?a.h:a.w),x=v?fixed:w,y=v?w:fixed,g=this.sram[a.at+y*stride+(x>>1)],q=x&1?g&15:g>>4;if(q!==k)v?this.put(p,i,q):this.put(i,p,q);}return 4+Math.max(0,to-from)*2;}
+   case 0x26:{const a=this.assets[b(0)],from=u(1),n=u(3);if(!a||from+n>a.size)return bad(ERROR.ASSET);let p=a.at+from,cost=0;const end=p+n;
+     while(p<end){const o=this.sram[p],l=this.sram[p+1];if(o===0x26||o===15||o===7||o===8||o===12)return bad(ERROR.OPCODE);if(LENGTH2[o]!==l||p+2+l>end)return bad(LENGTH2[o]===undefined?ERROR.OPCODE:ERROR.LENGTH);cost+=1+(l>>1)+this.execute(o,l,p);if(this.code)return 0;p+=l+2;}return cost;}
+   case 0x27:if(b(3)>7)return bad(ERROR.PARAMETER);this.light=[c8(0),c8(1),c8(2),b(3)];return 0;
+   case 0x28:if(!mat(18)||b(18)+7>=this.L.materials)return bad(ERROR.PARAMETER);return this.space([0,6,12].map(i=>[s(i),s(i+2),s(i+4)]),b(18),[c8(19),c8(20),c8(21)]);
+  }
+ }
+ /* corners in 8.8 -> camera -> cut at the near plane -> points of the screen -> triangles. A normal brings its light and hides the far side. */
+ space(p,material,normal){
+  const m=this.matrix,cam=p.map(q=>[0,4,8].map(r=>Math.floor((m[r]*q[0]+m[r+1]*q[1]+m[r+2]*q[2])/256)+m[r+3])),near=this.near,poly=[];let cost=36;
+  for(let i=0;i<3;i++){const a=cam[i],c=cam[(i+1)%3],ia=a[2]>=near,ic=c[2]>=near;if(ia)poly.push(a);if(ia!==ic){const [q,w]=ia?[a,c]:[c,a],n=near-q[2],d=w[2]-q[2];poly.push([q[0]+Math.floor((w[0]-q[0])*n/d),q[1]+Math.floor((w[1]-q[1])*n/d),near]);cost+=40;}}
+  if(poly.length<3)return cost;const o=poly.map(([x,y,z])=>[sat(this.cx+Math.floor((2*this.focal*x+z)/(2*z))),sat(this.cy+Math.floor((2*this.focal*y+z)/(2*z)))]);cost+=o.length*36;
+  if(normal){let area=0;for(let i=0;i<o.length;i++){const a=o[i],c=o[(i+1)%o.length];area+=a[0]*c[1]-c[0]*a[1];}if(area<=0)return cost;
+   let d=0;for(let r=0;r<3;r++)d+=(m[r*4]*normal[0]+m[r*4+1]*normal[1]+m[r*4+2]*normal[2]>>8)*this.light[r];material+=Math.max(0,Math.min(7,(Math.max(0,d)>>11)+this.light[3]));cost+=12;}
+  for(let i=2;i<o.length;i++)cost+=this.triangle(...o[0],...o[i-1],...o[i],material);return cost;
  }
  pixel(x,y){const v=this.sram[CANVAS+y*this.stride+(x>>1)];return x&1?v&15:v>>4;}
 }

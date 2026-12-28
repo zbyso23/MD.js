@@ -4,7 +4,7 @@
  * Not here yet: hard disk, collisions with sprites 1/3/5/7 masks beyond the basics, serial port, ECS.
  */
 (function(root){'use strict';
-const {M68000}=typeof module!=='undefined'&&module.exports?require('../m68k/M68K-Core.js'):root.MDM68K;
+const node=typeof module!=='undefined'&&module.exports,{M68000}=node?require('../m68k/M68K-Core.js'):root.MDM68K,{G3P}=node?require('../g3p/G3P-Core.js'):root.MDG3P||{};
 const CCK_HZ=3546895,CPU_HZ=CCK_HZ*2,LINE=227,X0=105,V0=26,WIDTH=720,HEIGHT=572;
 const LEVEL=[1,1,1,2,3,3,3,4,4,4,4,5,5,6,6];
 const BLIT_CYCLES=[2,2,2,3,2,3,3,4,2,2,2,3,2,3,3,4];
@@ -80,6 +80,8 @@ class Drive{
  insert(adf,name=''){if(adf&&adf.length!==901120)throw new RangeError('ADF disketa má mít 901 120 bajtů');this.adf=adf||null;this.name=name;this.cache.clear();this.changed=true;this.dirty=false;}
  track(side){const t=this.cyl*2+side;let d=this.cache.get(t);if(!d){d=this.adf&&t<160?mfmTrack(this.adf,t):new Uint16Array(TRACK_WORDS).fill(0xaaaa);this.cache.set(t,d);}return d;}
 }
+/* what expansion.library reads: board of 64 KB without memory, product 1 of number 2011, which is kept for prototypes */
+const autoconfig=o=>{const r=o>>2,b=[0xc1,1,0,0,0x07,0xdb,0,0,0,1,0,0,0,0,0,0][r],v=r?~(b||0)&255:b;return r>15?255:o&2?v<<4&0xf0|15:v&0xf0|15;};
 class AmigaMachine{
  constructor(options={}){
   const rom=options.rom;if(!rom||![262144,524288,1048576].includes(rom.length))throw new RangeError('Kickstart musí mít 256 KB, 512 KB nebo 1 MB');
@@ -91,12 +93,14 @@ class AmigaMachine{
   this.bpl=new Uint32Array(6);this.bpldat=new Uint16Array(6);this.spt=new Uint32Array(8);this.spos=new Uint16Array(8);this.sctl=new Uint16Array(8);this.sda=new Uint16Array(8);this.sdb=new Uint16Array(8);this.armed=new Uint8Array(8);this.sdma=new Uint8Array(8);
   this.aud=[0,1,2,3].map(()=>({lc:0,len:0,per:0,vol:0,dat:0,ptr:0,left:0,count:0,phase:0,word:0,out:0,on:false,half:false}));
   this.ciaa=new CIA(()=>this.request(3));this.ciab=new CIA(()=>this.request(13));this.audioL=new Float32Array(4096);this.audioR=new Float32Array(4096);
+  this.g3p=options.g3p?new G3P({host:'a500',hostClock:CCK_HZ}):null;this.boardAt=0;this.dmaCard=false;this.cardWait=0;this.burst=0;this.cardHolds=false;
   this.cpu=new M68000(this);this.reset();
  }
  reset(){
   // An empty external drive is not connected: AROS polls it and its driver can lock up doing so.
   for(const d of this.drives){d.connected=d.id===0||!!d.adf;d.motor=false;d.cyl=0;d.changed=!d.adf;}
   this.overlay=true;this.resetLine();this.cck=0;this.h=0;this.v=0;this.long=true;this.lineIndex=0;this.frames=0;this.eFrac=0;this.audioAt=0;this.audioLen=0;this.drawnTo=0;
+  if(this.g3p){this.g3p.power();this.boardAt=0;this.dmaCard=this.cardHolds=false;}
   this.keys=[0xfd,0xfe];this.keyWait=700000;this.keyBusy=false;this.mouse=[0,0];this.joy=0;this.fire=[false,false];this.right=[false,false];
   this.cpu.cycles=0;this.cpu.halted=this.cpu.stopped=false;this.cpu.reset();
  }
@@ -118,8 +122,26 @@ class AmigaMachine{
   for(;;){this.cpuWants=miss>=3||!(this.dmacon&0x400);if(!this.step())break;miss++;cpu.cycles+=2;if(miss>600)break;}
   this.cpuWants=false;this.ahead=1;
  }
+ /* --- G3P V2 on the side connector: a Zorro II board of 64 KB. The system gives it an address, then registers sit at even addresses,
+  * +$20 to +$3F takes words of the command stream as they lie in memory, +$40 to +$5F swaps the bytes of every word. */
+ cardRead(a){
+  const g=this.g3p;if(!this.boardAt)return a>=0xe80000&&a<0xe90000?autoconfig(a&0x7e)<<8|255:0xffff;const o=a-this.boardAt;if(o<0||o>=0x10000||o>=16)return 0xffff;g.sync(this.cck);this.cardCheck();return g.read(o>>1)<<8|255;
+ }
+ cardWrite(a,v,size){ // size 1 is a byte, 3 is a word
+  const g=this.g3p;if(!this.boardAt){if(a<0xe90000){const r=a&0xfe;if(r===0x48)this.boardAt=(size===3?v>>8:v)<<16;else if(r===0x4c)this.boardAt=-1;}return;}
+  const o=a-this.boardAt;if(this.boardAt<0||o<0||o>=0x60)return;if(o<16){if(a&1)return;g.sync(this.cck);g.write(o>>1,size===3?v>>8:v);}
+  else if(o>=0x20){if(!(g.count&0x3e0))g.sync(this.cck);if(size===1)g.write(1,v);else if(o<0x40){g.write(1,v>>8);g.write(1,v&255);}else{g.write(1,v&255);g.write(1,v>>8);}}this.cardCheck();
+ }
+ cardCheck(){if(!this.dmaCard&&this.g3p.dmaLeft){this.dmaCard=true;this.burst=64;this.cardWait=4;this.cardHolds=true;}}
+ /* the card as master of the bus: a word every two colour clocks when the slot in the chip memory is free; after 64 words the 68000 gets a turn */
+ cardDma(){
+  if(--this.cardWait>0)return false;const g=this.g3p;if(!this.cardHolds){this.cardHolds=true;this.burst=64;}const v=g.dmaByte()<<8|g.dmaByte(),a=g.dmaTo-1;if(a<0x200000){this.chip[a&0x7ffff]=v>>8;this.chip[a+1&0x7ffff]=v;}
+  this.cardWait=2;if(!g.dmaLeft){this.dmaCard=this.cardHolds=false;}else if(!--this.burst){this.cardHolds=false;this.cardWait=12;}return true;
+ }
+ cardStall(){const c=this.cpu;this.sync();while(this.cardHolds){this.step();c.cycles+=2;}this.ahead=0;}
  sync(){const target=this.cpu.cycles>>1;while(this.cck<target)this.step();}
  read16(a){
+  if(this.cardHolds)this.cardStall();
   if(a<0x200000){
    if(this.overlay){const o=a&this.rom.length-1;return this.rom[o]<<8|this.rom[o+1];}
    this.slotWait();a&=0x7ffff;return this.chip[a]<<8|this.chip[a+1];
@@ -130,21 +152,25 @@ class AmigaMachine{
   if(a>=0xa00000&&a<0xc00000)return this.ciaRead(a,true)<<8|this.ciaRead(a+1,false);
   if(a>=0xdc0000&&a<0xdf0000)return 0xffff;
   if(a>=0xc00000&&a<0xe00000){this.slotWait();return this.regRead(a&0x1fe);}
-  return a>=0xe80000&&a<0xf00000?0xffff:0;
+  if(a>=0xe80000&&a<0xf00000)return this.g3p?this.cardRead(a):0xffff;return 0;
  }
  read8(a){if(a>=0xa00000&&a<0xc00000)return this.ciaRead(a,!(a&1));const w=this.read16(a&~1);return a&1?w&255:w>>8;}
  write16(a,v){
+  if(this.cardHolds)this.cardStall();
   if(a<0x200000){this.slotWait();a&=0x7ffff;this.chip[a]=v>>8;this.chip[a+1]=v;return;}
   if(a>=0xc00000&&a<0xc80000&&this.slow){this.slotWait();a&=0x7ffff;this.slow[a]=v>>8;this.slow[a+1]=v;return;}
   if(a>=0xa00000&&a<0xc00000){this.ciaWrite(a,v>>8,true);this.ciaWrite(a,v&255,false);return;}
   if(a>=0xdc0000&&a<0xdf0000)return;
-  if(a>=0xc00000&&a<0xe00000){this.slotWait();this.regWrite(a&0x1fe,v);}
+  if(a>=0xc00000&&a<0xe00000){this.slotWait();this.regWrite(a&0x1fe,v);return;}
+  if(this.g3p&&a>=0xe80000&&a<0xf00000){this.sync();this.cardWrite(a,v,3);}
  }
  write8(a,v){
+  if(this.cardHolds)this.cardStall();
   if(a<0x200000){this.slotWait();this.chip[a&0x7ffff]=v;return;}
   if(a>=0xc00000&&a<0xc80000&&this.slow){this.slotWait();this.slow[a&0x7ffff]=v;return;}
   if(a>=0xa00000&&a<0xc00000)return this.ciaWrite(a,v,!(a&1));
-  if(a>=0xc00000&&a<0xe00000&&!(a>=0xdc0000&&a<0xdf0000)){this.slotWait();this.regWrite(a&0x1fe,v<<8|v);}
+  if(a>=0xc00000&&a<0xe00000&&!(a>=0xdc0000&&a<0xdf0000)){this.slotWait();this.regWrite(a&0x1fe,v<<8|v);return;}
+  if(this.g3p&&a>=0xe80000&&a<0xf00000){this.sync();this.cardWrite(a,v,1);}
  }
  // --- CIAs and what hangs on them
  eSync(){const c=this.cpu;c.cycles+=6+(10-c.cycles%10)%10;this.sync();this.ciaSync();}
@@ -272,6 +298,7 @@ class AmigaMachine{
    else used=!!(dma>>(h-0xd>>1)&1);
   }
   if(!(h&1)&&this.copState&&on&&dma&0x80){if(this.copState===3)this.copperWait();else if(!used&&h<0xe2)used=this.copperStep();}
+  if(this.dmaCard&&!used)used=this.cardDma();
   const b=this.b;if(b.busy&&!used&&on&&dma&0x40&&!this.cpuWants){used=true;if(--b.wait<=0){b.wait=b.cost;if(b.line)this.blitLine();else this.blitWord();}}
   this.cck++;
   if(++this.h===LINE)this.endLine();
@@ -363,6 +390,7 @@ class AmigaMachine{
  }
  endLine(){
   this.draw(LINE*2+16);
+  if(this.g3p&&this.g3p.active){this.g3p.sync(this.cck);this.cardCheck();}
   this.h=0;this.drawnTo=0;this.pfA.fill(0);this.pfB.fill(0);if(this.sprites){this.sprLine.fill(0);this.sprites=false;}this.fetching=0;this.ham=this.rgb[0];
   this.ciab.todTick();this.ciaSync();this.diskLine();this.audioLine();this.keyTick(LINE*2);
   if(this.serWait){this.serWait=0;}
