@@ -137,7 +137,7 @@ class C64{
  }
  noise(event,track=0){if(!this.onFloppy)return;const n=this.serial.device-8;if(!this.spinning)this.onFloppy('motor-on',n);this.spinning=[n,this.vic.frames+75];if(event)this.onFloppy(event,n,track);}
  // --- media
- insert(n,data,name=''){this.disk[n]=data?new Drive(data,name):null;if(this.onFloppy)this.onFloppy(data?'insert':'eject',n);}
+ mount(n,data,name=''){this.disk[n]=data?new Drive(data,name):null;if(this.onFloppy)this.onFloppy(data?'insert':'eject',n);}
  /* one file of any known kind; programs start by themselves, a cartridge needs a reset */
  plug(data){this.cart=data?new Cartridge(data):null;this.reset();}
  /* a program goes straight to memory once BASIC is ready, then RUN */
@@ -148,11 +148,16 @@ class C64{
  runFrame(){
   const cpu=this.cpu,f=this.vic.frames;while(this.vic.frames===f){const t=this.trapAt.get(cpu.pc);if(t&&this.hiram&&!this.ultimax)this.trap(t);else cpu.step();}
   this.cia1.mains();this.cia2.mains();this.sidSync();if(this.spinning&&this.vic.frames>this.spinning[1]){if(this.onFloppy)this.onFloppy('motor-off',this.spinning[0]);this.spinning=null;}
-  const p=this.pending;if(p&&this.ready()&&++p.wait>10){this.pending=null;const at=this.load(p.prg);if(at===0x801)this.type([82,85,78,13]);else this.type([...`SYS${at}\r`].map(c=>c.charCodeAt(0)));}
+  const p=this.pending;if(p&&this.ready()&&++p.wait>10){this.pending=null;if(p.disk){this.type([...'LOAD"*",8,1\rRUN\r'].map(c=>c.charCodeAt(0)));return;}const at=this.load(p.prg);if(at===0x801)this.type([82,85,78,13]);else this.type([...`SYS${at}\r`].map(c=>c.charCodeAt(0)));}
   if(this.typed.length&&!this.ram[0xc6]){this.ram[0x277]=this.typed.shift();this.ram[0xc6]=1;}
  }
  takeAudio(){const b=this.sid.take();return [b,b];}
- get halted(){return this.cpu.jammed;}
+ /* one slot for everything: program, disk image or cartridge */
+ media(data,name=''){
+  const had=!!this.cart;this.cart=null;this.disk[0]=null;if(!data){if(had)this.reset();return;}
+  if(/\.(crt|bin)$/i.test(name)||data[0]===0x43&&data[1]===0x36&&data[2]===0x34&&data[3]===0x20){this.plug(data);return;}
+  this.reset();if(/\.d64$/i.test(name)||data.length>=174848){this.mount(0,data,name);this.pending={disk:true,wait:0};}else{if(data.length<3)throw new Error('Program je prázdný');this.mount(0,data,name);this.autostart(data);}
+ }
 }
 const api={C64,Drive,Cartridge,CLOCK};if(node)module.exports=api;root.MDC64=api;
 })(typeof window!=='undefined'?window:globalThis);

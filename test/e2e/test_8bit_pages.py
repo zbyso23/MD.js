@@ -1,0 +1,32 @@
+#!/usr/bin/env python3
+"""8-bit machine pages in a real browser, separately and inside index-ultra.html. GPL-3.0-only."""
+import os,shutil,sys
+from pathlib import Path
+from playwright.sync_api import sync_playwright
+ROOT=Path(__file__).resolve().parents[2];EXE=os.environ.get('CHROMIUM') or shutil.which('chromium') or shutil.which('google-chrome');errors=[];failed=[]
+def check(name,ok,info=''):
+    print(('ok   ' if ok else 'FAIL ')+name,info,flush=True)
+    if not ok:failed.append(name)
+def frame(page,probe):
+    for _ in range(150):
+        for f in page.frames:
+            try:
+                if f.evaluate(probe):return f
+            except Exception:pass
+        page.wait_for_timeout(100)
+    raise SystemExit('page did not load: '+probe)
+TEXT="()=>{let s='';const r=__c64.machine.ram;for(let i=0;i<1000;i++){const c=r[1024+i]&127;s+=c<32?String.fromCharCode(c+64):c<64?String.fromCharCode(c):'.';}return s;}"
+def c64(page,url,label):
+    page.goto('about:blank');page.goto(url);f=frame(page,"typeof __c64!=='undefined'&&!!__c64.machine&&__c64.running")
+    f.evaluate("()=>{window.__peak=0;const o=AudioBufferSourceNode.prototype.start;AudioBufferSourceNode.prototype.start=function(...a){for(const v of this.buffer.getChannelData(0))window.__peak=Math.max(window.__peak,Math.abs(v));return o.apply(this,a);}}")
+    f.locator('button.primary').first.click();page.wait_for_timeout(9000)
+    check(label+' C64: demo runs with sound',f.evaluate("__peak>0.05&&new Set(__c64.machine.pixels).size>=12"),'peak %.2f, %s'%(f.evaluate('__peak'),f.locator('.m68-lights').inner_text()))
+    f.locator('button',has_text='⏏').first.click();f.locator('button',has_text='Reset').first.click();page.wait_for_timeout(5500);f.locator('.m68-screen').click()
+    page.keyboard.type('print"ahoj+8"',delay=70);page.keyboard.press('Enter',delay=70);page.wait_for_timeout(700);text=f.evaluate(TEXT)
+    check(label+' C64: typing in BASIC','PRINT"AHOJ+8"' in text and 'AHOJ+8  ' in text.split('PRINT"AHOJ+8"')[-1],text.strip()[-90:])
+with sync_playwright() as p:
+    b=p.chromium.launch(executable_path=EXE,args=['--no-sandbox','--autoplay-policy=no-user-gesture-required']);page=b.new_page(viewport={'width':1280,'height':950});page.on('pageerror',lambda e:errors.append(str(e)))
+    c64(page,(ROOT/'optional/c64/index.html').as_uri(),'page');page.screenshot(path='/tmp/c64page.png')
+    if (ROOT/'index-ultra.html').exists():c64(page,(ROOT/'index-ultra.html').as_uri()+'#optional/c64/index.html','index-ultra')
+    b.close()
+check('no page errors',not errors,errors[:3]);sys.exit(bool(failed))

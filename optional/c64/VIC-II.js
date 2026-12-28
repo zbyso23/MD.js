@@ -68,8 +68,8 @@ class VIC{
  spritesStart(){const e=this.r[0x15];for(const s of this.sprites)if(e&s.bit&&s.y===(this.line&255)&&!s.dma){s.dma=true;this.dmaMask|=s.bit;s.base=0;if(this.r[0x17]&s.bit)s.flip=false;}}
  spriteFetch(c){
   const slot=c>=58?c-58:c+5;if(slot>15)return;const s=this.sprites[slot>>1];
-  if(!(slot&1)){s.pointer=this.fetch((this.r[0x18]&0xf0)<<6|0x3f8|slot>>1)<<6;if(s.dma){s.data=this.fetch(s.pointer|s.mc)<<16;s.mc=s.mc+1&63;}}
-  else if(s.dma){s.data|=this.fetch(s.pointer|s.mc)<<8;s.mc=s.mc+1&63;s.data|=this.fetch(s.pointer|s.mc);s.mc=s.mc+1&63;s.left=24;s.fresh=true;}
+  if(!(slot&1)){s.pointer=this.fetch((this.r[0x18]&0xf0)<<6|0x3f8|slot>>1)<<6;s.running=false;if(s.dma){s.data=this.fetch(s.pointer|s.mc)<<16;s.mc=s.mc+1&63;}}
+  else if(s.dma){s.data|=this.fetch(s.pointer|s.mc)<<8;s.mc=s.mc+1&63;s.data|=this.fetch(s.pointer|s.mc);s.mc=s.mc+1&63;s.left=24;s.fresh=true;s.running=false;}
  }
  paintCell(){
   const {r,g,c,k}=this,out=this.cell,front=this.cellFront,mode=(r[0x11]&0x60|r[0x16]&16)>>4,P=PALETTE,b0=P[r[0x21]&15];

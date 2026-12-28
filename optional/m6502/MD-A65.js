@@ -31,7 +31,7 @@ function assemble(source,{defines={}}={}){
   pc=0;scope='';seen=new Set();chunks=[];lines=[];unknown=false;
   rows.forEach((raw,index)=>{
    line=index+1;let s=raw.trim(),m;if(!s)return;
-   if((m=/^(@?[a-z_]\w*)\s*:/i.exec(s))){define(m[1],pc);s=s.slice(m[0].length).trim();if(!s)return;}
+   while((m=/^(@?[a-z_]\w*)\s*:/i.exec(s))){define(m[1],pc);s=s.slice(m[0].length).trim();if(!s)return;}
    if((m=/^\*\s*=\s*(.*)$/.exec(s))){pc=evaluate(m[1]).v&0xffff;return;}
    if((m=/^([a-z_]\w*)\s*=\s*(.*)$/i.exec(s))){const old=scope;define(m[1],evaluate(m[2]).v);scope=old;return;}
    m=/^(\.?\w+)\s*(.*)$/.exec(s);if(!m)fail('nerozumím „'+s+'“');const op=m[1].toLowerCase(),arg=m[2].trim();

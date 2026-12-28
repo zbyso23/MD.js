@@ -1,0 +1,372 @@
+; MD.js ULTRA pro Commodore 64: duha v pismenech, balonky, scroll a hudba. GPL-3.0-only.
+src = $fb
+dst = $fd
+*= $0801
+        .word next,2026
+        .byte $9e,"2062",0
+next:   .word 0
+        .byte 0
+start:  sei
+        ldx #$ff
+        txs
+        lda #$7f
+        sta $dc0d
+        sta $dd0d
+        lda $dc0d
+        lda $dd0d
+        lda #0
+        sta $d020
+        sta $d021
+        ldx #0
+@clear: lda #160
+        sta $0400,x
+        sta $0500,x
+        sta $0600,x
+        sta $06e8,x
+        lda #0
+        sta $d800,x
+        sta $d900,x
+        sta $da00,x
+        sta $dae8,x
+        inx
+        bne @clear
+        lda #$33                ; pismena z ROM: velky napis z mezer, kterymi prosvita pozadi
+        sta $01
+        lda #<($0400+40)
+        ldx #0
+        jsr big
+        lda #<($0400+10*40)
+        ldx #5
+        jsr big
+        lda #$37
+        sta $01
+        ldx #39
+@row:   lda #32
+        sta $0400+22*40,x
+        lda colours,x
+        sta $d800+22*40,x
+        dex
+        bpl @row
+        ldx #62                 ; kulaty sprite
+@ball:  lda ball,x
+        sta $0340,x
+        dex
+        bpl @ball
+        ldx #7
+@spr:   lda #$0d
+        sta $07f8,x
+        lda inks,x
+        sta $d027,x
+        dex
+        bpl @spr
+        lda #$ff
+        sta $d015
+        lda #0
+        sta $d017
+        sta $d01b
+        sta $d01c
+        sta $d01d
+        lda #$1b
+        sta $d011
+        lda #$14
+        sta $d018
+        jsr quiet
+        lda #<irq
+        sta $fffe
+        lda #>irq
+        sta $ffff
+        lda #<none
+        sta $fffa
+        lda #>none
+        sta $fffb
+        lda #$35
+        sta $01
+        lda #48
+        sta $d012
+        lda #1
+        sta $d01a
+        sta $d019
+        cli
+forever: jmp forever
+none:   rti
+
+; ---- pet pismen od X, vzdy 8 x 8 poli
+big:    sta dst
+        lda #$04
+        cpx #0
+        beq @top
+        lda #>($0400+10*40)
+@top:   sta dst+1
+        lda #5
+        sta count
+@char:  lda title,x
+        asl
+        asl
+        asl
+        sta src
+        lda title,x
+        lsr
+        lsr
+        lsr
+        lsr
+        lsr
+        ora #$d0
+        sta src+1
+        txa
+        pha
+        lda dst
+        pha
+        lda dst+1
+        pha
+        ldy #0
+@line:  lda (src),y
+        sty keep
+        sta bits
+        ldy #0
+@bit:   asl bits
+        bcc @none
+        lda #32
+        sta (dst),y
+@none:  iny
+        cpy #8
+        bne @bit
+        lda dst
+        clc
+        adc #40
+        sta dst
+        bcc @same
+        inc dst+1
+@same:  ldy keep
+        iny
+        cpy #8
+        bne @line
+        pla
+        sta dst+1
+        pla
+        clc
+        adc #8
+        sta dst
+        bcc @ok
+        inc dst+1
+@ok:    pla
+        tax
+        inx
+        dec count
+        bne @char
+        rts
+
+; ---- raster: barvy po radcich, potom pohyb a hudba
+irq:    pha
+        txa
+        pha
+        tya
+        pha
+        lda #$c8
+        sta $d016
+        ldx phase
+        ldy $d012
+@wait:  cpy $d012
+        beq @wait
+        lda bars,x
+        sta $d021
+        inx
+        iny
+        cpy #197
+        bne @wait
+@out:   cpy $d012
+        beq @out
+        lda #0
+        sta $d021
+        inc phase
+        inc time
+@low:   lda $d012
+        cmp #222
+        bcc @low
+        lda fine
+        ora #$c0
+        sta $d016
+        jsr move
+        jsr scroll
+        jsr play
+        lda #48
+        sta $d012
+        lda #1
+        sta $d019
+        pla
+        tay
+        pla
+        tax
+        pla
+        rti
+
+move:   ldx #0
+        ldy time
+@one:   lda sine,y
+        lsr
+        lsr
+        lsr
+        clc
+        adc #196
+        sta $d001,x
+        txa
+        asl
+        asl
+        asl
+        asl
+        clc
+        adc time
+        sta $d000,x
+        tya
+        clc
+        adc #23
+        tay
+        inx
+        inx
+        cpx #16
+        bne @one
+        lda #0
+        sta $d010
+        rts
+
+scroll: lda fine
+        sec
+        sbc #2
+        and #7
+        sta fine
+        cmp #6
+        bne @done
+        ldx #0
+@left:  lda $0401+22*40,x
+        sta $0400+22*40,x
+        inx
+        cpx #39
+        bne @left
+@read:  lda text
+        bne @put
+        lda #<text
+        sta @read+1
+        lda #>text
+        sta @read+2
+        jmp @read
+@put:   sta $0400+22*40+39
+        inc @read+1
+        bne @done
+        inc @read+2
+@done:  rts
+
+quiet:  ldx #24
+        lda #0
+@q:     sta $d400,x
+        dex
+        bpl @q
+        lda #$1f
+        sta $d418
+        lda #$f2
+        sta $d417
+        lda #$08
+        sta $d405
+        lda #$a9
+        sta $d406
+        lda #$0a
+        sta $d40c
+        lda #$8a
+        sta $d40d
+        lda #$05
+        sta $d413
+        lda #$00
+        sta $d414
+        lda #$08
+        sta $d403
+        lda #$04
+        sta $d40a
+        rts
+
+play:   lda sweep                ; filtr na basech
+        clc
+        adc #1
+        sta sweep
+        tay
+        lda sine,y
+        lsr
+        clc
+        adc #16
+        sta $d416
+        inc $d402
+        inc $d402
+        dec tick
+        bne @end
+        lda #7
+        sta tick
+        ldx step
+        lda melody,x
+        beq @rest
+        tay
+        lda freqlo,y
+        sta $d400
+        lda freqhi,y
+        sta $d401
+        lda #$40
+        sta $d404
+        lda #$41
+        sta $d404
+@rest:  txa
+        and #1
+        bne @noise
+        txa
+        lsr
+        tay
+        lda bass,y
+        tay
+        lda freqlo,y
+        sta $d407
+        lda freqhi,y
+        sta $d408
+        lda #$20
+        sta $d40b
+        lda #$21
+        sta $d40b
+@noise: txa
+        and #3
+        cmp #2
+        bne @hat
+        lda #$18
+        bne @hit
+@hat:   lda #$90
+@hit:   sta $d40f
+        lda #$80
+        sta $d412
+        lda #$81
+        sta $d412
+        inx
+        cpx #64
+        bne @keep
+        ldx #0
+@keep:  stx step
+        rts
+@end:   lda tick
+        cmp #3
+        bne @r
+        lda #$80
+        sta $d412
+@r:     rts
+
+title:  .screen "MD.JSULTRA"
+inks:   .byte 2,8,7,5,3,14,4,10
+colours: .byte 11,11,12,12,15,15,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,15,15,12,12,11,11
+ball:   .byte 0,126,0,3,255,192,7,255,224,15,255,240,31,227,248,63,195,252,63,199,252,127,255,254,127,255,254,127,255,254,127,255,254,127,255,254,127,255,254,63,255,252,63,255,252,31,255,248,15,255,240,7,255,224,3,255,192,0,126,0,0,0,0
+text:   .screen "   AHOJ! TOHLE JE COMMODORE 64 V MD.JS ULTRA. VIC PO CYKLECH, SID S FILTREM, SVOBODNA ROM. ZDROJAK JE V REPU, PRELOZIL HO NAS VLASTNI ASSEMBLER ...            "
+        .byte 0
+; noty: 1 = C2, pultony nahoru
+melody: .byte 25,0,32,0,37,0,32,25,28,0,32,0,37,0,40,0,23,0,30,0,35,0,30,23,27,0,30,0,35,0,39,0
+        .byte 21,0,28,0,33,0,28,21,25,0,28,0,33,0,37,0,23,0,30,0,35,0,30,35,39,0,42,0,44,42,39,35
+bass:   .byte 1,1,13,1,1,1,13,1,11,11,23,11,11,11,23,11,9,9,21,9,9,9,21,9,11,11,23,11,11,11,23,11
+phase:  .byte 0
+time:   .byte 0
+fine:   .byte 6
+tick:   .byte 1
+step:   .byte 0
+sweep:  .byte 0
+count:  .byte 0
+keep:   .byte 0
+bits:   .byte 0
+        .align 256

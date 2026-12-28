@@ -26,6 +26,7 @@ class M6502{
   this.table=OPS.map(([name,mode])=>{const f=this['i_'+name];if(f)return ()=>f.call(this,mode);if(WRITE.has(name)){const g=this['w_'+name],m=this['m_'+mode];return ()=>g.call(this,m.call(this,true));}if(MODIFY.has(name)){const g=this['r_'+name];if(mode==='acc')return ()=>{this.read(this.pc);this.a=g.call(this,this.a);};const m=this['m_'+mode];return ()=>{const a=m.call(this,true),v=this.read(a);this.write(a,v);this.write(a,g.call(this,v));};}
    const g=this['o_'+name];if(mode==='imm')return ()=>g.call(this,this.fetch());if(mode==='imp')return ()=>{this.read(this.pc&0xffff);g.call(this);};const m=this['m_'+mode];return ()=>g.call(this,this.read(m.call(this,false)));});
  }
+ get halted(){return this.jammed;}
  // Interrupt lines are sampled at the end of the cycle before the last one, so the value from one access back is kept.
  poll(){this.lastIrq=this.pollIrq;this.lastNmi=this.pollNmi;this.pollIrq=this.irq&&!(this.p&I);this.pollNmi=this.nmiEdge;}
  read(a){const v=this.bus.read(a&0xffff)&255;this.poll();return v;}

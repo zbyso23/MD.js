@@ -21,7 +21,7 @@ async function unzip(b,wanted){
   if(wanted.test(name)){if(full>8388608)throw new Error('Soubor v ZIPu je moc velký');const s=at+30+v.getUint16(at+26,true)+v.getUint16(at+28,true),d=b.subarray(s,s+size);return {name,data:method===8?await inflate(d,'deflate-raw'):d.slice()};}
   p+=46+n+v.getUint16(p+30,true)+v.getUint16(p+32,true);
  }
- throw new Error('V ZIPu není obraz diskety');
+ throw new Error('V ZIPu není žádný soubor, který by tenhle stroj uměl');
 }
 function decodeMSA(b){
  const w=o=>b[o]<<8|b[o+1];if(w(0)!==0x0e0f)return b;const spt=w(2),sides=w(4)+1,first=w(6),last=w(8),size=spt*512;if(spt>11||sides>2||last>85||first>last)throw new Error('Poškozený MSA');
