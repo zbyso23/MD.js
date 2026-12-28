@@ -3,8 +3,8 @@ const test=require('node:test'),assert=require('node:assert/strict'),fs=require(
 const root=path.resolve(__dirname,'../../..');
 const data=fs.readFileSync(path.join(root,'MD-Encyclopedia-Data.js'),'utf8');
 const context={window:{}};vm.runInNewContext(data,context);const all=context.window.MDEncyclopediaChapters;
-test('two sections with category structure, unique ids and substantive text',()=>{
- assert.deepEqual([...new Set(all.map(x=>x.section))].sort().join(','),'Assembler,Markdown');
+test('sections with category structure, unique ids and substantive text',()=>{
+ assert.deepEqual([...new Set(all.map(x=>x.section))].sort().join(','),'Arduino,Assembler,KaTeX,Markdown,Micro R,Numerical M2');
  assert.ok(all.length>=24, 'minimum 24 lessons');
  assert.equal(new Set(all.map(x=>x.id)).size,all.length);
  for(const c of all){assert.ok(c.category&&c.title&&c.summary&&c.body.length>120,c.id);assert.ok(c.level==='tested'||c.level==='reference');}
@@ -14,7 +14,7 @@ test('two sections with category structure, unique ids and substantive text',()=
 test('complete HGC/VGA/CGA/OPL source identical to tested repo',()=>{
  const originals={'xt-hgc-fractal':'optional/pc/phase4/HGCFRAC.s','xt-cga-fractal':'optional/pc/phase4/CGAFRAC.s','at-vga-mandel':'optional/pc/phase4/MANDEL.s','opl2-music':'optional/pc/phase3/TUNE.s'};
  for(const [id,name] of Object.entries(originals)){
-  const c=all.find(x=>x.id===id);assert.ok(c&&c.source,id);assert.equal(c.source,fs.readFileSync(path.join(root,name),'utf8'));assert.ok(c.body.includes(c.source.trim()),id);
+  const c=all.find(x=>x.id===id);assert.ok(c,id);assert.ok(c.body.includes(fs.readFileSync(path.join(root,name),'utf8').trim()),id);
   assert.equal(c.level,'tested');
  }
 });

@@ -17,11 +17,14 @@ class PCVGA extends PCVideo {
   this.dac=new Uint8Array(768);this.dacMask=255;this.dacReadIndex=0;this.dacWriteIndex=0;this.dacSubIndex=0;this.dacReadSubIndex=0;
   this.setMode(3);
  }
- get isGraphics(){return this.mode===0x12||this.mode===0x13;}
- get dimensions(){return this.mode===0x12?[640,480]:this.mode===0x13?[320,200]:[720,400];}
+ // CGA-compatible modes keep the CGA memory layout at B800:0.
+ get cgaGraphics(){return this.mode>=4&&this.mode<=6;}
+ get isGraphics(){return this.cgaGraphics||this.mode===0x12||this.mode===0x13;}
+ get dimensions(){return this.cgaGraphics?[this.mode===6?640:320,200]:this.mode===0x12?[640,480]:this.mode===0x13?[320,200]:[720,400];}
  get textCols(){return [0,1].includes(this.mode)?40:80;}
  // Exactly 64KiB mapped from A000:0 in supported graphics modes. B800 text remains available.
  map(a){
+  if(this.cgaGraphics)return a>=0xb8000&&a<0xc0000?a&0x3fff:-1;
   if(this.isGraphics)return a>=0xa0000&&a<0xb0000?a-0xa0000:-1;
   return a>=0xb8000&&a<0xc0000?(a-0xb8000)&0x7fff:-1;
  }
@@ -30,7 +33,7 @@ class PCVGA extends PCVideo {
  chain4(){return !!(this.seq[4]&8);}
  readByte(a){
   const off=this.map(a);if(off<0)return null;
-  if(!this.isGraphics)return this.vram[off];
+  if(!this.isGraphics||this.cgaGraphics)return this.vram[off];
   const chained=this.chain4(),idx=chained?(off>>>2):off;
   this.loadLatch(idx);
   if(chained)return this.latch[off&3];
@@ -45,7 +48,7 @@ class PCVGA extends PCVideo {
  }
  writeByte(a,n){
   const off=this.map(a);if(off<0)return false;n&=255;
-  if(!this.isGraphics){this.vram[off]=n;return true;}
+  if(!this.isGraphics||this.cgaGraphics){this.vram[off]=n;return true;}
   const chained=this.chain4(),addr=chained?(off>>>2):off;
   const mapMask=this.seq[2]&15;
   if(chained){const plane=off&3;if(mapMask&(1<<plane))this.vram[this.planeIndex(plane,addr)]=n;return true;}
@@ -66,8 +69,8 @@ class PCVGA extends PCVideo {
   return true;
  }
  setMode(mode){
-  if(![0,1,2,3,0x12,0x13].includes(mode))return false;
-  this.mode=mode;this.modeControl=mode===3?0x29:0x0a;this.vram.fill(0);
+  if(![0,1,2,3,4,5,6,0x12,0x13].includes(mode))return false;
+  this.mode=mode;this.modeControl=({4:0x0a,5:0x0e,6:0x1a})[mode]??(mode===3?0x29:0x0a);this.vram.fill(0);
   this.seq.fill(0);this.seq[2]=15;this.seq[4]=mode===0x13?0x0e:0x06;
   this.gfx.fill(0);this.gfx[8]=255;this.gfx[5]=mode===0x13?0x40:0;
   this.attr.fill(0);for(let i=0;i<16;i++)this.attr[i]=i;
@@ -118,13 +121,21 @@ class PCVGA extends PCVideo {
    case 0x3c7:this.dacReadIndex=n;this.dacReadSubIndex=0;return true;
    case 0x3c8:this.dacWriteIndex=n;this.dacSubIndex=0;return true;
    case 0x3c9:this.dac[this.dacWriteIndex*3+this.dacSubIndex]=n&63;if(++this.dacSubIndex===3){this.dacSubIndex=0;this.dacWriteIndex=(this.dacWriteIndex+1)&255;}return true;
+   case 0x3d8:this.modeControl=n;return true;
+   case 0x3d9:this.colorSelect=n;return true;
    case 0x3d4:this.crtcIndex=n&31;return true;
    case 0x3d5:this.crtc[this.crtcIndex]=n;return true;
   }
   return false;
  }
+ pixelOffset(x,y){
+  if(!this.cgaGraphics||x<0||y<0||y>=200||x>=(this.mode===6?640:320))return null;
+  const hi=this.mode===6;
+  return {offset:(y&1)*0x2000+(y>>>1)*80+(hi?x>>>3:x>>>2),shift:hi?7-(x&7):(3-(x&3))*2,mask:hi?1:3};
+ }
  getPixel(x,y){
   if(!Number.isInteger(x)||!Number.isInteger(y))return null;
+  if(this.cgaGraphics)return super.getPixel(x,y);
   if(this.mode===0x13){if(x<0||y<0||x>=320||y>=200)return null;
    const off=y*320+x;return this.vram[this.planeIndex(off&3,off>>>2)];}
   if(this.mode===0x12){if(x<0||y<0||x>=640||y>=480)return null;
@@ -136,6 +147,7 @@ class PCVGA extends PCVideo {
  }
  setPixel(x,y,value,xor=false){
   if(!Number.isInteger(x)||!Number.isInteger(y))return false;
+  if(this.cgaGraphics)return super.setPixel(x,y,value,xor);
   if(this.mode===0x13){if(x<0||y<0||x>=320||y>=200)return false;const off=y*320+x,i=this.planeIndex(off&3,off>>>2);
    this.vram[i]=xor?this.vram[i]^(value&255):value&255;return true;}
   if(this.mode===0x12){if(x<0||y<0||x>=640||y>=480)return false;
@@ -146,12 +158,13 @@ class PCVGA extends PCVideo {
   }return false;
  }
  palette(index){
+  if(this.cgaGraphics)return super.palette(index);
   const raw=index&this.dacMask;
   const dacIndex=this.mode===0x12?this.attr[raw&15]&63:raw;
   const start=dacIndex*3;return '#'+[0,1,2].map(k=>clamp6(this.dac[start+k]).toString(16).padStart(2,'0')).join('');
  }
  render(ctx){
-  if(!this.isGraphics){return super.render(ctx);}
+  if(!this.isGraphics||this.cgaGraphics){return super.render(ctx);}
   const [w,h]=this.dimensions,canvas=ctx.canvas;
   if(canvas.width!==w)canvas.width=w;if(canvas.height!==h)canvas.height=h;
   const image=ctx.createImageData(w,h),colors=new Array(this.mode===0x13?256:16);
@@ -171,7 +184,7 @@ class PCVGA extends PCVideo {
   for(const [k,len] of [['seq',8],['gfx',16],['attr',32],['latch',4]])if(!Array.isArray(v[k])||v[k].length!==len||!v[k].every(n=>Number.isInteger(n)&&n>=0&&n<256))throw new Error('Bad VGA register '+k);
   const dac=codec.base64ToBytes(v.dac,768);if(dac.length!==768||dac.some(n=>n>63))throw new Error('Bad VGA palette');
   for(const k of ['seqIndex','gfxIndex','attrIndex','miscOutput','dacMask','dacReadIndex','dacWriteIndex','dacSubIndex','dacReadSubIndex'])if(!Number.isInteger(v[k])||v[k]<0||v[k]>(['dacSubIndex','dacReadSubIndex'].includes(k)?2:255))throw new Error('Bad VGA register '+k);
-  if(![0,1,2,3,0x12,0x13].includes(data.mode))throw new Error('Invalid VGA BIOS mode');
+  if(![0,1,2,3,4,5,6,0x12,0x13].includes(data.mode))throw new Error('Invalid VGA BIOS mode');
   super.restore(data,codec);
   this.seq.set(v.seq);this.seqIndex=v.seqIndex;this.gfx.set(v.gfx);this.gfxIndex=v.gfxIndex;
   this.attr.set(v.attr);this.attrIndex=v.attrIndex;this.attrExpectIndex=!!v.attrExpectIndex;

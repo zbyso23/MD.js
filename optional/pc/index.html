@@ -106,7 +106,7 @@ const {PCMachine}=window.MDPC_MACHINE,{R,S}=window.MDPC_CPU, runtime=window.MDUl
 const el=id=>document.getElementById(id),fmt=(n,w=4)=>((n>>>0).toString(16).toUpperCase().padStart(w,'0'));
 const audioOutput=new window.MDPC_AUDIO_OUTPUT.PCWebAudioOutput();const diskImages=window.MDPC_DISK_IMAGES;
 let machine=new PCMachine('xt',{videoAdapter:'hercules'});let retainedIDE=null,mediaInitialized=false;let messages=['PC Lab initialized. XT + Hercules amber + embedded FreeDOS/DEBUG A:.'];
-let running=false,frameId=0,lastVideoRefresh=0,autoStopAtPrompt=false;const inputQueue=[];
+let running=false,frameId=0,lastVideoRefresh=0,autoStopAtPrompt=false,lastFrameTime=0,promptFrames=0;const inputQueue=[];
 let pasteJob=null;
 const pasteStatus=(msg)=>{el('pc-paste-status').textContent=msg;};
 function editorVisible(){
@@ -375,24 +375,46 @@ function lastTextLine(){const v=machine.video;if(v.isGraphics)return '';let text
 function pumpKeyboard(){for(let i=0;i<16&&inputQueue.length;i++){if(!machine.queueBIOSKey(inputQueue[0]))break;inputQueue.shift();}}
 function cpuFrame(){if(!running)return;frameId=0;
  try{
-  // Keep the guest clock near the audible queue; never silently discard a tune.
-  if(audioOutput.enabled&&audioOutput.pendingSeconds>0.35){frameId=requestAnimationFrame(cpuFrame);return;}
-  pasteFrame();pumpKeyboard();const r=machine.run(45000);pumpKeyboard();if(audioOutput.enabled)audioOutput.enqueue(machine.audio.takePCM());
+  // Same guest speed on 60 Hz and 144 Hz monitors: the budget follows elapsed time, not the frame count.
+  const started=performance.now(),elapsed=Math.min(50,Math.max(4,started-lastFrameTime));lastFrameTime=started;
+  pasteFrame();pumpKeyboard();
+  let r={executed:0,halted:false,waitingForKey:machine.waitingForKey};
+  if(audioOutput.enabled){
+   // Sound plays in real time: keep about 0.15 s queued, so neither silence gaps nor long delays appear.
+   while(audioOutput.pendingSeconds<0.15&&performance.now()-started<14){
+    r=machine.run(Math.ceil(machine.cpuHz/4*0.02));audioOutput.enqueue(machine.audio.takePCM());
+    if(r.halted||(r.waitingForKey&&!r.executed))break;
+   }
+  }else r=machine.run(Math.round(45000*elapsed/16.7));
+  pumpKeyboard();
   if(r.halted){cancelPaste('Přenos zastaven: CPU HLT.');pauseCPU(false);el('pc-boot-progress').textContent='CPU HLT · stroj pozastaven';refresh();return;}
   const line=lastTextLine();
-  if(autoStopAtPrompt&&((/^[A-Z]:\\>\s*$/.test(line))||line==='-')){
-   autoStopAtPrompt=false;stopAtDOSPrompt();el('pc-boot-progress').textContent='DOS/DEBUG připraven · '+line+' · Klikni do monitoru a piš.';refresh();return;
+  // Idle only when the prompt is stable and no typed key is still on its way to the guest.
+  const idle=((/^[A-Z]:\\>\s*$/.test(line))||line==='-')&&!inputQueue.length&&machine.bios.peekKey(false)===null;
+  promptFrames=idle?promptFrames+1:0;
+  if(autoStopAtPrompt&&promptFrames>=3){
+   autoStopAtPrompt=false;stopAtDOSPrompt();el('pc-boot-progress').textContent='DOS/DEBUG připraven · '+line+' · Můžeš psát.';refresh();
+   if(['machine','video-adapter','reset','pc-run'].includes(document.activeElement&&document.activeElement.id))el('video-shell').focus({preventScroll:true});return;
   }
-  const now=performance.now();if(now-lastVideoRefresh>110){lastVideoRefresh=now;refresh();el('pc-boot-progress').textContent=`CPU běží · ${machine.cpu.steps.toLocaleString('cs-CZ')} instrukcí · ${machine.bios.get32(0x46c)} BIOS ticků`}
- }catch(e){cancelPaste('Přenos zastaven: chyba emulace.');pauseCPU();trace('GUEST ERROR: '+e.message);el('pc-boot-progress').textContent='Emulátor zastaven: '+e.message;refresh();return;}
+  const now=performance.now();if(now-lastVideoRefresh>110){lastVideoRefresh=now;refresh();el('pc-boot-progress').textContent=`CPU běží · ${machine.cpu.steps.toLocaleString('cs-CZ')} instrukcí · ${machine.bios.get32(0x46c)} BIOS ticků`;
+   if(r.waitingForKey&&machine.video.isGraphics)el('pc-boot-progress').textContent='Hotovo, program čeká na klávesu · klikni do monitoru a stiskni třeba mezerník.';
+   if(!audioOutput.enabled&&machine.audio.guestMakesSound())el('audio-status').textContent='🔇 Program právě hraje, ale zvuk je vypnutý. Klikni na 🔊 Zapnout PC zvuk.';}
+ }catch(e){cancelPaste('Přenos zastaven: chyba emulace.');pauseCPU();trace('GUEST ERROR: '+e.message);el('pc-boot-progress').textContent='Emulátor zastaven: '+e.message+' · Pokračuj tlačítkem Reset.';refresh();return;}
  frameId=requestAnimationFrame(cpuFrame);
 }
-function startCPU(stopAtPrompt=false){if(stopAtPrompt)autoStopAtPrompt=true;if(running)return;running=true;frameId=requestAnimationFrame(cpuFrame);}
+function startCPU(stopAtPrompt=false){if(stopAtPrompt)autoStopAtPrompt=true;if(running)return;running=true;promptFrames=0;lastFrameTime=performance.now();frameId=requestAnimationFrame(cpuFrame);}
 function startFreeDOS(){cancelPaste('Přenos zrušen novým bootem FreeDOSu.');pauseCPU();autoStopAtPrompt=false;const b=machine.bootFloppy(0);autoStopAtPrompt=true;el('pc-boot-progress').textContent='Boot FreeDOS z A: · '+fmt(b.cs)+':'+fmt(b.ip);startCPU(true);}
 const KEY_SCANS={Enter:0x1c,Backspace:0x0e,Tab:0x0f,Escape:0x01,Space:0x39,Digit1:0x02,Digit2:0x03,Digit3:0x04,Digit4:0x05,Digit5:0x06,Digit6:0x07,Digit7:0x08,Digit8:0x09,Digit9:0x0a,Digit0:0x0b,Minus:0x0c,Equal:0x0d,BracketLeft:0x1a,BracketRight:0x1b,Backslash:0x2b,Semicolon:0x27,Quote:0x28,Backquote:0x29,Comma:0x33,Period:0x34,Slash:0x35,Space:0x39};
 'QWERTYUIOP'.split('').forEach((x,i)=>KEY_SCANS['Key'+x]=[0x10,0x11,0x12,0x13,0x14,0x15,0x16,0x17,0x18,0x19][i]);
 'ASDFGHJKL'.split('').forEach((x,i)=>KEY_SCANS['Key'+x]=[0x1e,0x1f,0x20,0x21,0x22,0x23,0x24,0x25,0x26][i]);
 'ZXCVBNM'.split('').forEach((x,i)=>KEY_SCANS['Key'+x]=[0x2c,0x2d,0x2e,0x2f,0x30,0x31,0x32][i]);
+// Hry a editory s vlastní obsluhou INT 09h chtějí skutečné kódy stisku i puštění klávesy.
+const RAW_SCANS={...KEY_SCANS,ShiftLeft:0x2a,ShiftRight:0x36,ControlLeft:0x1d,ControlRight:0x1d,AltLeft:0x38,CapsLock:0x3a,ArrowUp:0x48,ArrowDown:0x50,ArrowLeft:0x4b,ArrowRight:0x4d,Home:0x47,End:0x4f,PageUp:0x49,PageDown:0x51,Insert:0x52,Delete:0x53,F1:0x3b,F3:0x3d,F4:0x3e,F5:0x3f,F6:0x40,F7:0x41,F8:0x42,F9:0x43,F10:0x44,NumpadEnter:0x1c,NumpadAdd:0x4e,NumpadSubtract:0x4a};
+function rawKey(e,down){
+ const scan=RAW_SCANS[e.code];if(!scan||e.metaKey)return false;
+ const ascii=e.key==='Enter'?13:e.key==='Backspace'?8:e.key==='Tab'?9:e.key==='Escape'?27:e.key.length===1&&e.key.charCodeAt(0)<128?e.key.charCodeAt(0):0;
+ return machine.injectKey(scan,down,/^(Shift|Control|Alt|Caps)/.test(e.code)?null:(scan<<8)|ascii);
+}
 function queueText(text){for(const ch of text){const ascii=ch==='\n'?13:ch.charCodeAt(0),code=ch==='\n'?'Enter':('Key'+ch.toUpperCase());if(ascii>=0&&ascii<=127)inputQueue.push(((KEY_SCANS[code]||0)<<8)|ascii);}startCPU(true);}
 function speakerDiagnosticGuest(){
  const m=new PCMachine(machine.profile,{videoAdapter:machine.video.adapter});const c=m.cpu;
@@ -488,12 +510,19 @@ el('video-shell').addEventListener('keydown',e=>{
  if(pasteJob){e.preventDefault();e.stopPropagation();return;}
  const extended={ArrowUp:0x48,ArrowDown:0x50,ArrowLeft:0x4b,ArrowRight:0x4d,Home:0x47,End:0x4f,PageUp:0x49,PageDown:0x51,Delete:0x53,F1:0x3b,F3:0x3d,F10:0x44};
  if(e.metaKey||e.altKey)return;
+ if(machine.vectorHooked(9)&&rawKey(e,true)){e.preventDefault();e.stopPropagation();startCPU(false);return;}
  if(!e.ctrlKey && extended[e.key]){inputQueue.push(extended[e.key]<<8);e.preventDefault();e.stopPropagation();startCPU(true);return;}
  if(e.ctrlKey && e.key.toLowerCase()==='s'){inputQueue.push(0x1f13);e.preventDefault();e.stopPropagation();startCPU(true);return;}
  let c=(e.key==='Enter'?13:e.key==='Backspace'?8:e.key==='Tab'?9:e.key==='Escape'?27:e.key.length===1?e.key.charCodeAt(0):-1);
  if(c<0||c>127||e.ctrlKey)return;
  const scan=KEY_SCANS[e.code]||0;inputQueue.push((scan<<8)|c);e.preventDefault();e.stopPropagation();startCPU(true);
 });
+// Kdo začne psát bez kliknutí do monitoru, píše do počítače.
+document.addEventListener('keydown',e=>{
+ if(document.activeElement&&document.activeElement!==document.body||e.ctrlKey||e.metaKey||e.altKey||(e.key.length!==1&&e.key!=='Enter'))return;
+ e.preventDefault();el('video-shell').focus({preventScroll:true});el('video-shell').dispatchEvent(new KeyboardEvent('keydown',{key:e.key,code:e.code,shiftKey:e.shiftKey,cancelable:true}));
+});
+el('video-shell').addEventListener('keyup',e=>{if(rawKey(e,false)){e.preventDefault();e.stopPropagation();}});
 el('pc-key-send').addEventListener('click',()=>{if(pasteJob){pasteStatus('Nejdřív zastav přenos Paste Code.');return;}queueText(el('pc-key-text').value+'\n');el('pc-key-text').value='';});
 el('pc-key-text').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();el('pc-key-send').click();}});
 

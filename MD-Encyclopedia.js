@@ -1,7 +1,7 @@
 /* MD.js Ultra Phase 4O - F2 encyclopaedia. No external deps, no fetch/eval/storage. */
 (function(root){'use strict';
  const source=root.MDEncyclopediaChapters;
- const scriptBase=(document.currentScript&&document.currentScript.src)?new URL('.',document.currentScript.src):new URL('.',root.location.href);
+ const scriptBase=(document.currentScript&&document.currentScript.src)?new URL('.',document.currentScript.src):new URL('.',root.document.baseURI==='about:blank'?'file:///':root.location.href);
  const supports=typeof document!=='undefined'&&Array.isArray(source)&&typeof root.MD==='function';
  const norm=s=>String(s||'').normalize('NFKD').replace(/[\u0300-\u036f]/g,'').toLocaleLowerCase('cs').replace(/\s+/g,' ').trim();
  function find(list,section,category,term){

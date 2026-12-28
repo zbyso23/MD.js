@@ -4,7 +4,7 @@ Requires Python 3 standard library only; no dependency manager, no npm installs.
 """
 from pathlib import Path
 import hashlib, io, tarfile, urllib.request, json, sys
-from vendor_patch import patch_minzx
+from vendor_patch import patch_minzx, patch_z80
 from rom_tools import check as check_local_rom
 
 ROOT = Path(__file__).resolve().parent
@@ -70,6 +70,7 @@ def main():
     # Local integration runs as a distinct file so upstream remains unmodified.
     derived=vendor/'MinZX-mdzx.js'
     derived.write_text(patch_minzx((vendor/'MinZX.js').read_text()))
+    (vendor/'Z80-mdzx.js').write_text(patch_z80((vendor/'Z80.js').read_text()))
     romfile=ROOT/'roms/zx48.rom';romfile.parent.mkdir(exist_ok=True)
     if not romfile.exists():
         errors=[]

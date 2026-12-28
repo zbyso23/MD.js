@@ -24,9 +24,15 @@ The preview preserves KaTeX MathML for assistive technologies and visually hides
 
 No build required. Node.js is needed **only to run automated tests** (`npm test`, `node --test optional/math/minichem-plus3.test.cjs`). Test passes do not replace verification in an actual browser, projection or print device.
 
+## PC and ZX laboratories
+
+- **ZX Spectrum 48K** starts with our own demo tape inserted: press **📼 Demo** or type `LOAD ""`. Source in `zx/demos/ultra/`. Sound is beeper plus AY-3-8912/YM2149 (Melodik ports). The screen and border are drawn along the beam, so border rasters work. Not emulated: contended memory and exact timing inside an instruction.
+- **PC XT / 286 AT** boots FreeDOS. Demos: `HGCFRAC` (Hercules), `CGAFRAC` (CGA), `VGA13`, `VGA12` (VGA), `MANDEL` (VGA + FPU), `TUNE` (AdLib, turn the sound on). Each one says what it needs when the machine does not have it.
+- **Tests:** `npm run test:hw` compares the CPUs with samples captured on real 8088/286 chips and runs whole machines, `npm run test:lab:browser` opens the pages in Chromium. See `test/hw/README.md`.
+
 ## Licensing and redistribution
 
-Project-authored code is intended for the **MIT License**; see [`LICENSE`](LICENSE), [`LICENSING.md`](LICENSING.md), and [`THIRD-PARTY-NOTICES.md`](THIRD-PARTY-NOTICES.md). KaTeX is MIT licensed, bundled with its own license and fonts. **The ZX ROM (OpenSE BASIC) and DEBUG.COM are cleared, see the notices. This archive also includes FreeDOS/media material whose public redistribution rights have not been established. Do not publish the entire ZIP as a redistributable source release** without removing or clearing those files and auditing remaining dependencies. Source-only and third-party/reference provenance distinctions are important.
+Project-authored code is intended for the **MIT License**; see [`LICENSE`](LICENSE), [`LICENSING.md`](LICENSING.md), and [`THIRD-PARTY-NOTICES.md`](THIRD-PARTY-NOTICES.md). KaTeX is MIT licensed, bundled with its own license and fonts. The PC and ZX laboratories contain GPL parts, so `index-ultra.html` with both emulators is distributed as a whole under **GPL-3.0**. The ZX ROM, DEBUG.COM and FreeDOS come with licences and sources, see the notices.
 
 ---
 

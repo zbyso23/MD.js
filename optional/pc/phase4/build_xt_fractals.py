@@ -16,6 +16,20 @@ _start:
     pop ds
     mov ax, {4 if cga else 7}
     int 0x10
+    /* BIOS ignores a mode the installed adapter does not have: say so instead of drawing nowhere. */
+    mov ah,15
+    int 0x10
+    cmp al,{4 if cga else 7}
+    je adapter_ok
+    push cs
+    pop ds
+    mov dx,offset adapter_message
+    mov ah,9
+    int 0x21
+    mov ax,0x4c01
+    int 0x21
+adapter_message: .ascii "\\r\\n{kind}FRAC: needs {'CGA or VGA' if cga else 'Hercules'}.\\r\\n$"
+adapter_ok:
 '''
     if not cga:
         code+='''    mov dx, 0x3bf

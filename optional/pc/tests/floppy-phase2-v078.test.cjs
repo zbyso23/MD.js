@@ -39,7 +39,7 @@ for(const p of ['xt','at']){
  });
  test(`${p}: guest boot sector at 0000:7C00 runs real INT10 then HLT`,()=>{
   const m=new PCMachine(p);const disk=makeDisk();disk.fill(0,0,512);
-  const prog=[0xfa,0xb8,0,0,0x8e,0xd0,0xbc,0,0x7c,0xfb,0xb8,0x42,0x0e,0xcd,0x10,0xf4];
+  const prog=[0xfa,0xb8,0,0,0x8e,0xd0,0xbc,0,0x7c,0xfb,0xb8,0x42,0x0e,0xcd,0x10,0xfa,0xf4]; // HLT with IF=1 would wait for the timer
   disk.set(prog);disk[510]=0x55;disk[511]=0xaa;m.mountDisk(0,disk);
   assert.deepEqual(m.bootFloppy(0),{cs:0,ip:0x7c00,drive:0});
   assert.equal(m.run(100).halted,true);assert.equal(m.video.readCell(0,0).char,0x42);

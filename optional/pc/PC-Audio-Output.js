@@ -10,7 +10,7 @@ class PCWebAudioOutput {
  async enable(){
   const C=root.AudioContext||root.webkitAudioContext;
   if(!C)throw new Error('WebAudio není v tomto prohlížeči dostupné');
-  if(!this.ctx){this.ctx=new C();this.gain=this.ctx.createGain();this.gain.gain.value=0.12;this.gain.connect(this.ctx.destination);}
+  if(!this.ctx){this.ctx=new C();this.gain=this.ctx.createGain();this.gain.gain.value=0.4;this.gain.connect(this.ctx.destination);}
   await this.ctx.resume();this.enabled=true;this.nextStart=this.ctx.currentTime;
  }
  enqueue(pcm){

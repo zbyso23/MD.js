@@ -77,6 +77,6 @@ test('VGA mode 13 pixel and palette survives cross-device snapshot with IDE, FPU
  re.ide.writeSector(1,new Uint8Array(512).fill(0xf1));assert.equal(m.ide.readSector(1)[0],0x5a);
 });
 test('Guest 286 FLAGS behavior does not emulate 386 high bits',()=>{
- const m=new PCMachine('at');const c=guest(m,[0x68,0xff,0xff,0x9d,0x9c,0x58,0xf4]);
+ const m=new PCMachine('at');const c=guest(m,[0x68,0xff,0xfe,0x9d,0x9c,0x58,0xf4]);
  assert.equal(c.r[R.AX]&0xf000,0);
 });

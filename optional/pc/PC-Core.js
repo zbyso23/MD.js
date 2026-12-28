@@ -12,6 +12,8 @@ const S={ES:0,CS:1,SS:2,DS:3};
 const F={CF:1,PF:4,AF:16,ZF:64,SF:128,TF:256,IF:512,DF:1024,OF:2048};
 class CPUFault extends Error { constructor(message){super(message);this.name='CPUFault';} }
 class PCProtectionFault extends CPUFault { constructor(vector,code,message){super(message);this.name='PCProtectionFault';this.vector=vector;this.code=code&0xffff;} }
+// 286 real mode: a word operand at offset FFFFh does not wrap, it raises #GP (INT 0Dh).
+class PCRealModeFault extends CPUFault { constructor(vector,name,message){super(message);this.name='PCRealModeFault';this.vector=vector;this.faultName=name;} }
 class PC16CPU {
  constructor(machine,profile='xt') {this.m=machine;this.profile=profile;this.reset();}
  reset() {
@@ -52,12 +54,17 @@ class PC16CPU {
  checkWord(seg,off,write=false){
   // On 8086 a word at FFFF wraps within the segment; on 286 protected mode it faults.
   if(this.protected){this.physical(seg,off,write);this.physical(seg,off+1,write);}
+  else if(off===0xffff&&this.profile==='at')throw new PCRealModeFault(13,'#GP','word access at segment offset FFFF');
  }
  read8(seg,off){return this.m.read8(this.physical(seg,off));}
  read16(seg,off){this.checkWord(seg,off);return this.read8(seg,off)|(this.read8(seg,(off+1)&0xffff)<<8);}
  write8(seg,off,val){this.m.write8(this.physical(seg,off,true),val&255);}
  write16(seg,off,val){this.checkWord(seg,off,true);this.write8(seg,off,val);this.write8(seg,(off+1)&0xffff,val>>>8);}
- fetch8(){const n=this.read8(S.CS,this.ip);this.ip=(this.ip+1)&0xffff;return n;}
+ fetch8(){
+  // 286: an instruction longer than 10 bytes (prefixes included) raises #GP.
+  if(++this.fetched>10&&this.profile==='at'&&!this.protected)throw new PCRealModeFault(13,'#GP','instruction longer than 10 bytes');
+  const n=this.read8(S.CS,this.ip);this.ip=(this.ip+1)&0xffff;return n;
+ }
  fetch16(){const lo=this.fetch8();return lo|(this.fetch8()<<8);}
  push(val){this.r[R.SP]=(this.r[R.SP]-2)&0xffff;this.write16(S.SS,this.r[R.SP],val);}
  pop(){const val=this.read16(S.SS,this.r[R.SP]);this.r[R.SP]=(this.r[R.SP]+2)&0xffff;return val;}
@@ -139,6 +146,7 @@ class PC16CPU {
  }
  farJump(cs,ip){this.loadSegment(S.CS,cs);this.ip=ip&0xffff;}
  interrupt(n,software=false,returnIP=this.ip){
+  this.trapHeld=true;
   n&=255;
   let off,sel,interruptGate=true;
   if(this.protected){
@@ -183,6 +191,22 @@ class PC16CPU {
   }
   this.interrupt(vector,false,ip);
   this.lastFault={vector,name,reason,returnIP:ip,handlerCS:this.s[S.CS],handlerIP:this.ip};
+ }
+ // Undefined encodings raise INT 6 on the 286; the 8086 has no #UD, so unknown ones stay a host-visible stop.
+ invalidOpcode(reason){
+  if(this.profile==='at')throw new PCRealModeFault(6,'#UD',reason);
+  throw new CPUFault(reason);
+ }
+ // Captured 286 behaviour: index registers up to the faulting operand (and CX under REP) are already updated.
+ stringWrapFault(op,rep,si,di){
+  const readsSI=[0xa5,0xa7,0xad,0x6f].includes(op),usesDI=[0xa5,0xa7,0xab,0xaf,0x6d].includes(op);
+  const first=op===0xa7?'di':'si',badSI=readsSI&&si===0xffff,badDI=usesDI&&di===0xffff;
+  if(!badSI&&!badDI)return;
+  const d=this.flags&F.DF?-2:2,firstBad=first==='si'?badSI:badDI;
+  if(readsSI&&(first==='si'||!firstBad))this.r[R.SI]=(si+d)&65535;
+  if(usesDI&&(first==='di'||!firstBad||!readsSI))this.r[R.DI]=(di+d)&65535;
+  if(rep)this.r[R.CX]=(this.r[R.CX]-1)&65535;
+  throw new PCRealModeFault(13,'#GP','string word access at segment offset FFFF');
  }
  divideError(reason){this.raiseGuestFault(0,'#DE',reason);}
 
@@ -238,7 +262,12 @@ class PC16CPU {
    let v=value&mask;
    count=this.profile==='at'?(count&31):(count&255);
    if(!count)return v;  // a zero shift leaves *all* flags unchanged
-   if(kind===6)throw new CPUFault('Reserved shift operation /6');
+   if(kind===6){
+    if(this.profile==='at')kind=4; // 286 executes /6 as SHL
+    else { // 8086 SETMO: the operand becomes all ones
+     this.flagsResult(mask,bits);this.flags&=~(F.CF|F.OF|F.AF);return mask;
+    }
+   }
    let cf=!!(this.flags&F.CF),last=cf;
    for(let i=0;i<count;i++){
     switch(kind){
@@ -268,8 +297,7 @@ class PC16CPU {
    const bits=op===0xf6?8:16,mask=bits===8?255:65535,m=this.modrm();
    const a=bits===8?this.rm8(m):this.rm16(m),sign=v=>bits===8?(v<<24)>>24:(v<<16)>>16;
    let result;
-   if(m.reg===0){const imm=bits===8?this.fetch8():this.fetch16();this.logic(a,imm,'and',bits);return;}
-   if(m.reg===1)throw new CPUFault('Reserved F6/F7 group /1');
+   if(m.reg===0||m.reg===1){const imm=bits===8?this.fetch8():this.fetch16();this.logic(a,imm,'and',bits);return;} // /1 is an alias of TEST
    if(m.reg===2){result=(~a)&mask;} // NOT never changes flags
    else if(m.reg===3){result=this.calc('sub',0,a,bits);} // NEG, including CF/OF/AF
    else if(m.reg===4||m.reg===5){
@@ -291,9 +319,11 @@ class PC16CPU {
     const dividend=bits===8?this.r[R.AX]:(this.r[R.DX]*65536+this.r[R.AX]);
     const num=signed?(bits===8?(dividend<<16)>>16:(dividend|0)):dividend;
     const divisor=signed?sign(a):a;
-    const quotient=Math.trunc(num/divisor),remainder=num%divisor;
+    let quotient=Math.trunc(num/divisor);const remainder=num%divisor;
     const min=signed?-(bits===8?128:32768):0,max=signed?(bits===8?127:32767):mask;
-    if(quotient<min||quotient>max){this.divideError('quotient overflow');return;}
+    // 8086 IDIV treats the most negative quotient as overflow, and REP negates the quotient.
+    if(quotient<min||quotient>max||(signed&&this.profile==='xt'&&quotient===min)){this.divideError('quotient overflow');return;}
+    if(signed&&this.profile==='xt'&&this.repPrefix)quotient=-quotient;
     if(bits===8)this.r[R.AX]=((remainder&255)<<8)|(quotient&255);
     else {this.r[R.AX]=quotient&65535;this.r[R.DX]=remainder&65535;}
     return;
@@ -301,12 +331,22 @@ class PC16CPU {
    bits===8?this.putRM8(m,result):this.putRM16(m,result);
   }
  // Return false for unsupported features instead of treating the guest code as a NOP.
+ // Single step: with TF set when an instruction starts, INT 1 follows it. An INT or fault taken by
+ // that instruction clears TF itself, and loading SS holds the trap back for one instruction.
  step(){
+  if(!(this.flags&F.TF))return this.execute();
+  this.trapHeld=false;
+  const cycles=this.execute();
+  if(cycles>0&&!this.trapHeld){this.halted=false;this.interrupt(1);}
+  return cycles;
+ }
+ execute(){
   if(this.halted)return 0;
   if(this.m.beforeInstruction)this.m.beforeInstruction(this);
   if(this.m.waitingForKey)return 0; // BIOS INT 16h blocks without executing IRET until host supplies a key.
   try {
   const origin={cs:this.s[S.CS],ip:this.ip};
+  this.fetched=0;if(this.profile==='at'){this.startSP=this.r[R.SP];this.startBP=this.r[R.BP];}
   this.instructionStartIP=this.ip;this.segOverride=null;
   let rep=0,op,seen=0,lock=false;
   for(;;){
@@ -322,9 +362,9 @@ class PC16CPU {
   }
   this.lastOpcode=op;
   const stringOp=[0xa4,0xa5,0xa6,0xa7,0xaa,0xab,0xac,0xad,0xae,0xaf].includes(op)||(this.profile==='at'&&op>=0x6c&&op<=0x6f);
-  if(rep&&!stringOp)throw new CPUFault('REP used with unsupported opcode');
-  // LOCK is intentionally not executed until atomic memory semantics are modelled.
-  if(lock)throw new CPUFault('LOCK prefix not implemented');
+  // REP before a non-string instruction has no effect, except the documented 8086 IDIV sign quirk.
+  // LOCK only matters to other bus masters; a single-CPU emulator executes the instruction unchanged.
+  this.repPrefix=!!rep;
   let n,v,m,ip,seg,t;
   if(op>=0xb8&&op<=0xbf)this.r[op-0xb8]=this.fetch16();
   else if(op>=0xb0&&op<=0xb7)this.put8(op-0xb0,this.fetch8());
@@ -368,6 +408,7 @@ class PC16CPU {
    while(count>0){
     const si=this.r[R.SI],di=this.r[R.DI];
     const usesSource=[0xa4,0xa5,0xa6,0xa7,0xac,0xad,0x6e,0x6f].includes(op);
+    if(width===2&&this.profile==='at'&&!this.protected&&(si===0xffff||di===0xffff))this.stringWrapFault(op,rep,si,di);
     const src=usesSource?(bits===8?this.read8(sourceSeg,si):this.read16(sourceSeg,si)):0;
     const dst=()=>bits===8?this.read8(S.ES,di):this.read16(S.ES,di);
     const put=(val)=>bits===8?this.write8(S.ES,di,val):this.write16(S.ES,di,val);
@@ -406,23 +447,23 @@ class PC16CPU {
    }else if(op===0xff&&m.reg===2){ // CALL r/m16
     v=this.rm16(m);this.push(this.ip);this.ip=v;
    }else if(op===0xff&&m.reg===3){ // CALL FAR m16:16
-    if(!m.mem)throw new CPUFault('CALL FAR requires memory pointer');
+    if(!m.mem)this.invalidOpcode('CALL FAR requires memory pointer');
     ip=this.read16(m.seg,m.off);seg=this.read16(m.seg,(m.off+2)&65535);
     this.push(this.s[S.CS]);this.push(this.ip);this.farJump(seg,ip);
    }else if(op===0xff&&m.reg===4)this.ip=this.rm16(m); // JMP r/m16
    else if(op===0xff&&m.reg===5){ // JMP FAR m16:16
-    if(!m.mem)throw new CPUFault('JMP FAR requires memory pointer');
+    if(!m.mem)this.invalidOpcode('JMP FAR requires memory pointer');
     ip=this.read16(m.seg,m.off);seg=this.read16(m.seg,(m.off+2)&65535);this.farJump(seg,ip);
-   }else if(op===0xff&&m.reg===6){
+   }else if(op===0xff&&(m.reg===6||(m.reg===7&&this.profile==='xt'))){
     v=this.rm16(m);if(!m.mem&&m.rm===R.SP&&this.profile==='xt')v=(v-2)&65535;
     this.push(v);
    }
-   else throw new CPUFault('Invalid FE/FF group operation');
+   else this.invalidOpcode('Invalid FE/FF group operation');
   }
   else switch(op){
    case 0x62: { // 80186/286 BOUND r16,m16&16: signed inclusive range
     if(this.profile!=='at')throw new CPUFault('BOUND is not an 8086 instruction');
-    m=this.modrm();if(!m.mem)throw new CPUFault('BOUND requires memory operand');
+    m=this.modrm();if(!m.mem)this.invalidOpcode('BOUND requires memory operand');
     const lo=this.read16(m.seg,m.off),hi=this.read16(m.seg,(m.off+2)&65535);
     const signed16=x=>(x<<16)>>16;
     n=signed16(this.r[m.reg]);
@@ -441,8 +482,9 @@ class PC16CPU {
    case 0xd8:case 0xd9:case 0xda:case 0xdb:case 0xdc:case 0xdd:case 0xde:case 0xdf:
     // Optional 80287XL teaching subset on AT; XT/absent FPU preserve ESC consumption.
     if(this.profile==='at'&&this.m.fpu&&this.m.fpu.enabled)this.m.fpu.execute(op,this);
-    else this.modrm();
+    else {m=this.modrm();if(m.mem)this.checkWord(m.seg,m.off);}
     break;
+   case 0xd6:this.put8(0,this.flags&F.CF?255:0);break; // SALC, undocumented but present on 8086 and 286
    case 0xd7:{const addr=(this.r[R.BX]+this.get8(0))&0xffff;this.put8(0,this.read8(this.segOverride===null?S.DS:this.segOverride,addr));break;} // XLAT
    case 0xce:if(this.flags&F.OF)this.interrupt(4,true);break; // INTO
    case 0x9a: { // CALL FAR imm16:16
@@ -456,7 +498,7 @@ class PC16CPU {
     if(changed)this.putRM16(m,(v&~3)|rpl);break;
    }
    case 0xc4:case 0xc5:{ // LES/LDS r16, m16:16
-    m=this.modrm();if(!m.mem)throw new CPUFault('LES/LDS requires memory operand');
+    m=this.modrm();if(!m.mem)this.invalidOpcode('LES/LDS requires memory operand');
     const off=this.read16(m.seg,m.off),sel=this.read16(m.seg,(m.off+2)&0xffff);
     this.loadSegment(op===0xc4?S.ES:S.DS,sel);this.r[m.reg]=off;break;
    }
@@ -468,7 +510,7 @@ class PC16CPU {
     this.setFlag(F.CF|F.OF,prod< -32768||prod>32767);break;
    }
    case 0xd4:{ // AAM imm8, zero base raises guest divide error
-    n=this.fetch8();if(n===0){this.divideError('AAM zero base');break;}
+    n=this.fetch8();if(n===0){this.flagsResult(0,8);if(this.profile==='at')this.flags&=~F.ZF;this.divideError('AAM zero base');break;}
     v=this.get8(0);this.r[R.AX]=((Math.floor(v/n)&255)<<8)|(v%n);
     this.flagsResult(this.get8(0),8);break;
    }
@@ -478,16 +520,23 @@ class PC16CPU {
    }
    case 0x37:case 0x3f:{ // AAA, AAS
     const al=this.get8(0),adjust=(al&15)>9||!!(this.flags&F.AF);
-    if(adjust)this.r[R.AX]=(this.r[R.AX]+(op===0x37?0x106:-0x106))&0xffff;
+    if(adjust){
+     const sign=op===0x37?1:-1;
+     // 286 adjusts AX as one word; 8086 adjusts AL and AH separately, without a carry between them.
+     if(this.profile==='at')this.r[R.AX]=(this.r[R.AX]+sign*0x106)&0xffff;
+     else {this.put8(0,al+sign*6);this.put8(4,this.get8(4)+sign);}
+    }
     this.put8(0,this.get8(0)&15);this.setFlag(F.AF,adjust);this.setFlag(F.CF,adjust);break;
    }
    case 0x27:case 0x2f:{ // DAA / DAS
     const al=this.get8(0),oldCF=!!(this.flags&F.CF),lower=(al&15)>9||!!(this.flags&F.AF);
     let x=al;
     if(lower)x=(x+(op===0x27?6:-6))&255;
-    const upper=op===0x27?(al>0x99||oldCF):(al>0x99||oldCF);
+    // 8086 compares against 9Fh when AF was already set.
+    const limit=this.profile==='xt'&&(this.flags&F.AF)?0x9f:0x99;
+    const upper=al>limit||oldCF;
     if(upper)x=(x+(op===0x27?0x60:-0x60))&255;
-    this.put8(0,x);this.setFlag(F.AF,lower);this.setFlag(F.CF,upper);this.flagsResult(x,8);break;
+    this.put8(0,x);this.setFlag(F.AF,lower);this.setFlag(F.CF,upper||(this.profile==='at'&&op===0x2f&&lower&&al<6));this.flagsResult(x,8);break;
    }
    case 0xf4:this.requireSupervisor('HLT');this.halted=true;break;
    case 0xfa:this.requireIOPrivilege();this.flags&=~F.IF;break;
@@ -514,7 +563,7 @@ class PC16CPU {
    case 0x16:this.push(this.s[S.SS]);break;
    case 0x1e:this.push(this.s[S.DS]);break;
    case 0x07:this.loadSegment(S.ES,this.pop());break;
-   case 0x17:this.loadSegment(S.SS,this.pop());break;
+   case 0x17:this.loadSegment(S.SS,this.pop());this.trapHeld=true;break;
    case 0x1f:this.loadSegment(S.DS,this.pop());break;
    case 0x60: // 80186+ PUSHA: saved SP must be original value
     if(this.profile!=='at')throw new CPUFault('PUSHA is not an 8086 instruction');
@@ -537,8 +586,8 @@ class PC16CPU {
    case 0xc9:
     if(this.profile!=='at')throw new CPUFault('LEAVE is not an 8086 instruction');
     this.r[R.SP]=this.r[R.BP];this.r[R.BP]=this.pop();break;
-   case 0x8e:m=this.modrm();if(m.reg===1||m.reg>3)throw new CPUFault('MOV segment register invalid');this.loadSegment(m.reg,this.rm16(m));break;
-   case 0x8c:m=this.modrm();if(m.reg>3)throw new CPUFault('MOV segment register invalid');this.putRM16(m,this.s[m.reg]);break;
+   case 0x8e:m=this.modrm();if(this.profile==='at'&&(m.reg===1||m.reg>3))this.invalidOpcode('MOV segment register invalid');this.loadSegment(m.reg&3,this.rm16(m));if((m.reg&3)===S.SS)this.trapHeld=true;break;
+   case 0x8c:m=this.modrm();if(m.reg>3&&this.profile==='at')this.invalidOpcode('MOV segment register invalid');this.putRM16(m,this.s[m.reg&3]);break;
    case 0x89:m=this.modrm();this.putRM16(m,this.r[m.reg]);break;
    case 0x8b:m=this.modrm();this.r[m.reg]=this.rm16(m);break;
    case 0x88:m=this.modrm();this.putRM8(m,this.get8(m.reg));break;
@@ -546,15 +595,15 @@ class PC16CPU {
    case 0x86:case 0x87:
     m=this.modrm();if(op===0x86){v=this.rm8(m);this.putRM8(m,this.get8(m.reg));this.put8(m.reg,v);}
     else {v=this.rm16(m);this.putRM16(m,this.r[m.reg]);this.r[m.reg]=v;}break;
-   case 0x8d:m=this.modrm();if(!m.mem)throw new CPUFault('LEA requires memory effective address');this.r[m.reg]=m.off;break;
-   case 0x8f:m=this.modrm();if(m.reg!==0)throw new CPUFault('POP r/m16 invalid');this.putRM16(m,this.pop());break;
+   case 0x8d:m=this.modrm();if(!m.mem)this.invalidOpcode('LEA requires memory effective address');this.r[m.reg]=m.off;break;
+   case 0x8f:m=this.modrm();if(m.reg!==0&&this.profile==='at')this.invalidOpcode('POP r/m16 invalid');v=this.pop();this.startSP=this.r[R.SP];this.putRM16(m,v);break;
    case 0x84:case 0x85:m=this.modrm();this.logic(op===0x84?this.rm8(m):this.rm16(m),op===0x84?this.get8(m.reg):this.r[m.reg],'and',op===0x84?8:16);break;
    case 0xa8:case 0xa9:this.logic(op===0xa8?this.get8(0):this.r[R.AX],op===0xa8?this.fetch8():this.fetch16(),'and',op===0xa8?8:16);break;
    case 0xa0:this.put8(0,this.read8(this.segOverride===null?S.DS:this.segOverride,this.fetch16()));break;
    case 0xa1:this.r[R.AX]=this.read16(this.segOverride===null?S.DS:this.segOverride,this.fetch16());break;
    case 0xa2:this.write8(this.segOverride===null?S.DS:this.segOverride,this.fetch16(),this.get8(0));break;
    case 0xa3:this.write16(this.segOverride===null?S.DS:this.segOverride,this.fetch16(),this.r[R.AX]);break;
-   case 0xc6:case 0xc7:m=this.modrm();if(m.reg!==0)throw new CPUFault('MOV imm invalid');v=op===0xc6?this.fetch8():this.fetch16();op===0xc6?this.putRM8(m,v):this.putRM16(m,v);break;
+   case 0xc6:case 0xc7:m=this.modrm();if(m.reg!==0&&this.profile==='at')this.invalidOpcode('MOV imm invalid');v=op===0xc6?this.fetch8():this.fetch16();op===0xc6?this.putRM8(m,v):this.putRM16(m,v);break;
    case 0xeb:t=this.fetch8();this.ip=(this.ip+(t&128?t-256:t))&65535;break;
    case 0xe9:t=this.fetch16();this.ip=(this.ip+(t&32768?t-65536:t))&65535;break;
    case 0xea:ip=this.fetch16();seg=this.fetch16();this.farJump(seg,ip);break;
@@ -621,6 +670,11 @@ class PC16CPU {
   }
   this.steps++;this.ticks+=4;return 4;
   } catch(err){
+   if(err instanceof PCRealModeFault){
+    this.r[R.SP]=this.startSP;this.r[R.BP]=this.startBP;
+    this.raiseGuestFault(err.vector,err.faultName,err.message);
+    this.steps++;this.ticks+=4;return 4;
+   }
    if(err instanceof PCProtectionFault&&this.deliverProtectionFault(err)){
     this.steps++;this.ticks+=4;return 4;
    }

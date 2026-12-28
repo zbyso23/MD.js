@@ -11,7 +11,7 @@ self.onmessage=function(e){if(e.data&&e.data.type==='stringify')self.postMessage
 </script>
 <script src="MD-Runtime.js"></script>
 <script src="zx/ZX-ROM-embedded.js"></script>
-<script src="zx/vendor/Z80.js"></script><script src="zx/vendor/utils.js"></script><script src="zx/vendor/MinZX-mdzx.js"></script><script src="zx/vendor/ZXScreen.js"></script><script src="zx/vendor/ZXKeyboard.js"></script><script src="zx/vendor/ZXSound.js"></script>
+<script src="zx/vendor/Z80-mdzx.js"></script><script src="zx/vendor/utils.js"></script><script src="zx/vendor/MinZX-mdzx.js"></script><script src="zx/vendor/ZXScreen.js"></script><script src="zx/vendor/ZXKeyboard.js"></script><script src="zx/vendor/ZXSound.js"></script>
 <script>
 if(typeof MinZX!=='undefined')window.MinZX=MinZX;
 if(typeof ZXScreen!=='undefined')window.ZXScreen=ZXScreen;
@@ -19,7 +19,7 @@ if(typeof ZXKeyboard!=='undefined')window.ZXKeyboard=ZXKeyboard;
 if(typeof ZXSoundOutput!=='undefined')window.ZXSoundOutput=ZXSoundOutput;
 if(typeof Z80!=='undefined')window.Z80=Z80;
 </script>
-<script src="zx/ZX-Screen.js"></script><script src="zx/ZX-ASM.js"></script><script src="zx/MD-ZX.js"></script><script>
+<script src="zx/ZX-Screen.js"></script><script src="zx/ZX-ULA.js"></script><script src="zx/ZX-AY.js"></script><script src="zx/ZX-Demo-Tape.js"></script><script src="zx/ZX-ASM.js"></script><script src="zx/MD-ZX.js"></script><script>
 const source=String.raw`# Z80 / ZX Spectrum inside a Markdown article
 
 This is an actual **MD.js Reborn document**, not a separate emulator page.

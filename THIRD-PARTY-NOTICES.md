@@ -1,6 +1,6 @@
 # Third-party notices — review for MD.js Ultra v5.4.6
 
-**Project source:** intended GPL-3.0-only. Full text in root `LICENSE`. The upstream legacy code and third-party reference trees retain their original notices. This inventory is a preliminary assessment, **not legal clearance**.
+**Project source:** the maintainer's own code is MIT (root `LICENSE`). The PC and ZX laboratories contain GPL parts (`PC-BIOS.js` is derived from DOSBox-X), so `index-ultra.html` as a whole is distributed under **GPL-3.0** (`optional/pc/licenses/GPL-3.0.txt`). The upstream legacy code and third-party reference trees retain their original notices. This inventory is a preliminary assessment, **not legal clearance**.
 
 **KaTeX:** bundled KaTeX 0.16.27 JS/CSS/fonts under `optional/math/vendor/`, MIT licensed by Khan Academy and contributors. License text: `optional/math/vendor/KATEX-LICENSE.txt`. Preserve copyright/license with redistribution; do not delete it.
 
@@ -12,6 +12,12 @@
 
 **DEBUG.COM 2.50** (on both embedded floppies): MIT, copyright Paul Vojta, extensions by Japheth in the public domain. Byte-identical to the official v2.50 release; licence text in `optional/pc/licenses/DEBUG-LICENSE.txt`.
 
-**Other bundled binary assets:** FreeDOS disk images and other `.COM`/media files: redistribution status **NOT CLEARED**. A GPL project license does not apply automatically to these. The user-facing ZIP is a PERSONAL development snapshot. A public clean-source package requires a separate inventory, removal or license verification of each binary, and preservation of permitted notices.
+**FreeDOS 1.4** (embedded floppies): kernel 2043 and FreeCOM 0.86, GPL-2.0-or-later. Matching source archives are in `optional/pc/licenses/freedos-src/`, the licence in `optional/pc/licenses/GPL-2.0.txt`, the file-by-file inventory in `optional/pc/licenses/FREEDOS.md`. The nine FDOS utilities on the disk come with their upstream source as of the FreeDOS 1.4 release date; the binaries were not rebuilt to prove an exact match. Installer leftovers were removed from the disk.
+
+**Developer disk:** Small-C 2.5, Small Assembler, YLink and CLIB: public domain notice by James E. Hendrix and Zane Wagner, see `optional/pc/devtools/upstream/SMALL-C-LICENSE.txt`.
+
+**SingleStepTests samples** (`test/hw/*.json.gz`, tests only): MIT, see `test/hw/README.md`.
+
+**ZX demo tape** (`zx/demos/ultra/`): original code, picture and tune, GPL-3.0-only. The picture letters are drawn with the Poppins font (SIL OFL 1.1); the font itself is not included.
 
 **Third-party review follow-ups:** verify every vendored source file/header and associated fonts/assets, version provenance, modified-file indicators, and any additional third-party code before external release. No suggestion that all bundled assets are GPL is intended.

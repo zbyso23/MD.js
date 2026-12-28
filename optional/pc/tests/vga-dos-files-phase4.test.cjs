@@ -10,7 +10,7 @@ function entry(name){for(let i=0;i<entries;i++){const o=root+i*32;if(img.toStrin
 function fat(k){const o=fatStart+Math.floor(k*3/2);return k&1?((img[o]>>4)|(img[o+1]<<4))&4095:(img[o]|((img[o+1]&15)<<8))&4095;}
 function file(name){const e=entry(name);assert.ok(e>=0,'Missing '+name);let k=img.readUInt16LE(e+26),data=[],seen=new Set();while(k>=2&&k<0xff8){assert.ok(!seen.has(k),'FAT cycle');seen.add(k);data.push(img.subarray(start+(k-2)*bps*spc,start+(k-1)*bps*spc));k=fat(k);}return Buffer.concat(data).subarray(0,img.readUInt32LE(e+28));}
 test('both graphics COM demos are real FreeDOS FAT12 root files',()=>{
- for(const [name,size] of [['VGA13',75],['VGA12',96]]){
+ for(const [name,size] of [['VGA13',128],['VGA12',149]]){
   const bytes=readFileSync(join(p,'phase4',name+'.COM'));
   assert.equal(bytes.length,size);
   assert.deepEqual(file(name.padEnd(8)+'COM'),bytes);

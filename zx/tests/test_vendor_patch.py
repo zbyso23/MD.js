@@ -3,36 +3,7 @@ import pathlib, sys, unittest
 sys.path.insert(0,str(pathlib.Path(__file__).resolve().parents[1]))
 from vendor_patch import patch_minzx
 
-SAMPLE='''
-class MinZX {
- constructor(canvasIdForScreen) {
-    this._keyb = new ZXKeyboard(window);
- }
- start() {
-    this._start();
- }
- _start() {
-    const self=this;
-    loadRemoteBinaryFile('zx48.rom', function(data) {
-      for (let i=0;i<0x4000;i++) self.mem[i]=data[i];
-      self._requestAnimation();
-    });
- }
-    _requestAnimation()
-    {
-    const self=this;
-        requestAnimationFrame(function(time) {self._onAnimationFrame(time);});
- }
-    _onAnimationFrame(time)
-    {
-    this._requestAnimation();
- }
-    _onDrawFrame(time, deltatime)
-    {
-    this.cpu.run_instruction();
- }
-}
-'''
+SAMPLE=(pathlib.Path(__file__).resolve().parents[1]/'vendor/MinZX.js').read_text()
 
 class PatchTests(unittest.TestCase):
  def test_idempotent_and_contains_guardrails(self):
@@ -45,6 +16,8 @@ class PatchTests(unittest.TestCase):
   self.assertIn('xhr.timeout = 10000',out)
   self.assertIn('xhr.onerror = xhr.ontimeout',out)
   self.assertIn('document.getElementById(canvasIdForScreen)',out)
+  self.assertIn('this._cycleperiod = 69888',out)
+  self.assertEqual(out,(pathlib.Path(__file__).resolve().parents[1]/'vendor/MinZX-mdzx.js').read_text())
   self.assertNotIn("loadRemoteBinaryFile('zx48.rom'",out)
  def test_upstream_changes_fail_closed(self):
   with self.assertRaises(RuntimeError):patch_minzx(SAMPLE.replace('new ZXKeyboard(window)','new ZXKeyboard(document)'))

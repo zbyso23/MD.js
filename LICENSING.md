@@ -1,4 +1,4 @@
-**v5.4.6 note:** See [`THIRD-PARTY-NOTICES.md`](THIRD-PARTY-NOTICES.md) for KaTeX and PERSONAL redistributability caveats. Full archive is not cleared for public redistribution.
+**v5.4.6 note:** See [`THIRD-PARTY-NOTICES.md`](THIRD-PARTY-NOTICES.md) for KaTeX and PERSONAL redistributability caveats. `index-ultra.html` with the emulators is distributed as a whole under GPL-3.0.
 
 # MD.js Ultra — license map and reuse policy
 
@@ -12,6 +12,7 @@ The MIT License does **not** ban commercial use. Distribution of a program under
 
 - `zx/vendor/`: original **MIT** code by **David Crespo Tascón** (MinZX and peripherals) and **Molly Howell** (Z80 core). Original file headers and `zx/vendor/LICENSE` remain valid; the license allows combination with GPLv3 provided the MIT attribution and license text are retained. See `zx/LICENSES.md`.
 - `zx/roms/zx48.rom`: **OpenSE BASIC 3.2.1**, GPL-2.0-or-later or CC BY-SA 3.0, with source in `zx/roms/opense-basic/`. See `zx/LICENSES.md`.
+- FreeDOS 1.4 on the embedded PC floppies: GPL-2.0-or-later, sources and inventory in `optional/pc/licenses/FREEDOS.md`.
 - The user's privately loaded DOS/game/tape/disk contents are not licensed by this repository.
 
 ## DOSBox-X BIOS source intake and bounded JS adaptation: PRESENT

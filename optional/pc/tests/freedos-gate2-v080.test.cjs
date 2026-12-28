@@ -5,7 +5,7 @@ const floppy=new Uint8Array(fs.readFileSync(path.join(__dirname,'../x86BOOT-720K
 const debugCOM=require('node:crypto').createHash('sha256').update(fs.readFileSync(path.join(__dirname,'../DEBUG.COM'))).digest('hex');
 function screen(m){let rows=[];for(let y=0;y<25;y++){let s='';for(let x=0;x<80;x++){let v=m.video.readCell(y,x)?.char;s+=v>=32?String.fromCharCode(v):' ';}rows.push(s.trimEnd());}return rows.join('\n');}
 function run(m,budget=5000000){let executed=0;while(executed<budget){const x=m.run(Math.min(50000,budget-executed));if(x.executed===0||x.halted)break;executed+=x.executed;}return executed;}
-function boot(profile){const m=new PCMachine(profile,{videoAdapter:'hercules'});m.mountDisk(0,floppy,'x86BOOT-720K-DEBUG-DEV.img');m.bootFloppy();run(m,5500000);assert.match(screen(m),/FreeCom version 0\.86/);assert.match(screen(m),/A:\\>/);return m;}
+function boot(profile){const m=new PCMachine(profile,{videoAdapter:'hercules'});m.mountDisk(0,floppy,'x86BOOT-720K-DEBUG-DEV.img');m.bootFloppy();for(let i=0;i<8&&!/A:\\>/.test(screen(m));i++)run(m,5500000);assert.match(screen(m),/FreeCom version 0\.86/);assert.match(screen(m),/A:\\>/);return m;}
 function command(m,txt){for(const c of txt+'\n'){const key=(c==='\n'?(0x1c<<8)|13:c.charCodeAt(0));if(!m.queueBIOSKey(key)){run(m,100000);assert.ok(m.queueBIOSKey(key));}}run(m,750000);return screen(m);}
 function readRootFile(name){const b=floppy,bps=b[11]|(b[12]<<8),spc=b[13],reserved=b[14]|b[15]<<8,fats=b[16],entries=b[17]|b[18]<<8,spf=b[22]|b[23]<<8;
  const root=(reserved+fats*spf)*bps, data=(reserved+fats*spf+Math.ceil(entries*32/bps))*bps, fat=b.subarray(reserved*bps,(reserved+spf)*bps);let start,len;

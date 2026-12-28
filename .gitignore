@@ -4,8 +4,3 @@ zx/roms/*.rom
 !zx/roms/zx48.rom
 .DS_Store
 zx/roms/*.json
-
-# Personal user-supplied FreeDOS / DEBUG binary assets (not part of the Git source distribution)
-optional/pc/PC-EmbeddedAssets.js
-optional/pc/x86BOOT*.img
-optional/pc/DEBUG.COM

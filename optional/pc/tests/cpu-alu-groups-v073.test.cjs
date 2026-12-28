@@ -87,9 +87,9 @@ for(const profile of ['xt','at']){
   m.write16Physical(0x500,0x2100);m.write16Physical(0x502,0);m.ram.set([0xb8,0x34,0x12,0xf4],0x2100);
   m.run(50);assert.equal(m.cpu.r[R.AX],0x1234);
  });
- test(`${profile}: reserved FE and F6 selectors raise CPUFault`,()=>{
-  assert.throws(()=>run(profile,[0xfe,0xd0]),CPUFault); // FE /2
-  assert.throws(()=>run(profile,[0xf6,0xc8]),CPUFault); // F6 /1
+ test(`${profile}: reserved FE /2 is refused or raises #UD, F6 /1 is a TEST alias`,()=>{
+  assert.throws(()=>run(profile,[0xfe,0xd0]),CPUFault); // no INT 6 handler on the bare machine
+  const m=run(profile,[0xb0,0x0f,0xf6,0xc8,0xf0,0xf4]);assert.equal(m.cpu.r[R.AX]&255,0x0f);assert.ok(m.cpu.flags&F.ZF);
  });
 }
 test('8086 PUSH SP pushes decremented SP, 286 pushes prior SP',()=>{

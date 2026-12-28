@@ -10,6 +10,20 @@ _start:
     pop ds
     mov ax, 7
     int 0x10
+    /* BIOS ignores a mode the installed adapter does not have: say so instead of drawing nowhere. */
+    mov ah,15
+    int 0x10
+    cmp al,7
+    je adapter_ok
+    push cs
+    pop ds
+    mov dx,offset adapter_message
+    mov ah,9
+    int 0x21
+    mov ax,0x4c01
+    int 0x21
+adapter_message: .ascii "\r\nHGCFRAC: needs Hercules.\r\n$"
+adapter_ok:
     mov dx, 0x3bf
     mov al, 3
     out dx, al

@@ -108,7 +108,7 @@ class MinZX
             if (sound_bit != this._prev_sound_bit) {
                 // calculate transition time
                 let ttime = this._framecount * this._frametime;
-                ttime += this._cyclecount / this._cpufreq;
+                ttime += this._cyclecount * this._frametime / 69888;
                 // notify transition time
                 this._sound.notifyTransitionTime(ttime);
                 // annotate previous bit
@@ -448,7 +448,7 @@ class MinZX
         this._accumtime += deltatime;
 
         // number of cycles for given frequency and frame time
-        this._cycleperiod = this._cpufreq * this._frametime;
+        this._cycleperiod = 69888;
 
         // if accumtime exceeds deltatime, we must draw
         while (this._accumtime >= this._frametime)
@@ -464,8 +464,9 @@ class MinZX
                 numins++;
                 // ... or CPU halted (with HALT instruction)
                 if (this.cpu.is_halted()) {
+                    if (this._cyclecount < this._cycleperiod) this._cyclecount = this._cycleperiod;
                     break;
-                }    
+                }
             }
 
             // cycle count must be monotonic
@@ -482,7 +483,7 @@ class MinZX
             this._screen.update(this.mem, this._flashstate);
 
             // emit maskable interrupt to wake up CPU from halted state
-            this.cpu.interrupt(false, 0);
+            this.cpu.interrupt(false, 255);
 
             // increase frame counter
             this._framecount++;

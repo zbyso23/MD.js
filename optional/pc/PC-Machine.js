@@ -120,7 +120,7 @@ class PCMachine {
   this.pic=new PIC8259(8);this.picSlave=profile==='at'?new PIC8259(0x70):null;this.pit=new PIT8253(this.pic);this.dma=new DMA8237();
   this.cmos=new Uint8Array(128);this.cmosIndex=0;this.a20=false;this.kbcOutput=0;this.kbcInputCommand=0;this.kbdQueue=[];
   this.lptData=128;this.lptControl=0x0c;this.lptStatus=0x90;
-  this.xtKeyboard=0;this.waitingForKey=false;this.biosTickAccumulator=0;this.log=[];this.biosCalls=[];this.cpu=new PC16CPU(this,profile);
+  this.xtKeyboard=0;this.waitingForKey=false;this.pendingBiosKey=null;this.biosTickAccumulator=0;this.log=[];this.biosCalls=[];this.cpu=new PC16CPU(this,profile);
   this.audio=new PCSpeakerAudio(this);this.opl=new PCOPL2(this.audio.sampleRate);this.audio.opl=this.opl;this.sb2=new PCSoundBlaster2(this);this.audio.sb2=this.sb2;
   this.bios=new PCBios(this);
   this.installFirmware();
@@ -179,6 +179,14 @@ class PCMachine {
   else if(port===0x92&&this.profile==='at')this.a20=!!(n&2);
  }
  out16(port,n){if(this.ide&&this.ide.write16(port&0xffff,n))return;this.out8(port,n&255);this.out8((port+1)&0xffff,n>>>8);}
+ // Programs with their own INT 09h handler need raw make/break codes; everything else uses the BIOS key queue.
+ vectorHooked(n){return this.read16Physical(n*4+2)!==0xf000;}
+ injectKey(scan,down,biosCode=null){
+  if(!this.vectorHooked(9))return false;
+  if(down&&biosCode!==null)this.pendingBiosKey=biosCode;
+  if(this.kbdQueue.length<32)this.injectScancode(down?scan&127:scan|128);
+  return true;
+ }
  injectScancode(code){this.kbdQueue.push(code&255);this.pic.request(1);}
  installFirmware(){
   // Self-authored minimal guest firmware; NOT imported DOSBox code or historical POST.
@@ -207,8 +215,8 @@ class PCMachine {
   if(!Number.isInteger(irq)||irq<0||irq>(this.picSlave?15:7))throw new RangeError('IRQ not supported by this PC profile');
   if(irq>=8)this.picSlave.request(irq-8);else this.pic.request(irq);
  }
- processIRQ(){
-  if(!(this.cpu.flags&F.IF))return false;
+ processIRQ(force=false){
+  if(!force&&!(this.cpu.flags&F.IF))return false;
   // AT slave IRQs cascade through master IRQ2, provided it is unmasked.
   if(this.picSlave && this.picSlave.pending()>=0)this.pic.request(2);
   const n=this.pic.acknowledge();if(n<0)return false;
@@ -218,17 +226,51 @@ class PCMachine {
   }else this.cpu.interrupt(n);
   return true;
  }
- run(n=10000){const result=this.cpu.run(n);this.audio.sync();
-  // Emulated BIOS timer ticks (~18.2 Hz) based on guest instruction progress.
-  // Clock is deterministic and doesn't depend on host refresh rate.
-  this.biosTickAccumulator+=result.executed;
-  while(this.biosTickAccumulator>=50000){
-   this.biosTickAccumulator-=50000;
-   const value=this.bios.get32(0x46c)+1;
-   if(value>=0x1800b0){this.bios.set32(0x46c,0);this.write8(0x470,1);}
-   else this.bios.set32(0x46c,value);
+ // Guest time drives PIT channel 0 and therefore IRQ0 (18.2 Hz unless the guest reprograms it),
+ // identically on XT and AT and independent of the host refresh rate.
+ advanceClock(cycles){
+  this.biosTickAccumulator+=cycles*1193182;
+  const ticks=Math.floor(this.biosTickAccumulator/this.cpuHz);
+  this.biosTickAccumulator-=ticks*this.cpuHz;
+  if(ticks)this.pit.advance(ticks);
+ }
+ instructionsToTick(){return Math.max(1,Math.ceil((this.pit.value[0]||65536)*this.cpuHz/1193182/4));}
+ run(n=10000){
+  let executed=0,result;
+  for(;;){
+   if(this.kbdQueue.length&&this.vectorHooked(9))this.pic.request(1);
+   this.processIRQ();
+   // An undeliverable IRQ (IF=0) is retried soon; otherwise run straight to the next timer event.
+   const blocked=this.pic.pending()>=0?64:Infinity;
+   const slice=Math.min(n-executed,this.instructionsToTick(),blocked,4096);
+   const before=this.cpu.ticks;
+   result=this.cpu.run(slice);executed+=result.executed;
+   this.advanceClock(this.cpu.ticks-before);
+   if(executed>=n)break;
+   if(result.halted){
+    // HLT waits for an interrupt. The firmware idle loop and HLT with IF=0 really stop.
+    if(!(this.cpu.flags&F.IF)||this.cpu.s[S.CS]===0xf000)break;
+    const skip=Math.min(n-executed,this.instructionsToTick());
+    this.cpu.ticks+=skip*4;executed+=skip;this.advanceClock(skip*4);
+    if(!this.processIRQ()&&executed>=n)break;
+    result={...result,halted:this.cpu.halted};
+    if(executed>=n)break;
+    continue;
+   }
+   if(result.waitingForKey){
+    // INT 16h idles with interrupts enabled, so background INT 08h/1Ch code keeps running.
+    if(!this.vectorHooked(8)&&!this.vectorHooked(0x1c)&&!this.vectorHooked(9))break;
+    const skip=Math.min(n-executed,this.instructionsToTick());
+    this.cpu.ticks+=skip*4;executed+=skip;this.advanceClock(skip*4);
+    this.waitingForKey=false;this.processIRQ(true);
+    if(executed>=n){this.waitingForKey=this.cpu.s[S.CS]===0xf000;break;}
+    continue;
+   }
+   if(result.executed===0)break;
   }
-  return result;}
+  this.audio.sync();
+  return {...result,executed,halted:this.cpu.halted&&(!(this.cpu.flags&F.IF)||this.cpu.s[S.CS]===0xf000),waitingForKey:this.waitingForKey,cs:this.cpu.s[S.CS],ip:this.cpu.ip,steps:this.cpu.steps};
+ }
  // Portable checkpoint for the exact Phase-1 chipset. ROM stays rebuilt from open firmware.
  exportState(codec){
   if(!codec||!codec.bytesToBase64)throw new Error('Missing MD.js runtime codec');

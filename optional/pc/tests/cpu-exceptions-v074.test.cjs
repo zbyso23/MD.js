@@ -33,8 +33,8 @@ for(const profile of ['xt','at']){
  });
  test(`${profile}: real-mode INT 0 receives divide error and stacks FLAGS/CS/IP`,()=>{
   const m=load(profile,[0xb8,100,0,0xb3,0,0xf6,0xf3,0xf4]);
-  realHandler(m);m.cpu.flags|=F.IF|F.TF;
-  m.cpu.step();m.cpu.step();m.cpu.step();
+  realHandler(m);
+  m.cpu.step();m.cpu.step();m.cpu.flags|=F.IF|F.TF;m.cpu.step(); // TF earlier would single-step the MOVs
   const c=m.cpu;
   assert.equal(c.ip,0x2300);assert.equal(c.s[S.CS],0);
   assert.equal(c.r[R.SP],0x7ffa);

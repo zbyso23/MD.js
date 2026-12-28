@@ -25,7 +25,7 @@ self.onmessage=function(e){if(e.data&&e.data.type==='stringify')self.postMessage
 </script>
 <script src="MD-Runtime.js"></script><script src="MD-UX-Shell.js"></script>
 <script src="zx/ZX-ROM-embedded.js"></script>
-<script src="zx/vendor/Z80.js"></script>
+<script src="zx/vendor/Z80-mdzx.js"></script>
 <script src="zx/vendor/utils.js"></script>
 <script src="zx/vendor/MinZX-mdzx.js"></script>
 <script src="zx/vendor/ZXScreen.js"></script>
@@ -40,7 +40,7 @@ self.onmessage=function(e){if(e.data&&e.data.type==='stringify')self.postMessage
   if(typeof ZXSoundOutput!=='undefined')window.ZXSoundOutput=ZXSoundOutput;
   if(typeof Z80!=='undefined')window.Z80=Z80;
 </script>
-<script src="zx/ZX-Screen.js"></script><script src="zx/ZX-ASM.js"></script><script src="zx/MD-ZX.js"></script>
+<script src="zx/ZX-Screen.js"></script><script src="zx/ZX-ULA.js"></script><script src="zx/ZX-AY.js"></script><script src="zx/ZX-Demo-Tape.js"></script><script src="zx/ZX-ASM.js"></script><script src="zx/MD-ZX.js"></script>
 <script>window.__zxWidget=window.MDZX.mount(document.getElementById('zx-here'));</script><script src="ZX-UX-Shell.js"></script>
 
 <script src="MD.js"></script>

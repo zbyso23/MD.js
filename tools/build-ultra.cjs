@@ -120,6 +120,11 @@ GPL-2.0-or-later nebo CC BY-SA 3.0, https://creativecommons.org/licenses/by-sa/3
 Zdroják a texty licencí: https://github.com/zbyso23/MD.js/tree/ultra/zx/roms/opense-basic
 
 ${license('optional/pc/licenses/DEBUG-LICENSE.txt')}
+
+Soubor jako celek: GPL-3.0 (PC-BIOS.js vychází z DOSBox-X). Vlastní kód MD.js: MIT.
+
+FreeDOS 1.4 na vložených disketách: jádro 2043, FreeCOM 0.86 a pomocné programy, GPL.
+Zdrojáky, text GPL a soupis souborů: https://github.com/zbyso23/MD.js/tree/ultra/optional/pc/licenses
 -->
 <html lang="cs"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>MD.js Ultra</title>
 <style>html,body{margin:0;height:100%;overflow:hidden;background:#091222}iframe{display:block;width:100%;height:100%;border:0}</style></head><body>

@@ -26,6 +26,16 @@ _start:
 fpu_found:
     mov ax,0x0013
     int 0x10
+    mov ah,15
+    int 0x10
+    cmp al,19
+    je adapter_ok
+    mov dx,offset flat:novga_message
+    mov ah,9
+    int 0x21
+    mov ax,0x4c01
+    int 0x21
+adapter_ok:
     mov ax,0xa000
     mov es,ax
     /* Install our own 19-entry VGA DAC gradient, independent of default palette. */
@@ -133,3 +143,4 @@ zy:    .float 0.0
 nexty: .float 0.0
 
 nofpu_message: .ascii "\r\nMANDEL: enable 80287XL in AT/286 first.\r\n$"
+novga_message: .ascii "\r\nMANDEL: needs AT/286 + VGA.\r\n$"

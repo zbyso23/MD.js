@@ -35,8 +35,8 @@ test('MANDEL output matches independently calculated points rather than just a h
  assert.ok(black>200&&black<2500,`unexpected interior coverage: ${black}`);
  assert.ok(m.fpu.instructions>500000,'guest x87 code not actually executed');
 });
-test('MANDEL 339B executable includes FPU presence guard and original FreeDOS asset stays correct',()=>{
- assert.equal(code.length,339);const image=fs.readFileSync(path.join(__dirname,'../x86BOOT-720K-DEBUG-DEV.img'));
+test('MANDEL 391B executable includes FPU presence guard and original FreeDOS asset stays correct',()=>{
+ assert.equal(code.length,391);const image=fs.readFileSync(path.join(__dirname,'../x86BOOT-720K-DEBUG-DEV.img'));
  assert.equal(image.subarray(510,512).toString('hex'),'55aa');
  assert.equal(image.length,737280);
  const root=path.join(__dirname,'../PC-EmbeddedAssets.js');const txt=fs.readFileSync(root,'utf8');

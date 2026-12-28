@@ -111,5 +111,5 @@ test('keyboard scancode injection requests PIC IRQ1',()=>{
 });
 test('multiple simultaneous PCs have isolated RAM, chipset and CPU state',()=>{
  const a=new PCMachine('at'),b=new PCMachine('at');a.ram[0x500]=0x66;a.out8(0x21,7);
- assert.equal(b.ram[0x500],0);assert.equal(b.in8(0x21),0xff);
+ assert.equal(b.ram[0x500],0);assert.equal(b.in8(0x21),0xfc); // timer and keyboard enabled by the BIOS
 });

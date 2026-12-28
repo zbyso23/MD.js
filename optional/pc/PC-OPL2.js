@@ -80,7 +80,7 @@ class PCOPL2 {
    const cv=evalOp(car,offC,additive?0:mv*3.2);
    mix+=additive?0.5*(mv+cv):cv;
   }
-  return clamp(mix*0.045,-0.45,0.45);
+  return clamp(mix*0.15,-0.6,0.6);
  }
  exportState(){return {v:1,reg:Array.from(this.reg),ops:this.ops.map(x=>({...x})),addr:this.addr,status:this.status,t1:this.t1,t2:this.t2,control:this.control,timerStart:[...this.timerStart],lastTime:this.lastTime,rhythmUnsupported:this.rhythmUnsupported};}
  restoreState(s){

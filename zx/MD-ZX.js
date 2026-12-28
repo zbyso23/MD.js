@@ -120,7 +120,8 @@ function mount(host){
   const shortcutMap={74:'LOAD ',80:'PRINT ',82:'RUN',75:'LIST',71:'GO TO '};
   let keyMacroBusy=false;
   const pauseKey=(ms)=>new Promise(ok=>setTimeout(ok,ms));
-  function atEmptyBasicLine(){if(!ready||!machine||!classicShortcuts.checked)return false;
+  function atEmptyBasicLine(){return classicShortcuts.checked&&atEmptyLine();}
+  function atEmptyLine(){if(!ready||!machine)return false;
     const mem=machine.mem,ptr=mem[0x5c59]|(mem[0x5c5a]<<8);
     return ptr>=0x5c00&&ptr<0xfffe&&mem[ptr]===13;
   }
@@ -199,7 +200,7 @@ function mount(host){
   top.appendChild(keyboardPanel);shell.appendChild(top);
   const work=element('div','mdzx-workbench');
   const tools=element('div','mdzx-tools');
-  const info=element('p','mdzx-info','48K · locally installed ROM · MIT Z80 core · user media stays local');
+  const info=element('p','mdzx-info','48K · OpenSE BASIC · MIT Z80 core · AY/YM (Melodik) · user media stays local');
   const regs=element('pre','mdzx-regs','CPU not started');
   const mem=element('pre','mdzx-memory','Memory 4000–407F');
   const readme=element('p','mdzx-readme','OpenSE BASIC používá textový tokenizer; volitelné Sinclair K zkratky umožňují jedním J napsat LOAD přes virtuální ZX matici. Klikni na obrazovku pro aktivaci klávesnice. Backspace → CAPS SHIFT + 0, šipky → CAPS SHIFT + 5–8. SHIFT → CAPS SHIFT, CTRL → SYMBOL SHIFT. Na původní ROM J v režimu K znamená LOAD. Standardní TAP loader experimentálně přes ROM trap 0556.');
@@ -211,6 +212,7 @@ function mount(host){
   let pendingSNA=null,scrPreview=null;
   // Přibalená OpenSE BASIC ROM; vlastní ROM ji před startem nahradí.
   let romOverride=typeof root.MDUltraZxEmbeddedROM==='string'?Uint8Array.from(root.atob(root.MDUltraZxEmbeddedROM),c=>c.charCodeAt(0)):null,pendingJSON=null;
+  const demoTape=typeof root.MDUltraZxDemoTape==='string'?Uint8Array.from(root.atob(root.MDUltraZxDemoTape),c=>c.charCodeAt(0)):null;
   const rt=root.MDUltraRuntime;
   const ZX_KEY='mdjs-ultra:zx:48k';
   let fullFallback=false;
@@ -239,7 +241,7 @@ function mount(host){
     if(!rt)throw new Error('MD-Runtime.js missing');
     const snapshot={profile:'zx48',ram:rt.bytesToBase64(machine.mem.subarray(0x4000)),
       romFingerprint:romIdentity(machine.mem.subarray(0,0x4000)),cpu:machine.cpu.getState(),
-      border:machine._screen.border,paused:!!machine._mdzxPaused,
+      border:machine._screen.border,ay:machine._ay?machine._ay.state():null,paused:!!machine._mdzxPaused,
       tape:tape?{cursor:tape.cursor,blocks:tape.blocks.map(b=>({flag:b.flag,payload:rt.bytesToBase64(b.payload)}))}:null};
     return rt.wrapState('zx',snapshot);
   }
@@ -260,7 +262,7 @@ function mount(host){
     }
     // Validate first, commit atomically for normal state files.
     const state=machine.cpu.getState();
-    machine.cpu.setState(data.cpu);machine.mem.set(bytes,0x4000);machine._screen.border=data.border;
+    machine.cpu.setState(data.cpu);machine.mem.set(bytes,0x4000);machine._screen.border=data.border;if(machine._ay)machine._ay.restore(data.ay);
     machine._mdzxPaused=!!data.paused;paused=!!data.paused;tape=loadedTape;
     machine._screen.update(machine.mem,false);inspect();
     return state;
@@ -311,6 +313,8 @@ function mount(host){
     booting=true;say('BOOTING · loading 16 KiB ROM');
     try{
       ensureCore();extendKeyboard(root.ZXKeyboard);machine=new root.MinZX(canvas.id);
+      if(root.ZXAY)root.ZXAY.attach(machine);
+      if(root.ZXULA)root.ZXULA.attach(machine);
       if(romOverride)machine._mdzxRomBytes=romOverride.slice();
       // Trap standard ROM loader calls only (compatibility still unverified).
       const run=machine.cpu.run_instruction.bind(machine.cpu);
@@ -326,7 +330,8 @@ function mount(host){
         try{
           if(pendingSNA){readSNA(pendingSNA);pendingSNA=null;}
           if(pendingJSON){applyJSONState(pendingJSON);pendingJSON=null;}
-          say(paused?'PAUSED · JSON state restored':'RUNNING · ROM loaded · 48K');canvas.focus();
+          if(!tape&&!paused&&demoTape){tape={blocks:readTAP(demoTape),cursor:0,demo:true};}
+          say(paused?'PAUSED · JSON state restored':tape&&tape.demo?'RUNNING · 48K · v magnetofonu je MD.js ULTRA: LOAD "" nebo 📼 Demo':'RUNNING · ROM loaded · 48K');canvas.focus();
         }catch(e){say('ERROR: '+e.message);}
       };
       machine._mdzxOnError=(msg)=>{
@@ -339,6 +344,25 @@ function mount(host){
   }
   // Accessible without fullscreen: recover ZX ROM loading when file:// blocks fetch.
   foot.appendChild(button('↑ ROM','Select a 16 KiB ROM locally',()=>input.click()));
+  // Napíše LOAD "" jako člověk na klávesnici, ať běží start nebo už jiný program.
+  let demoBusy=false;
+  async function playDemo(){
+    if(demoBusy||disposed)return;demoBusy=true;
+    try{
+      if(!ready){start();for(let i=0;i<100&&!ready&&booting;i++)await pauseKey(50);}
+      else if(!atEmptyLine()){machine._keyb.releaseAll();machine.reset();}
+      if(!ready)return;
+      if(paused){paused=false;machine._mdzxPaused=false;}
+      for(let i=0;i<200&&!atEmptyLine();i++)await pauseKey(50);
+      await pauseKey(250);if(!ready)return;
+      tape={blocks:readTAP(demoTape),cursor:0,demo:true};
+      await typeKeywordByMatrix('LOAD ');
+      const tap=async(...codes)=>{machine._keyb.setSource('demo',codes,true);await pauseKey(90);machine._keyb.setSource('demo',[],false);await pauseKey(90);};
+      await tap(17,80);await tap(17,80);await tap(13);
+      say('RUNNING · 48K · MD.js ULTRA demo · mezerník = zpět do BASICu');canvas.focus();
+    }finally{demoBusy=false;}
+  }
+  if(demoTape)foot.appendChild(button('📼 Demo','Nahraje z kazety demo MD.js ULTRA',playDemo));
   overlay.addEventListener('click',start);
   tools.appendChild(button('▶ Run','Resume emulator',start));
   tools.appendChild(button('Ⅱ Pause','Pause CPU',()=>{if(!ready)return;paused=true;machine._mdzxPaused=true;say('PAUSED · 48K');inspect();}));
@@ -354,6 +378,7 @@ function mount(host){
     if(!ready)return say('START first');
     const bytes=machine.saveSNA();
     if(!bytes)return say('Cannot save SNA: stack pointer out of RAM');
+    bytes[0x13]=bytes[0x13]?4:0; // SNA keeps IFF2 in bit 2
     makeDownload('mdjs-48k.sna',Uint8Array.from(bytes));say('SNA saved');
   }));
   const pastePanel=element('details','mdzx-paste');
@@ -456,7 +481,7 @@ function mount(host){
       const out=root.ZXASM.assemble(ideText.value);
       machine._mdzxPaused=true;paused=true;
       machine.mem.set(out.bytes,out.origin);
-      const s=machine.cpu.getState();s.pc=out.entry;machine.cpu.setState(s);
+      const s=machine.cpu.getState();s.pc=out.entry;s.halted=false;s.do_delayed_ei=false;s.do_delayed_di=false;machine.cpu.setState(s);
       machine._screen.update(machine.mem,false);
       ideResult.textContent='Assembled '+out.bytes.length+' bytes at $'+HEX(out.origin)+' · '+Object.keys(out.labels).length+' labels';
       machine._mdzxPaused=false;paused=false;say('RUNNING · ASM at $'+HEX(out.entry));canvas.focus();

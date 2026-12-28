@@ -93,6 +93,10 @@ class PCSpeakerAudio {
   this.reload=pit.reload[2]||65536;
   this.programmed=true;this.phaseStart=this.clock;
  }
+ guestMakesSound(){
+  const fm=this.opl&&this.opl.ops.some(o=>o.state>0&&o.state<4);
+  return !!fm||(this.enabled&&this.gate&&this.programmed);
+ }
  takePCM(){this.sync();const pcm=Float32Array.from(this.samples);this.clear();return pcm;}
  exportState(){this.sync();return {v:2,covoxData:this.covoxData,covoxWritten:this.covoxWritten,clock:this.clock,lastCpuTicks:this.lastCpuTicks,cpuRemainder:this.cpuRemainder,nextSample:this.nextSample,mode:this.mode,reload:this.reload,phaseStart:this.phaseStart,gate:this.gate,enabled:this.enabled,programmed:this.programmed};}
  restoreState(s){

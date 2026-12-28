@@ -39,7 +39,9 @@ class PCBios {
    this.set16(int*4,off);this.set16(int*4+2,0xf000);
    this.map.set(off,int);
   }
+  m.rom.set([0xcd,0x1c,0xcf],0x500+8*4); // INT 08h chains to the user timer hook INT 1Ch, then IRET
   m.rom[0x400]=0xcf;
+  m.pic.mask=0xfc; // timer and keyboard enabled, as after a real POST
   for(let int=0;int<256;int++)if(!supported.includes(int)){
    this.set16(int*4,0x400);this.set16(int*4+2,0xf000);
   }
@@ -112,7 +114,10 @@ class PCBios {
    case 0x10:this.videoService(cpu);break;
    case 0x13:this.diskService(cpu);break;
    case 0x19:{this.m.bootFloppy(cpu.get8(2));return true;} // nonreturning boot chain: next step fetches 0000:7C00
-   case 0x09:this.failure(cpu);break; // IRQ1 implementation deferred
+   case 0x09:{ // reached when a guest INT 09h handler chains to the BIOS
+    const code=this.m.pendingBiosKey;this.m.pendingBiosKey=null;if(code!==null)this.queueKey(code);
+    this.m.pic.writeCommand(0x20);break;
+   }
   }
   return true; // CPU executes guest IRET.
  }
@@ -188,8 +193,32 @@ class PCBios {
    case 0x09:case 0x0a:{
     v.writeRepeated(al,bl,cpu.r[R.CX],bh,fn===0x09);this.cf(cpu,false);break;
    }
+   case 0x0b: // background/border colour, CGA palette
+    if(bh===0)v.colorSelect=(v.colorSelect&0xe0)|(bl&31);
+    else if(bh===1)v.colorSelect=(v.colorSelect&~0x20)|(bl&1?0x20:0);
+    this.cf(cpu,false);break;
+   case 0x10:{
+    if(v.adapter!=='vga'){this.failure(cpu);break;}
+    const first=cpu.r[R.BX],count=cpu.r[R.CX],at=cpu.r[R.DX];
+    if(al===0x00)v.attr[bl&31]=bh;
+    else if(al===0x02)for(let i=0;i<16;i++)v.attr[i]=cpu.read8(S.ES,(at+i)&0xffff);
+    else if(al===0x10)v.dac.set([dh&63,ch&63,cl&63],(first&255)*3);
+    else if(al===0x12)for(let i=0;i<count*3&&first*3+i<768;i++)v.dac[first*3+i]=cpu.read8(S.ES,(at+i)&0xffff)&63;
+    else if(al===0x15){const o=(first&255)*3;cpu.put8(6,v.dac[o]);cpu.put8(5,v.dac[o+1]);cpu.put8(1,v.dac[o+2]);}
+    else if(al===0x17)for(let i=0;i<count*3&&first*3+i<768;i++)cpu.write8(S.ES,(at+i)&0xffff,v.dac[first*3+i]);
+    else {this.failure(cpu);break;}
+    this.cf(cpu,false);break;
+   }
+   case 0x12: // EGA/VGA information
+    if(v.adapter==='vga'&&bl===0x10){cpu.r[R.BX]=0x0003;cpu.r[R.CX]=0x0009;this.cf(cpu,false);}
+    else this.failure(cpu);
+    break;
+   case 0x1a: // display combination code
+    if(v.adapter==='vga'&&al===0){cpu.put8(0,0x1a);cpu.r[R.BX]=0x0008;this.cf(cpu,false);}
+    else this.failure(cpu);
+    break;
    case 0x0c:{
-    if(!v.isGraphics||!v.setPixel(cpu.r[R.CX],cpu.r[R.DX],al,v.adapter==='cga'&&!!(al&0x80))){this.failure(cpu);break;}this.cf(cpu,false);break;
+    if(!v.isGraphics||!v.setPixel(cpu.r[R.CX],cpu.r[R.DX],al,v.mode!==0x13&&!!(al&0x80))){this.failure(cpu);break;}this.cf(cpu,false);break;
    }
    case 0x0d:{
     const color=v.getPixel(cpu.r[R.CX],cpu.r[R.DX]);if(color===null){this.failure(cpu);break;}cpu.put8(0,color);this.cf(cpu,false);break;

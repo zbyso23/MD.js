@@ -11,6 +11,20 @@
 _start:
     mov ax,0x0012
     int 0x10
+    /* BIOS ignores a mode the installed adapter does not have: say so instead of drawing nowhere. */
+    mov ah,15
+    int 0x10
+    cmp al,18
+    je adapter_ok
+    push cs
+    pop ds
+    mov dx,offset adapter_message
+    mov ah,9
+    int 0x21
+    mov ax,0x4c01
+    int 0x21
+adapter_message: .ascii "\r\nVGA12: needs AT/286 + VGA.\r\n$"
+adapter_ok:
     mov ax,0xa000
     mov es,ax
     mov bp,1           /* plane map mask */

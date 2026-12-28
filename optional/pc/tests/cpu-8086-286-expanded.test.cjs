@@ -76,7 +76,7 @@ for(const p of ['xt','at']){
   assert.equal(m.cpu.r[R.AX],0x0210);assert.equal(m.cpu.r[R.BX],0x37);
   assert.equal(m.read16Physical(0x500),0x0210);
  });
- test(`${p}: unsupported LOCK prefix fails closed`,()=>assert.throws(()=>run(p,[0xf0,0x90,0xf4]),CPUFault));
+ test(`${p}: LOCK prefix is accepted, other bus masters do not exist`,()=>{assert.equal(run(p,[0xb8,1,0,0xf0,0x40,0xf4]).cpu.r[R.AX],2);});
  test(`${p}: protected undefined CPU instruction fails closed`,()=>assert.throws(()=>run(p,[0x0f,0xff]),CPUFault));
 }
 test('XT rejects 286-only PUSHA and PUSH imm',()=>{
