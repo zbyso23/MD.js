@@ -1,0 +1,3931 @@
+; HONZA Z BEROUNA · hra pro Apple IIe se 128 KB, GPL-3.0-only
+; Zlý čert odnesl Katku na hrad. Honza má sekeru, buchty od mámy a žádný plán.
+;
+; Jak to běží: pozadí místnosti leží hotové v přídavné paměti. Patnáctkrát za sekundu se do skryté stránky hi-res
+; vrátí pozadí tam, kde minule něco stálo, nakreslí se postavy a při zatemnění se stránka ukáže.
+; Hudbu hraje přerušení z karty Mockingboard. Místnosti si můžeš přepsat, najdeš je níž pod nadpisem MÍSTNOSTI.
+;
+; # zeď   = trám   - prkno, které povolí   H žebřík   G mříž   g poklop nad žebříkem   k klíč (všechny otevřou mříže)
+; * pochodeň   ^ oheň   x bodáky   O houpající se kotel (závěs)   ! čertík   o sud   ? jídlo schované ve zdi
+; venku: # tráva a hlína   Z kámen   w voda   n [ ] listí   t kmen   m houba   i rákosí   ! husa
+; + buchta   p pivo   s klobása   c koláč   1234 okno   f prapor   r řetěz   @ kde stojí zlý čert   . a , hvězdy   z tráva
+;ROOMS
+
+; ---- proměnné v nulté stránce
+frame   = $50                   ; počítadlo obrazů
+mstep   = $51
+mtick   = $52
+vol     = $53                   ; tři hlasitosti
+fxlo    = $56                   ; zvukový efekt: výška, změna, délka, šum
+fxhi    = $57
+fxd     = $58
+fxl     = $59
+fxn     = $5a
+card    = $5b                   ; je v počítači Mockingboard?
+song    = $5c                   ; ukazatele na melodii, doprovod a bas
+song2   = $5e
+song3   = $4e
+slen    = $4d
+speed   = $4c
+last    = $4b
+p       = $60
+q       = $62
+sp      = $64
+page    = $66                   ; $20 nebo $40, kam se kreslí
+rw      = $67                   ; obdélník: šířka bez jedné, výška, sloupec, řádek
+rh      = $68
+rcol    = $69
+line    = $6a
+cm      = $6b
+cb      = $6c
+tm      = $6d
+flip    = $6e
+clip    = $48
+late    = $47
+links   = $46
+col     = $6f
+sw      = $70
+sh      = $71
+tw      = $72
+tx      = $73
+ty      = $74
+t1      = $75
+t2      = $76
+t3      = $77
+t4      = $78
+t5      = $79
+rn      = $7a                   ; počet obdélníků pro každou stránku
+panel   = $7c                   ; kolikrát ještě překreslit spodní řádky
+mlo     = $7d
+mhi     = $7e
+msgt    = $7f                   ; jak dlouho ještě zůstane text
+; stav hry: všechno, co si pamatuje pravidla hry
+px      = $80                   ; Honza vodorovně po dvou bodech, 0 až 139
+py      = $81                   ; kde má nohy
+dir     = $82                   ; 0 doprava, 1 doleva
+st      = $83
+vy      = $84
+run     = $85                   ; rychlost 0 až 3
+an      = $86
+cnt     = $87
+fall    = $88
+inv     = $89                   ; jak dlouho mu nic neublíží
+energy  = $8a
+room    = $8b
+clk     = $8c
+joy     = $8d
+joyold  = $8e
+hc      = $8f
+hr      = $90
+keys    = $91
+kb      = $92                   ; letí pozadu
+sx      = $93                   ; kde začne po ráně
+sy      = $94
+sroom   = $95
+fresh   = $96
+nimp    = $97
+nfire   = $98
+npot    = $99
+ntorch  = $9a
+boss    = $9b                   ; rány, které čert ještě vydrží
+bossx   = $9c
+bossd   = $9d
+bosst   = $9e
+bossi   = $9f
+event   = $a0                   ; 1 nová místnost, 2 konec hry
+forced  = $a1                   ; ve scénkách drží ovladač program
+jx      = $a2
+jy      = $a3
+stick   = $a4
+seed    = $a5
+score   = $a6                   ; pět číslic
+outside = $ab
+buf     = $b0
+bb      = $c8
+mb      = $d4
+impx    = $0300
+impy    = $0304
+impd    = $0308
+impk    = $030c                 ; praštěný: odpočet
+firex   = $0310
+firey   = $0314
+potx    = $0318
+poty    = $031c
+torchx  = $0320
+torchy  = $0328
+crumbi  = $0330                 ; povolená prkna: místo a čas
+crumbt  = $0338
+ballx   = $0340
+bally   = $0342
+balld   = $0344                 ; 0 nic, 1 doprava, 255 doleva
+actor   = $0348                 ; obrázek+1, x, y, otočení
+actorx  = $034c
+actory  = $0350
+actorf  = $0354
+fallx   = $0358                 ; padající prkna: místo, rychlost, 0 nic, 200 a víc třísky
+fally   = $035b
+fallv   = $035e
+done    = $0362                 ; místnosti s otevřenou mříží
+cur     = $0400                 ; mapa místnosti
+rects   = $0500
+rowlo   = $0900
+rowhi   = $0a00
+restore = $0110                 ; kousek programu ve stránce zásobníku, vidí obě paměti
+
+S_GROUND = 0
+S_AIR   = 1
+S_HANG  = 2
+S_CLIMB = 3
+S_LADDER = 4
+S_HIT   = 5
+S_DEAD  = 6
+S_JOY   = 7
+
+*= $6000
+start:  sei
+        cld
+        ldx #$ff
+        txs
+        sta $c000
+        sta $c002
+        sta $c004
+        sta $c00c
+        lda $c05f
+        lda $c08b               ; vlastní paměť místo ROM kvůli vektoru přerušení
+        lda $c08b
+        lda #<irq
+        sta $fffe
+        lda #>irq
+        sta $ffff
+        jsr setup
+        jmp title
+
+; ---- příprava
+setup:  lda #0                  ; obrázky postav přestěhovat do paměti pod ROM
+        sta p
+        sta q
+        tay
+        lda #$10
+        sta p+1
+        lda #$d0
+        sta q+1
+@copy:  cpy #$f0                ; na konci je vektor přerušení
+        bcc @take
+        lda q+1
+        cmp #$ff
+        beq @end
+@take:  lda (p),y
+        sta (q),y
+        iny
+        bne @copy
+        inc p+1
+        inc q+1
+        bne @copy
+@end:   lda $c083               ; mapy místností do druhé banky na $D000
+        lda $c083
+        lda #0
+        sta p
+        sta q
+        tay
+        lda #>rooms
+        sta p+1
+        lda #$d0
+        sta q+1
+@maps:  lda (p),y
+        sta (q),y
+        iny
+        bne @maps
+        inc p+1
+        inc q+1
+        lda q+1
+        cmp #$e0
+        bne @maps
+        lda $c08b
+        lda $c08b
+        tya
+        sta p
+        lda #$20                ; smazat obraz
+        sta p+1
+        ldx #$40
+        lda #0
+@clear: sta (p),y
+        iny
+        bne @clear
+        inc p+1
+        dex
+        bne @clear
+@vars:  sta $0200,x
+        sta $0300,x
+        sta $0400,x
+        sta $0500,x
+        sta $50,x
+        inx
+        bpl @vars
+@vars2: sta $0200,x
+        sta $0300,x
+        sta $0400,x
+        sta $0500,x
+        inx
+        bne @vars2
+        jsr rows                ; tabulky řádků do obou pamětí
+        sta $c005
+        jsr rows
+        sta $c004
+        ldx #63                 ; malé programy do stránky zásobníku
+@low:   lda restore0,x
+        sta restore,x
+        dex
+        bpl @low
+        lda #0
+        sta p
+        ldx #0                  ; tabulky posunů: dolních sedm bitů a co přeteklo, pro bajt a pro bajt pozpátku
+@byte:  stx t1
+        lda #$10
+        jsr table
+        txa
+        ldy #7
+@rev:   lsr
+        rol t1
+        dey
+        bne @rev
+        lda t1
+        and #127
+        sta t1
+        lda #$18
+        jsr table
+        inx
+        bpl @byte
+        lda #$40
+        sta page
+        lda #77
+        sta seed
+        lda $c057
+        lda $c052
+        lda $c054
+        lda $c050
+        lda $c404               ; tiká na čtvrtém slotu časovač?
+        cmp $c404
+        beq @none
+        lda $c404
+        cmp $c404
+        beq @none
+        inc card
+        jsr sound0
+@show:  bit $c019               ; srovnat s obrazem
+        bpl @show
+@blank: bit $c019
+        bmi @blank
+        lda #$40
+        sta $c40b
+        lda #$c0
+        sta $c40e
+        lda #<17028
+        sta $c404
+        lda #>17028
+        sta $c405
+        cli
+@none:  rts
+
+table:  sta p+1                 ; hodnota t1 posunutá o 0 až 6 na místo X sedmi tabulek od stránky A
+        clc
+        adc #7
+        sta t3
+        lda #0
+        sta t2
+@shift: txa
+        tay
+        lda t1
+        sta (p),y
+        tya
+        ora #128
+        tay
+        lda t2
+        sta (p),y
+        lda t1
+        asl
+        tay
+        asl
+        rol t2
+        tya
+        and #127
+        sta t1
+        inc p+1
+        lda p+1
+        cmp t3
+        bne @shift
+        rts
+
+rows:   ldx #0
+@one:   txa
+        and #$c0
+        lsr
+        sta p
+        lsr
+        lsr
+        ora p
+        sta p
+        txa
+        and #8
+        beq @even
+        lda #$80
+@even:  ora p
+        sta rowlo,x
+        txa
+        and #7
+        asl
+        asl
+        sta p
+        txa
+        lsr
+        lsr
+        lsr
+        lsr
+        and #3
+        ora p
+        sta rowhi,x
+        inx
+        cpx #192
+        bne @one
+        rts
+
+; tenhle kousek běží ve stránce zásobníku, zatímco se čte přídavná paměť
+restore0: sei                   ; vrátit pozadí obdélníku
+        sta $c003
+@row:   ldx line
+        lda rowlo,x
+        clc
+        adc rcol
+        sta p
+        sta q
+        lda rowhi,x
+        ora #$a0
+        sta p+1
+        and #$1f
+        ora page
+        sta q+1
+        ldy rw
+@byte:  lda (p),y
+        sta (q),y
+        dey
+        bpl @byte
+        inc line
+        dec rh
+        bne @row
+        sta $c002
+        cli
+        rts
+
+; ==== kreslení
+addrect: ldx #0                 ; obdélník si zapamatovat pro tuhle stránku
+        lda page
+        cmp #$20
+        beq addto
+        inx
+addto:  lda rn,x
+        cmp #30
+        bcs @full
+        inc rn,x
+        asl
+        asl
+        cpx #1
+        bcc @first
+        ora #$80
+@first: tay
+        lda rcol
+        sta rects,y
+        lda line
+        sta rects+1,y
+        lda rw
+        sta rects+2,y
+        lda rh
+        sta rects+3,y
+@full:  rts
+addboth: ldx #0
+        jsr addto
+        ldx #1
+        bne addto
+allrect: lda #0                 ; celá místnost znovu na obě stránky
+        sta rn
+        sta rn+1
+        sta rcol
+        sta line
+        lda #39
+        sta rw
+@part:  lda #22                 ; po kouscích, ať hudba nečeká
+        sta rh
+        jsr addboth
+        lda line
+        clc
+        adc #22
+        sta line
+        cmp #176
+        bcc @part
+        rts
+
+clean:  ldx #0                  ; vrátit pozadí všude, kde minule něco bylo
+        lda page
+        cmp #$20
+        beq @page
+        inx
+@page:  stx t1
+@next:  ldx t1
+        lda rn,x
+        beq @out
+        dec rn,x
+        lda rn,x
+        asl
+        asl
+        cpx #1
+        bcc @first
+        ora #$80
+@first: tay
+        lda rects,y
+        sta rcol
+        lda rects+1,y
+        sta line
+        lda rects+2,y
+        sta rw
+        lda rects+3,y
+        sta rh
+        jsr restore
+        jmp @next
+@out:   rts
+
+; obrázek A, nohy na X (po dvou bodech) a Y, otočení flip
+draw:   stx tx
+        sty ty
+        asl
+        tay
+        lda sprites,y
+        sta sp
+        lda sprites+1,y
+        sta sp+1
+        ldy #4                  ; šířka, výška, odsazení, odsazení po otočení, kolik nad nohama
+@head:  lda (sp),y
+        sta buf,y
+        dey
+        bpl @head
+        lda buf
+        sta sw
+        lda buf+1
+        sta sh
+        lda ty
+        sec
+        sbc buf+4
+        sta ty
+        ldx flip
+        lda buf+2,x
+        ldy #0
+        cmp #$80
+        bcc @plus
+        dey
+@plus:  clc
+        adc #70                 ; o deset sloupců vedle, ať je číslo kladné
+        sta t1
+        tya
+        adc #0
+        sta t2
+        lda tx
+        asl
+        tay
+        lda #0
+        rol
+        tax
+        tya
+        clc
+        adc t1
+        sta t1
+        txa
+        adc t2
+        sta t2
+        ldx #0                  ; vydělit sedmi: sloupec a posun
+        lda t2
+        beq @div
+        ldx #36                 ; 252 bodů je přesně 36 sloupců
+        lda t1
+        clc
+        adc #4
+        sta t1
+@div:   lda t1
+@sub:   cmp #7
+        bcc @end
+        sbc #7
+        inx
+        bne @sub
+@end:   ora #$10
+        ldy flip
+        beq @right2
+        ora #$18
+@right2: sta lo1+2              ; smyčka se přepíše na tenhle posun a směr
+        sta lo2+2
+        sta hi1+2
+        sta hi2+2
+        sta clo1+2
+        sta clo2+2
+        sta chi1+2
+        sta chi2+2
+        lda #$e8                ; inx
+        cpy #0
+        beq @way
+        lda #$ca                ; dex
+@way:   sta dstep
+        sta cstep
+        txa
+        sec
+        sbc #10
+        sta col
+        lda sp
+        clc
+        adc #5
+        sta sp
+        bcc @same
+        inc sp+1
+@same:
+        ; obdélník, který se příště vrátí
+        lda col
+        sta rcol
+        lda sw
+        sta rw
+        lda col
+        bpl @left
+        clc
+        adc rw
+        bmi @gone
+        sta rw
+        lda #0
+        sta rcol
+@left:  lda rcol
+        cmp #40
+        bcs @gone
+        adc rw
+        cmp #40
+        bcc @right
+        lda #39
+        sec
+        sbc rcol
+        sta rw
+@right: lda ty
+        sta line
+        lda sh
+        sta rh
+        lda ty
+        cmp #176
+        bcc @bottom
+        lda ty                  ; začíná nad obrazem
+        clc
+        adc sh
+        bcc @gone
+        beq @gone
+        sta rh
+        lda #0
+        sta line
+        beq @add
+@bottom: adc sh
+        bcs @cut
+        cmp #177
+        bcc @add
+@cut:   lda #176
+        sec
+        sbc ty
+        sta rh
+@add:   jsr addrect
+        ldx #0                  ; celý na obraze, nebo přes kraj?
+        lda col
+        bmi @clip
+        clc
+        adc sw
+        cmp #40
+        bcc @whole
+@clip:  inx
+@whole: stx clip
+        jmp drow
+@gone:  rts
+
+; řádek obrázku: kolik bajtů vynechat, kolik jich je, masky, body
+drow:   ldy #1
+        lda (sp),y
+        bne @some
+        lda sp                  ; prázdný řádek
+        clc
+        adc #2
+        sta sp
+        bcc @enext
+        inc sp+1
+@enext: jmp drnext
+@some:  sta tw
+        lda flip                ; po otočení se vynechává druhá strana
+        bne @back
+        dey
+        lda (sp),y
+        ldx #0
+        beq @first
+@back:  dey
+        lda sw
+        sec
+        sbc (sp),y
+        sec
+        sbc tw
+        ldx tw
+        dex
+@first: clc
+        adc col
+        sta t1
+        lda sp                  ; adresa masek a bodů rovnou do smyčky
+        clc
+        adc #2
+        sta dmask+1
+        lda sp+1
+        adc #0
+        sta dmask+2
+        lda dmask+1
+        clc
+        adc tw
+        sta dbits+1
+        lda dmask+2
+        adc #0
+        sta dbits+2
+        lda dbits+1
+        clc
+        adc tw
+        sta sp
+        lda dbits+2
+        adc #0
+        sta sp+1
+        ldy ty
+        cpy #176
+        bcs drnext
+        lda rowlo,y
+        clc
+        adc t1
+        sta p
+        lda rowhi,y
+        ora page
+        sta p+1
+        ldy #0
+        sty cm
+        sty cb
+        lda clip
+        bne clipped
+dbyte:
+dmask:  lda $1000,x
+        sta lo1+1
+        ora #$80
+        sta hi1+1
+dbits:  lda $1000,x
+        sta lo2+1
+        ora #$80
+        sta hi2+1
+lo1:   lda $1000
+        ora cm
+        beq dnone
+        eor #$7f
+        and (p),y
+lo2:   ora $1000
+        ora cb
+        ora #$80
+        sta (p),y
+dnone:
+hi1:   lda $1000
+        sta cm
+hi2:   lda $1000
+        sta cb
+dstep:  inx
+        iny
+        cpy tw
+        bne dbyte
+        lda cm                  ; co přeteklo do dalšího bajtu
+        beq drnext
+        eor #$7f
+        and (p),y
+        ora cb
+        ora #$80
+        sta (p),y
+drnext: inc ty
+        dec sh
+        beq @out
+        jmp drow
+@out:   rts
+clipped: lda dmask+1            ; pomalejší smyčka, která hlídá kraje obrazu
+        sta cmask+1
+        lda dmask+2
+        sta cmask+2
+        lda dbits+1
+        sta cbits+1
+        lda dbits+2
+        sta cbits+2
+        lda t1                  ; záporný sloupec může ubrat ze stránky
+        bpl cbyte
+        lda p
+        cmp #$f0
+        bcc cbyte
+        dec p+1
+cbyte:
+cmask:  lda $1000,x
+        sta clo1+1
+        ora #$80
+        sta chi1+1
+cbits:  lda $1000,x
+        sta clo2+1
+        ora #$80
+        sta chi2+1
+clo1:   lda $1000
+        ora cm
+        beq cnone
+        sta tm
+        lda t1
+        cmp #40
+        bcs cnone
+        lda tm
+        eor #$7f
+        and (p),y
+clo2:   ora $1000
+        ora cb
+        ora #$80
+        sta (p),y
+cnone:
+chi1:   lda $1000
+        sta cm
+chi2:   lda $1000
+        sta cb
+cstep:  inx
+        inc t1
+        iny
+        cpy tw
+        bne cbyte
+        lda cm
+        beq drnext
+        lda t1
+        cmp #40
+        bcs drnext
+        lda cm
+        eor #$7f
+        and (p),y
+        ora cb
+        ora #$80
+        sta (p),y
+        jmp drnext
+
+; dlaždice A na sloupec X, řádek Y: do pozadí v přídavné paměti
+tile:   sty ty
+        ldy #0
+        sty sp+1
+        asl
+        rol sp+1
+        asl
+        rol sp+1
+        asl
+        rol sp+1
+        asl
+        rol sp+1
+        asl
+        rol sp+1
+        clc
+        adc #<tiles
+        sta sp
+        lda sp+1
+        adc #>tiles
+        sta sp+1
+        txa
+        asl
+        sta tx
+        lda ty
+        asl
+        asl
+        asl
+        asl
+        tax
+        ldy #0
+        lda #16
+        sta sh
+        sta $c005
+@row:   lda rowlo,x
+        clc
+        adc tx
+        sta p
+        lda rowhi,x
+        ora #$a0
+        sta p+1
+        lda (sp),y
+        sty t1
+        ldy #0
+        sta (p),y
+        ldy t1
+        iny
+        lda (sp),y
+        sty t1
+        ldy #1
+        sta (p),y
+        ldy t1
+        iny
+        inx
+        dec sh
+        bne @row
+        sta $c004
+        rts
+
+; jaká dlaždice patří na políčko X, Y s číslem v mapě v t3
+cell:   stx tw
+        sty t4
+        ldy t3
+        lda cur,y
+        cmp #'#'
+        beq @wall
+        cmp #' '
+        beq @empty
+        cmp #'?'
+        beq @empty
+        cmp #','
+        bne @other
+        lda outside
+        beq @empty
+        lda #','
+@other: sec
+        sbc #32
+        tay
+        lda look,y
+        jmp @put
+@wall:  lda outside             ; venku je to tráva
+        beq @stone
+        tya
+        sec
+        sbc #20
+        tay
+        lda cur,y
+        cmp #'#'
+        beq @dirt
+        lda #'z'
+        bne @other
+@dirt:  lda #'d'
+        bne @other
+@stone: lda t4                  ; zeď má nahoře římsu, když nad ní nic není
+        beq @plain
+        tya
+        sec
+        sbc #20
+        tay
+        lda cur,y
+        cmp #'#'
+        beq @plain
+        lda #T_TOP
+        bne @put
+@plain: lda #T_WALL
+        bne @put
+@empty: lda outside
+        bne @night
+        ldy ntorch              ; u pochodně jsou vidět cihly
+@torch: dey
+        bmi @dark
+        lda torchx,y
+        sec
+        sbc tw
+        clc
+        adc #3
+        cmp #7
+        bcs @torch
+        sta t5
+        lda torchy,y
+        sec
+        sbc t4
+        clc
+        adc #2
+        cmp #5
+        bcs @torch
+        and #3                  ; bez rohů
+        bne @lit
+        lda t5
+        beq @torch
+        cmp #6
+        beq @torch
+@lit:   lda #T_LIT
+        bne @put
+@dark:  lda t3
+        and #7
+        beq @d1
+        cmp #5
+        beq @d2
+@night: lda #T_NIGHT
+        beq @put
+@d1:    lda #T_DARK
+        bne @put
+@d2:    lda #T_DARK2
+@put:   ldx tw
+        ldy t4
+        jmp tile
+
+compose: lda #0                 ; celé pozadí místnosti
+        sta t3
+        tay
+@row:   ldx #0
+@col:   jsr cell
+        ldx tw
+        ldy t4
+        inc t3
+        inx
+        cpx #20
+        bne @col
+        iny
+        cpy #11
+        bne @row
+        rts
+
+; na políčko Y v mapě dát znak A a překreslit ho
+setcell: sta cur,y
+        sty t3
+        ldx #0
+        tya
+@div:   cmp #20
+        bcc @end
+        sbc #20
+        inx
+        bne @div
+@end:   asl
+        sta rcol
+        txa
+        asl
+        asl
+        asl
+        asl
+        sta line
+        lda #1
+        sta rw
+        lda #16
+        sta rh
+        jsr addboth
+        lda line
+        lsr
+        lsr
+        lsr
+        lsr
+        tay
+        lda rcol
+        lsr
+        tax
+        jmp cell
+
+; ---- text: sedm bodů na znak, řádky 22 a 23
+; A/X ukazuje na dva texty zakončené nulou, zůstanou msgt kroků
+say:    sta mlo
+        stx mhi
+        lda #100
+        sta msgt
+        lda #2
+        sta panel
+        rts
+tline:  sty t3                  ; řádek znaků na obrazovce, text z (q), zbytek mezery
+        ldx #0
+@char:  lda (q,x)
+        beq @pad
+        inc q
+        bne @glyph
+        inc q+1
+@glyph: sec
+        sbc #32
+        jmp @draw
+@pad:   lda #0
+@draw:  jsr glyph
+        inc tx
+        lda tx
+        cmp #40
+        bne tl2
+        inc q                   ; za nulu
+        bne @out
+        inc q+1
+@out:   rts
+tl2:    ldx #0
+        ldy t3
+        jmp tline
+glyph:  stx t1                  ; znak A na sloupec tx, řádek znaků t3
+        ldx #0
+        stx sp+1
+        asl
+        rol sp+1
+        asl
+        rol sp+1
+        asl
+        rol sp+1
+        clc
+        adc #<letters
+        sta sp
+        lda sp+1
+        adc #>letters
+        sta sp+1
+        lda t3
+        asl
+        asl
+        asl
+        tax
+        lda rowlo,x
+        clc
+        adc tx
+        sta p
+        lda rowhi,x
+        ora page
+        sta p+1
+        ldy #0
+        ldx t1
+@row:   lda (sp),y
+        sta (p,x)
+        lda p+1
+        clc
+        adc #4
+        sta p+1
+        iny
+        cpy #8
+        bne @row
+        rts
+panels: lda panel
+        beq @out
+        dec panel
+        lda msgt
+        beq status
+        lda mlo
+        sta q
+        lda mhi
+        sta q+1
+        lda #0
+        sta tx
+        ldy #22
+        jsr tline
+        lda #0
+        sta tx
+        ldy #23
+        jmp tline
+@out:   rts
+status: lda #<blank
+        sta q
+        lda #>blank
+        sta q+1
+        lda #0
+        sta tx
+        ldy #22
+        jsr tline
+        lda #<blank
+        sta q
+        lda #>blank
+        sta q+1
+        lda #0
+        sta tx
+        ldy #23
+        jsr tline
+        lda #23
+        sta t3
+        lda #1
+        sta tx
+        ldx #0
+        lda energy
+        beq @keys
+        sta t4
+@bun:   lda #G_BUN
+        jsr glyph
+        inc tx
+        dec t4
+        bne @bun
+@keys:  lda #14
+        sta tx
+        lda keys
+        beq @nokeys
+        sta t4
+@key:   lda #G_KEY
+        jsr glyph
+        inc tx
+        dec t4
+        bne @key
+@nokeys: lda boss
+        beq @score
+        sta t4
+        lda #20
+        sta tx
+@horn:  lda #G_HORN
+        jsr glyph
+        inc tx
+        dec t4
+        bne @horn
+@score: lda #33
+        sta tx
+        lda #0
+        sta t4
+@digit: ldy t4
+        lda score,y
+        clc
+        adc #16
+        jsr glyph
+        inc tx
+        inc t4
+        lda t4
+        cmp #5
+        bne @digit
+        rts
+
+; ---- všechno, co se hýbe
+render: jsr clean
+        lda #0
+        sta flip
+        lda ntorch              ; plameny: pokaždé jen jedna pochodeň, rovnou celá dlaždice
+        beq @fires
+        lda clk
+        lsr
+@mod:   cmp ntorch
+        bcc @lit
+        sbc ntorch
+        bcs @mod
+@lit:   tax
+        lda torchx,x
+        asl
+        sta tx
+        lda torchy,x
+        asl
+        asl
+        asl
+        asl
+        tax
+        lda clk
+        lsr
+        lsr
+        and #1
+        beq @burn
+        lda #32
+@burn:  clc
+        adc #<(tiles+T_TORCH*32)
+        sta sp
+        lda #>(tiles+T_TORCH*32)
+        adc #0
+        sta sp+1
+        ldy #0
+@flame: lda rowlo,x
+        clc
+        adc tx
+        sta p
+        sta q
+        inc q
+        lda rowhi,x
+        ora page
+        sta p+1
+        sta q+1
+        sty t1
+        lda (sp),y
+        pha
+        iny
+        lda (sp),y
+        ldy #0
+        sta (q),y
+        pla
+        sta (p),y
+        ldy t1
+        iny
+        iny
+        inx
+        cpy #32
+        bne @flame
+@fires: ldx nfire
+@fire:  dex
+        bmi @pots
+        stx t4
+        jsr phase
+        cmp #36
+        bcs @cold
+        cmp #10
+        bcs @hot
+        lsr
+        bcc @cold
+        lda #P_PUFF
+        bne @draw
+@hot:   lda clk
+        lsr
+        and #1
+        clc
+        adc #P_FLAME0
+@draw:  ldy firey,x
+        pha
+        lda firex,x
+        tax
+        pla
+        jsr drawx
+@cold:  ldx t4
+        jmp @fire
+@pots:  ldx npot
+@pot:   dex
+        bmi @people
+        stx t4
+        jsr potpos              ; t1 vychýlení, t2 hloubka
+        lda t1
+        sta t5
+        sta jx
+        lda t2
+        sta jy
+        lda #2
+        sta links
+@link:  lda jx                  ; řetěz: třetiny vychýlení, zhruba
+        cmp #$80
+        ror
+        ldy links
+        cpy #2
+        beq @go
+        cmp #$80
+        ror
+@go:    ldx t4
+        clc
+        adc potx,x
+        pha
+        lda poty,x
+        ldy links
+@add:   clc
+        adc #18
+        dey
+        bne @add
+        tay
+        pla
+        tax
+        lda #P_LINK
+        jsr drawx
+        dec links
+        bne @link
+        ldx t4
+        lda poty,x
+        clc
+        adc jy
+        tay
+        lda potx,x
+        clc
+        adc jx
+        tax
+        lda #P_KETTLE
+        jsr drawx
+        ldx t4
+        jmp @pot
+@people: ldx #2                 ; prkna: chvějí se, padají, třísky
+@board: stx t4
+        lda fallv,x
+        beq @nob
+        ldy #P_BOARD
+        cmp #200
+        bcc @isb
+        ldy #P_BITS
+@isb:   tya
+        ldy fally,x
+        pha
+        lda fallx,x
+        tax
+        pla
+        jsr drawx
+@nob:   ldx t4
+        dex
+        bpl @board
+        ldx #7
+@shake: stx t4
+        lda crumbt,x
+        beq @nos
+        cmp #9
+        bcs @nos
+        and #1
+        clc
+        adc #6
+        sta t5
+        lda crumbi,x
+        ldx #0
+@rowof: cmp #20
+        bcc @colof
+        sbc #20
+        inx
+        bne @rowof
+@colof: jsr middle
+        pha
+        txa
+        asl
+        asl
+        asl
+        asl
+        adc t5
+        tay
+        pla
+        tax
+        lda #P_BOARD
+        jsr drawx
+@nos:   ldx t4
+        dex
+        bpl @shake
+        ldx nimp
+@imp:   dex
+        bmi @actors
+        stx t4
+        lda impk,x
+        beq @walks
+        cmp #20
+        bcs @nobody
+        lda #P_IMPKO
+        bne @one
+@walks: lda clk
+        lsr
+        lsr
+        and #1
+        clc
+        adc #P_IMP0
+@one:   ldy outside             ; venku jsou to husy
+        beq @dev
+        sec
+        sbc #P_IMP0-P_GOOSE0
+@dev:   pha
+        lda impd,x
+        sta flip
+        ldy impy,x
+        lda impx,x
+        tax
+        pla
+        jsr drawx
+@nobody: ldx t4
+        jmp @imp
+@actors: ldx #3
+@actor: stx t4
+        lda actor,x
+        beq @none
+        sec
+        sbc #1
+        pha
+        lda actorf,x
+        sta flip
+        ldy actory,x
+        lda actorx,x
+        tax
+        pla
+        jsr drawx
+@none:  ldx t4
+        dex
+        bpl @actor
+        lda boss
+        beq @balls
+        ldy #0
+        lda bossd
+        bpl @bright
+        iny
+@bright: sty flip
+        lda #P_CERTKO
+        ldx bossi
+        bne @bdraw
+        lda #P_CERTTHROW
+        ldx bosst
+        cpx #12
+        bcc @bdraw
+        lda clk
+        lsr
+        lsr
+        and #1
+        clc
+        adc #P_CERT0
+@bdraw: ldx bossx
+        ldy #160
+        jsr drawx
+@balls: ldx #1
+@ball:  stx t4
+        lda balld,x
+        beq @nb
+        ldy #0
+        cmp #1
+        beq @br
+        iny
+@br:    sty flip
+        lda clk
+        lsr
+        and #1
+        clc
+        adc #P_FIREBALL0
+        ldy bally,x
+        pha
+        lda ballx,x
+        tax
+        pla
+        jsr drawx
+@nb:    ldx t4
+        dex
+        bpl @ball
+        lda inv                 ; po ráně bliká
+        and #2
+        bne @hidden
+        lda dir
+        sta flip
+        jsr pose
+        ldx px
+        ldy py
+        jsr drawx
+@hidden: jmp panels
+drawx:                          ; draw mění t4, tak ho schovat
+        sta t5
+        lda t4
+        pha
+        lda t5
+        jsr draw
+        pla
+        sta t4
+        rts
+middle: sta t1                  ; sloupec dlaždic na střed po dvou bodech: krát 7 a 3
+        asl
+        asl
+        asl
+        sec
+        sbc t1
+        clc
+        adc #3
+        rts
+phase:  txa                     ; ohně nešlehají všechny naráz
+        asl
+        asl
+        asl
+        asl
+        asl
+        asl
+        lsr
+        clc
+        adc clk
+        and #63
+        rts
+potpos: txa
+        asl
+        asl
+        asl
+        asl
+        asl
+        clc
+        adc clk
+        and #63
+        tay
+        lda swing,y
+        sta t1
+        lda depth,y
+        sta t2
+        rts
+
+pose:   ldx st                  ; který obrázek patří ke stavu
+        lda posetab,x
+        cpx #S_GROUND
+        beq @ground
+        cpx #S_AIR
+        beq @air
+        cpx #S_CLIMB
+        beq @climb
+        cpx #S_LADDER
+        beq @ladder
+        cpx #S_HIT
+        beq @hit
+        rts
+@ground: lda run
+        beq @stand
+        lda an
+        lsr
+        clc
+        adc #P_RUN0
+        rts
+@stand: lda clk
+        and #63
+        cmp #60
+        lda #P_STAND
+        adc #0
+        rts
+@air:   lda kb
+        beq @fly
+        lda #P_HURT
+        rts
+@fly:   lda vy
+        bmi @up
+        cmp #3
+        bcc @up
+        lda #P_FALL
+        rts
+@up:    lda #P_JUMP
+        rts
+@climb: lda cnt
+        lsr
+        cmp #3
+        bcc @c
+        lda #2
+@c:     clc
+        adc #P_CLIMB1
+        rts
+@ladder: lda py
+        lsr
+        lsr
+        lsr
+        and #1
+        clc
+        adc #P_LADDER0
+        rts
+@hit:   lda cnt
+        lsr
+        cmp #3
+        bcc @h
+        lda #2
+@h:     clc
+        adc #P_HIT0
+        rts
+posetab: .byte P_STAND,P_JUMP,P_HANG,P_CLIMB1,P_LADDER0,P_HIT0,P_LYING,P_JOY
+
+poll:   lda card                ; bez karty se čas počítá podle obrazu
+        bne @out
+@show:  bit $c019
+        bpl @show
+@blank: bit $c019
+        bmi @blank
+        inc frame
+@out:   rts
+show:   jsr poll                ; čtyři obrazy na krok, pak ukázat hotovou stránku
+        lda frame
+        sec
+        sbc last
+        cmp #4
+        bcc show
+        sbc #4
+        clc
+        adc late
+        cmp #8
+        bcc @debt
+        lda #7
+@debt:  sta late
+        lda frame
+        sta last
+        ldx #0
+        lda page
+        cmp #$20
+        beq @first
+        inx
+@first: lda $c054,x
+        lda page
+        eor #$60
+        sta page
+        rts
+
+; ==== pravidla hry. Nic tu nekreslí, jen mění stav a mapu
+tilecol: tax                    ; sloupec pro vodorovnou polohu A
+        lda div7,x
+        rts
+at:     cpx #20                 ; znak na sloupci X, řádku Y
+        bcs @none
+        cpy #11
+        bcs @none
+        txa
+        clc
+        adc times20,y
+        tay
+        lda cur,y
+        rts
+@none:  lda #' '
+        rts
+solid:  jsr at                  ; C = nedá se projít
+is_solid: cmp #'#'
+        beq @yes
+        cmp #'Z'
+        beq @yes
+        cmp #'='
+        beq @yes
+        cmp #'-'
+        beq @yes
+        cmp #'G'
+        beq @yes
+        cmp #'g'
+        beq @yes
+        clc
+        rts
+@yes:   sec
+        rts
+; je na řádku políček t2 podlaha pod vodorovnou polohou A? počítá se i konec žebříku
+floor:  tax
+        lda div7,x
+        sta t1
+        tax
+        ldy t2
+        jsr at
+        cmp #'H'
+        bne is_solid
+        ldx t1
+        ldy t2
+        dey
+        jsr at
+        cmp #'H'
+        beq @no
+        sec
+        rts
+@no:    clc
+        rts
+stands: lda px                  ; stojí aspoň jednou nohou na řádku t2?
+        sec
+        sbc #2
+        jsr floor
+        bcs @yes
+        lda px
+        clc
+        adc #2
+        jsr floor
+@yes:   rts
+footrow: lda py
+        lsr
+        lsr
+        lsr
+        lsr
+        sta t2
+        rts
+
+random: lda seed
+        asl
+        bcc @ok
+        eor #$1d
+@ok:    sta seed
+        rts
+addscore: clc                   ; přičíst A na místo X
+@next:  adc score,x
+        cmp #10
+        bcc @done
+        sbc #10
+        sta score,x
+        lda #1
+        clc
+        dex
+        bpl @next
+        rts
+@done:  sta score,x
+        lda msgt
+        bne @out
+        lda #2
+        sta panel
+@out:   rts
+effect: ldx #0                  ; zvuk A
+        asl
+        asl
+        tay
+        lda effects,y
+        sta fxlo
+        lda effects+1,y
+        sta fxd
+        lda effects+2,y
+        sta fxn
+        stx fxhi
+        lda effects+3,y
+        sta fxl
+        rts
+; výška, o kolik se mění, šum, délka
+effects: .byte 90,253,0,10      ; 0 skok
+        .byte 40,250,0,9        ; 1 sebral
+        .byte 20,3,12,10        ; 2 rána sekerou
+        .byte 60,12,8,18        ; 3 au
+        .byte 0,8,24,20         ; 4 mříž
+        .byte 200,248,0,30      ; 5 pivo
+        .byte 0,2,6,5           ; 6 prkno
+        .byte 0,0,14,14         ; 7 oheň
+
+hurt:   ldx inv                 ; ubrat A buchet
+        bne @out
+        ldx st
+        cpx #S_DEAD
+        beq @out
+        ldx forced
+        bne @out
+        sta t1
+        lda energy
+        sec
+        sbc t1
+        beq @dead
+        bcs @alive
+@dead:  lda #0
+        sta energy
+        sta run
+        sta cnt
+        lda #S_DEAD
+        sta st
+        lda #<m_dead
+        ldx #>m_dead
+        jsr say
+        lda #3
+        jmp effect
+@alive: sta energy
+        lda #S_AIR
+        sta st
+        lda #250
+        sta vy
+        lda #1
+        sta kb
+        lda #0
+        sta fall
+        lda #2
+        sta run
+        lda #30
+        sta inv
+        lda #2
+        sta panel
+        lda #3
+        jmp effect
+@out:   rts
+
+tick:   lda joy
+        sta joyold
+        jsr input
+        sta joy
+        inc clk
+        lda msgt                ; text po chvíli zmizí
+        beq @quiet
+        dec msgt
+        bne @quiet
+        lda #2
+        sta panel
+@quiet: lda inv
+        beq @weak
+        dec inv
+@weak:  ldx st
+        lda statehi,x
+        pha
+        lda statelo,x
+        pha
+        rts
+statelo: .byte <(ground-1),<(air-1),<(hang-1),<(climb-1),<(ladder-1),<(hit-1),<(dead-1),<(world-1)
+statehi: .byte >(ground-1),>(air-1),>(hang-1),>(climb-1),>(ladder-1),>(hit-1),>(dead-1),>(world-1)
+
+ground: lda fresh               ; odsud začne po ráně
+        beq @started
+        lda px
+        sta sx
+        lda py
+        sta sy
+        lda room
+        sta sroom
+        lda #0
+        sta fresh
+@started: jsr footrow
+        jsr stands
+        bcs @firm
+        lda #S_AIR              ; došla podlaha
+        sta st
+        lda #1
+        sta vy
+        lda #0
+        sta fall
+        jmp world
+@firm:  jsr planks
+        lda joy
+        and #1
+        beq @noup
+        jsr onladder
+        bcs @climbs
+        lda joyold
+        and #1
+        bne @noup
+        lda #S_AIR              ; skok
+        sta st
+        lda #246
+        sta vy
+        lda #0
+        sta fall
+        lda joy
+        and #12
+        beq @hop
+        lda run
+        cmp #2
+        bcs @hop
+        lda #2
+        sta run
+@hop:   lda #0
+        jsr effect
+        jmp air
+@climbs: lda #S_LADDER
+        sta st
+        jmp world
+@noup:  lda joy
+        and #2
+        beq @nodown
+        lda px                  ; dolů po žebříku
+        jsr tilecol
+        tax
+        ldy t2
+        jsr at
+        cmp #'H'
+        bne @nodown
+        jsr snap
+        lda py
+        clc
+        adc #4
+        sta py
+        lda #S_LADDER
+        sta st
+        jmp world
+@nodown: lda joy
+        bpl @nofire
+        lda joyold
+        bmi @nofire
+        lda #S_HIT
+        sta st
+        lda #0
+        sta cnt
+        sta run
+        jmp world
+@nofire: jsr steer
+        lda run
+        beq @still
+        inc an                  ; kroky
+        lda an
+        cmp #12
+        bcc @an
+        lda #0
+        sta an
+@an:    ldx #0
+        cmp #3
+        beq @step
+        cmp #9
+        bne @move
+@step:  sta $c030
+        sta fxd
+        lda #2
+        sta fxl
+        lda #20
+        sta fxn
+@move:  jsr walk
+@still: jmp world
+
+steer:  lda joy                 ; rozběh, brzdění a otočení
+        and #12
+        beq @slow
+        ldx #0
+        cmp #8
+        beq @way
+        inx
+@way:   cpx dir
+        beq @go
+        lda run
+        bne @slow
+        stx dir
+        rts
+@go:    lda run
+        cmp #3
+        bcs @out
+        lda clk
+        lsr
+        bcs @out
+        inc run
+@out:   rts
+@slow:  lda run
+        beq @out
+        dec run
+        rts
+
+onladder: lda py                ; C = na políčku u nohou je žebřík, srovnat se na něj
+        sec
+        sbc #1
+        lsr
+        lsr
+        lsr
+        lsr
+        tay
+        lda px
+        jsr tilecol
+        tax
+        jsr at
+        cmp #'H'
+        clc
+        bne @no
+        jsr snap
+        sec
+@no:    rts
+snap:   lda px
+        jsr tilecol
+        jsr middle
+        sta px
+        lda #0
+        sta run
+        rts
+
+walk:   lda run                 ; posunout se o run kroků, zeď zastaví
+        sta t4
+@step:  lda dir
+        eor kb
+        bne @left
+        lda px
+        clc
+        adc #4
+        jsr wallat
+        bcs @stop
+        inc px
+        lda px
+        cmp #139
+        bcc @next
+        lda room
+        cmp #12
+        beq @back
+        cmp #17
+        beq @castle
+        inc room
+        lda #2
+        bne @enter
+@castle: lda #9                 ; přes most na nádvoří
+        sta room
+        lda #14
+        bne @enter
+@back:  dec px
+        rts
+@left:  lda px
+        sec
+        sbc #4
+        jsr wallat
+        bcs @stop
+        dec px
+        bne @next
+        lda room
+        cmp #12
+        beq @back2
+        cmp #13
+        beq @back2
+        dec room
+        lda #137
+@enter: sta px
+        lda #1
+        sta event
+        rts
+@back2: inc px
+        rts
+@next:  dec t4
+        bne @step
+        rts
+@stop:  lda #0
+        sta run
+        rts
+wallat: jsr tilecol             ; C = v postavě je na sloupci zeď
+        sta t1
+        lda py
+        sec
+        sbc #1
+        jsr @one
+        bcs @yes
+        lda py
+        sec
+        sbc #17
+        bcc @no
+        jsr @one
+        bcs @yes
+        lda py
+        sec
+        sbc #32
+        bcc @no
+@one:   lsr
+        lsr
+        lsr
+        lsr
+        tay
+        ldx t1
+        jmp solid
+@no:    clc
+@yes:   rts
+
+air:    lda kb
+        bne @drift
+        lda run
+        bne @drift
+        lda joy                 ; ve vzduchu se dá trochu řídit
+        and #12
+        beq @drift
+        ldx #0
+        cmp #8
+        beq @way
+        inx
+@way:   stx dir
+        inc run
+@drift: lda run
+        beq @vert
+        jsr walk
+        lda event
+        beq @vert
+        jmp world
+@vert:  lda vy
+        bpl @falls
+        clc
+        adc py
+        bcs @up                 ; nad obraz se nedá
+        lda #1
+@up:    sta py
+        sec
+        sbc #35
+        bcc @rise
+        lsr
+        lsr
+        lsr
+        lsr
+        sta t2
+        lda px                  ; hlava o strop
+        jsr tilecol
+        tax
+        ldy t2
+        jsr solid
+        bcc @rise
+        lda py
+        sec
+        sbc vy
+        sta py
+        lda #0
+        sta vy
+        jmp @grab
+@rise:  inc vy
+        inc vy
+        lda vy
+        beq @w
+        bmi @still2
+@still2: cmp #252
+        bcc @w
+        jmp @grab
+@w:     jmp world
+@falls: lda py
+        clc
+        adc #15
+        and #$f0
+        sta t3
+        lda py
+        clc
+        adc vy
+        sta py
+        lda fall
+        clc
+        adc vy
+        bcs @far
+        sta fall
+@far:   lda py
+        cmp t3
+        bcc @through
+        lda t3
+        lsr
+        lsr
+        lsr
+        lsr
+        sta t2
+        jsr stands
+        bcc @through
+        lda t3                  ; dopad
+        sta py
+        lda #0
+        sta kb
+        sta vy
+        lda #S_GROUND
+        sta st
+        lda fall
+        cmp #120
+        bcc @soft
+        lda #3
+        jsr hurt
+@soft:  sta $c030
+        jmp world
+@through: lda vy
+        cmp #13
+        bcs @max
+        inc vy
+        inc vy
+@max:   lda py
+        cmp #176
+        bcc @grab
+        ldx outside
+        beq *+5
+        jmp splash
+        sbc #176                ; o patro níž
+        sta py
+        lda room
+        clc
+        adc #3
+        sta room
+        lda #1
+        sta event
+        jmp world
+@grab:  lda kb
+        beq *+5
+        jmp @w2
+        lda py                  ; chytit se hrany: zeď před rukama a nad ní volno
+        sec
+        sbc #36
+        bcs *+5
+        jmp @w2
+        sta t4
+        and #15
+        cmp #10
+        bcs @w2
+        lda t4
+        lsr
+        lsr
+        lsr
+        lsr
+        sta hr
+        beq @w2
+        ldy #5
+        lda dir
+        beq @r
+        ldy #251
+@r:     tya
+        clc
+        adc px
+        jsr tilecol
+        sta hc
+        tax
+        ldy hr
+        jsr at
+        cmp #'G'
+        beq @w2
+        jsr is_solid
+        bcc @w2
+        ldx hc
+        ldy hr
+        dey
+        jsr solid
+        bcs @w2
+        lda hr
+        cmp #2
+        bcc @w2
+        ldx hc
+        ldy hr
+        dey
+        dey
+        jsr solid
+        bcs @w2
+        lda px                  ; a nad hlavou taky volno
+        jsr tilecol
+        tax
+        ldy hr
+        jsr solid
+        bcs @w2
+        lda hr
+        asl
+        asl
+        asl
+        asl
+        adc #40
+        sta py
+        lda hc
+        jsr middle              ; střed dlaždice, hrana je o tři a tři vedle
+        ldx dir
+        bne @l
+        sec
+        sbc #6
+        jmp @x
+@l:     clc
+        adc #6
+@x:     sta px
+        lda #S_HANG
+        sta st
+        lda #0
+        sta cnt
+        sta run
+        sta vy
+@w2:    jmp world
+
+splash: lda #174                ; do vody
+        sta py
+        lda #S_DEAD
+        sta st
+        lda #20
+        sta cnt
+        lda #0
+        sta energy
+        sta run
+        lda #<m_splash
+        ldx #>m_splash
+        jsr say
+        lda #3
+        jsr effect
+        jmp world
+
+hang:   inc cnt
+        lda joy
+        and #2
+        bne @drop
+        lda joy
+        and #1
+        beq @out
+        lda cnt
+        cmp #3
+        bcc @out
+        lda #S_CLIMB
+        sta st
+        lda #255
+        sta cnt
+@out:   jmp world
+@drop:  lda #S_AIR
+        sta st
+        lda #1
+        sta vy
+        lda #0
+        sta fall
+        jmp @out
+
+climb:  inc cnt
+        ldx cnt
+        lda hr
+        asl
+        asl
+        asl
+        asl
+        clc
+        adc climby,x
+        sta py
+        lda climbx,x
+        ldx dir
+        beq @r
+        eor #$ff
+        clc
+        adc #1
+@r:     clc
+        adc px
+        sta px
+        lda cnt
+        cmp #7
+        bne @out
+        lda #S_GROUND
+        sta st
+@out:   jmp world
+climby: .byte 36,30,24,17,11,6,2,0
+climbx: .byte 0,0,0,1,1,2,1,1
+
+ladder: lda joy
+        and #1
+        beq @noup
+        lda py
+        sec
+        sbc #4
+        bcs @up
+        lda room                ; o patro výš
+        sec
+        sbc #3
+        bcs *+5
+        jmp @out
+        sta room
+        lda #174
+        sta py
+        lda #1
+        sta event
+        jmp world
+@up:    sta t3
+        beq @top
+        sec
+        sbc #1
+        lsr
+        lsr
+        lsr
+        lsr
+        tay
+        lda px
+        jsr tilecol
+        tax
+        jsr at
+        cmp #'H'
+        bne @edge
+@top:   lda t3
+        sta py
+        jmp @out
+@edge:  cmp #'g'                ; zavřený poklop
+        bne *+5
+        jmp @out
+        lda py
+        sec
+        sbc #1
+        and #$f0
+        sta py
+        lda #S_GROUND
+        sta st
+        jmp world
+@noup:  lda joy
+        and #2
+        beq @side
+        lda py
+        clc
+        adc #4
+        sta t3
+        cmp #176
+        bcs @below
+        lsr
+        lsr
+        lsr
+        lsr
+        tay
+        lda px
+        jsr tilecol
+        tax
+        jsr solid
+        bcs @land
+        lda t3
+        sta py
+        lda py                  ; konec žebříku ve vzduchu
+        sec
+        sbc #1
+        lsr
+        lsr
+        lsr
+        lsr
+        tay
+        lda px
+        jsr tilecol
+        tax
+        jsr at
+        cmp #'H'
+        beq @out
+        bne @leave
+@land:  lda t3
+        and #$f0
+        sta py
+        lda #S_GROUND
+        sta st
+        jmp world
+@below: lda #8
+        sta py
+        lda room
+        clc
+        adc #3
+        sta room
+        lda #1
+        sta event
+        jmp world
+@side:  lda joy
+        and #12
+        beq @out
+        ldx #0
+        cmp #8
+        beq @way
+        inx
+@way:   stx dir
+        lda px                  ; pustit se jen tam, kde není zeď
+        clc
+        adc sideof,x
+        jsr wallat
+        bcs @out
+@leave: lda #S_AIR
+        sta st
+        lda #1
+        sta vy
+        sta run
+        lda #0
+        sta fall
+@out:   jmp world
+sideof: .byte 5,251
+
+hit:    inc cnt
+        lda cnt
+        cmp #2
+        bne @wait
+        jsr whack
+@wait:  lda cnt
+        cmp #6
+        bcc @out
+        lda #S_GROUND
+        sta st
+@out:   jmp world
+
+whack:  lda #2                  ; rána sekerou (naplocho, je to slušný kluk): čertíci, sudy, tajné jídlo a zlý čert
+        jsr effect
+        ldy #12
+        lda dir
+        beq @r
+        ldy #244
+@r:     tya
+        clc
+        adc px
+        cmp #140
+        bcc @in
+        lda px
+@in:    sta jx                  ; kde je konec sekery
+        ldx nimp
+@imp:   dex
+        bmi @walls
+        lda impk,x
+        bne @imp
+        lda impx,x
+        sec
+        sbc jx
+        clc
+        adc #9
+        cmp #19
+        bcs @imp
+        lda py
+        sec
+        sbc impy,x
+        clc
+        adc #20
+        cmp #41
+        bcs @imp
+        lda #30
+        sta impk,x
+        stx t4
+        ldx #3
+        lda #5
+        jsr addscore
+        ldx t4
+@walls: lda boss
+        beq @cells
+        lda bossi
+        bne @cells
+        lda bossx
+        sec
+        sbc jx
+        clc
+        adc #11
+        cmp #23
+        bcs @cells
+        jmp bosshit
+@cells: lda jx                  ; tři políčka pod sebou
+        jsr tilecol
+        sta t5
+        lda py
+        sec
+        sbc #1
+        lsr
+        lsr
+        lsr
+        lsr
+        sta hr
+        lda #3
+        sta hc
+@cell:  ldx t5
+        ldy hr
+        jsr at
+        cmp #'?'
+        beq @food
+        cmp #'o'
+        beq @barrel
+        dec hr
+        bmi @out
+        dec hc
+        bne @cell
+@out:   rts
+@barrel: jsr random
+        and #3
+        tax
+        lda inbarrel,x
+        bne @drop
+@food:  jsr random
+        and #3
+        tax
+        lda inwall,x
+@drop:  pha
+        ldx t5
+        ldy hr
+        txa
+        clc
+        adc times20,y
+        tay
+        pla
+        jsr setcell
+        ldx #2
+        lda #1
+        jsr addscore
+        lda #1
+        jmp effect
+inbarrel: .byte 'p','s','p','c'
+inwall: .byte '+','c','s','+'
+
+input:  lda forced
+        beq @real
+        lda jy
+        rts
+@real:  lda #0
+        sta t1
+        lda stick
+        beq @keys
+        lda $c061
+        and #128
+        sta t1
+        lda $c062
+        and #128
+        ora t1
+        sta t1
+        sei                     ; obě osy páčky najednou
+        ldx #0
+        ldy #0
+        lda #130
+        sta t2
+        lda $c070
+@pdl:   lda $c064
+        bpl @x
+        inx
+@x:     lda $c065
+        bpl @y
+        iny
+@y:     dec t2
+        bne @pdl
+        cli
+        lda t1
+        cpx #28
+        bcs @notleft
+        ora #4
+@notleft: cpx #88
+        bcc @notright
+        ora #8
+@notright: cpy #28
+        bcs @notup
+        ora #1
+@notup: cpy #88
+        bcc @notdown
+        ora #2
+@notdown: sta t1
+@keys:  lda $c010               ; je něco stisknuté?
+        bpl @done
+        and #127
+        cmp #'a'
+        bcc @upper
+        sbc #32
+@upper: ldx #KEYS-1
+@find:  cmp keycode,x
+        beq @found
+        dex
+        bpl @find
+@done:  lda t1
+        rts
+@found: lda keybits,x
+        ora t1
+        rts
+KEYS    = 17
+keycode: .byte 8,21,11,10,'A','D','W','S','Q','E','J','L','I','K','U','O',32
+keybits: .byte 4,8,1,2,4,8,1,2,5,9,4,8,1,2,5,9,128
+
+planks: lda px                  ; stojí na povoleném prkně?
+        jsr tilecol
+        tax
+        ldy t2
+        jsr at
+        cmp #'-'
+        bne @out
+        sty t1
+        ldx #7
+@find:  lda crumbt,x
+        beq @next
+        tya
+        cmp crumbi,x
+        beq @out
+@next:  dex
+        bpl @find
+        ldx #7
+@free:  lda crumbt,x
+        beq @take
+        dex
+        bpl @free
+@out:   rts
+@take:  tya
+        sta crumbi,x
+        lda #1
+        sta crumbt,x
+        lda #6
+        jmp effect
+
+dead:   inc cnt
+        lda cnt
+        cmp #60
+        bcc world
+        lda sroom               ; zpátky na začátek místnosti s plnou mošnou
+        sta room
+        lda sx
+        sta px
+        lda sy
+        sta py
+        lda #8
+        sta energy
+        lda #S_GROUND
+        sta st
+        lda #60
+        sta inv
+        lda #0
+        sta kb
+        sta run
+        lda #1
+        sta event
+; ---- svět kolem: prkna, čertíci, pasti, věci na zemi
+world:  lda event
+        beq @here
+        rts
+@here:  ldx #7
+@plank: lda crumbt,x
+        beq @nplank
+        inc crumbt,x
+        cmp #8
+        beq @breaks
+        cmp #150
+        bne @nplank
+        lda #0
+        sta crumbt,x
+        lda #'-'
+        bne @setp
+@breaks: stx sx2                ; prkno padá
+        ldy #2
+@slot:  lda fallv,y
+        beq @new
+        dey
+        bpl @slot
+        iny
+@new:   lda crumbi,x
+        ldx #0
+@rowof: cmp #20
+        bcc @colof
+        sbc #20
+        inx
+        bne @rowof
+@colof: jsr middle
+        sta fallx,y
+        txa
+        asl
+        asl
+        asl
+        asl
+        adc #6
+        sta fally,y
+        lda #1
+        sta fallv,y
+        ldx sx2
+        lda #','
+@setp:  pha
+        stx sx2
+        lda crumbi,x
+        tay
+        pla
+        jsr setcell
+        ldx sx2
+@nplank: dex
+        bpl @plank
+        ldx nimp                ; čertíci
+@imp:   dex
+        bpl @doimp
+        jmp things
+@doimp: stx t4
+        lda impk,x
+        beq @walks
+        cmp #1
+        beq @imp
+        dec impk,x
+        cmp #11
+        bne @imp
+        lda #1                  ; z praštěného čertíka vypadne jídlo
+        sta impk,x
+        lda impx,x
+        jsr tilecol
+        sta t1
+        ldx t4
+        lda impy,x
+        sec
+        sbc #1
+        lsr
+        lsr
+        lsr
+        lsr
+        tay
+        ldx t1
+        jsr at
+        cmp #' '
+        bne @gone
+        sty t1
+        jsr random
+        and #3
+        tax
+        lda fromimp,x
+        ldy t1
+        jsr setcell
+@gone:  ldx t4
+        jmp @imp
+@walks: lda clk
+        and #1
+        bne @touch
+        ldy #4
+        lda impd,x
+        beq @dr
+        ldy #252
+@dr:    tya
+        clc
+        adc impx,x
+        cmp #138
+        bcs @turn
+        jsr tilecol
+        sta t1
+        ldx t4
+        lda impy,x
+        lsr
+        lsr
+        lsr
+        lsr
+        sta t2
+        tay
+        ldx t1
+        jsr solid               ; konec podlahy
+        bcc @turn
+        ldy t2
+        dey
+        ldx t1
+        jsr solid               ; zeď
+        bcs @turn
+        ldx t4
+        lda impd,x
+        bne @dl
+        inc impx,x
+        bne @touch
+@dl:    dec impx,x
+        jmp @touch
+@turn:  ldx t4
+        lda impd,x
+        eor #1
+        sta impd,x
+@touch: ldx t4
+        lda impx,x
+        sec
+        sbc px
+        clc
+        adc #6
+        cmp #13
+        bcs @away
+        lda py
+        sec
+        sbc impy,x
+        clc
+        adc #18
+        cmp #19
+        bcs @away
+        lda #2
+        jsr hurt
+@away:  ldx t4
+        jmp @imp
+fromimp: .byte '+','s','c','s'
+sx2     = $4a
+
+things: ldx #2                  ; padající prkna
+@board: stx t4
+        lda fallv,x
+        bne *+5
+        jmp @noboard
+        cmp #200
+        bcc @flies
+        inc fallv,x             ; třísky ještě chvíli leží
+        cmp #206
+        bcs *+5
+        jmp @noboard
+        lda #0
+        sta fallv,x
+        bne *+5
+        jmp @noboard
+@flies: cmp #12
+        bcs @fast
+        inc fallv,x
+        inc fallv,x
+@fast:  clc
+        adc fally,x
+        sta fally,x
+        cmp #176
+        bcc @above
+        lda #0
+        sta fallv,x
+        beq @noboard
+@above: lsr
+        lsr
+        lsr
+        lsr
+        sta t2
+        lda fallx,x
+        jsr tilecol
+        tax
+        ldy t2
+        jsr solid
+        ldx t4
+        bcc @still
+        lda fally,x             ; dopad
+        and #$f0
+        sta fally,x
+        lda #200
+        sta fallv,x
+        lda #6
+        jsr effect
+        ldx t4
+@still: ldy nimp                ; čertík pod prknem to schytá
+@onimp: dey
+        bmi @onhonza
+        lda impk,y
+        bne @onimp
+        lda impx,y
+        sec
+        sbc fallx,x
+        clc
+        adc #8
+        cmp #17
+        bcs @onimp
+        lda impy,y
+        sec
+        sbc fally,x
+        cmp #24
+        bcs @onimp
+        lda #30
+        sta impk,y
+        ldx #2
+        lda #1
+        jsr addscore
+        ldx t4
+        jmp @noboard
+@onhonza: lda fallx,x
+        sec
+        sbc px
+        clc
+        adc #5
+        cmp #11
+        bcs @noboard
+        lda py
+        sec
+        sbc fally,x
+        sec
+        sbc #24
+        cmp #14
+        bcs @noboard
+        lda #1
+        jsr hurt
+@noboard: ldx t4
+        dex
+        bmi *+5
+        jmp @board
+fires:  ldx nfire               ; ohně
+@fire:  dex
+        bmi @pots
+        jsr phase
+        cmp #12
+        bcc @fire
+        cmp #36
+        bcs @fire
+        cmp #12
+        bne @burn
+        stx t4
+        lda #7
+        jsr effect
+        ldx t4
+@burn:  lda firex,x
+        sec
+        sbc px
+        clc
+        adc #5
+        cmp #11
+        bcs @fire
+        lda firey,x
+        sec
+        sbc py
+        cmp #26
+        bcs @fire
+        stx t4
+        lda #2
+        jsr hurt
+        ldx t4
+        jmp @fire
+@pots:  ldx npot
+@pot:   dex
+        bmi @items
+        jsr potpos
+        lda t1
+        clc
+        adc potx,x
+        sec
+        sbc px
+        clc
+        adc #6
+        cmp #13
+        bcs @pot
+        lda poty,x
+        clc
+        adc t2
+        sec
+        sbc py
+        clc
+        adc #34
+        cmp #46
+        bcs @pot
+        stx t4
+        lda #2
+        jsr hurt
+        ldx t4
+        jmp @pot
+@items: lda px                  ; co leží, sebere tělem
+        jsr tilecol
+        sta t5
+        lda py
+        sec
+        sbc #1
+        lsr
+        lsr
+        lsr
+        lsr
+        sta jx
+        lda #3
+        sta jy2
+@item:  ldx t5
+        ldy jx
+        jsr at
+        ldx #ITEMS-1
+@which: cmp itemch,x
+        beq @got
+        dex
+        bpl @which
+        dec jx
+        bmi @more
+        dec jy2
+        bne @item
+@more:  jmp bossmove
+@got:   txa
+        asl
+        tax
+        lda itemdo+1,x
+        pha
+        lda itemdo,x
+        pha
+        rts
+jy2     = $49
+ITEMS   = 6
+itemch: .byte '+','p','s','c','k','x'
+itemdo: .word bun-1,beer-1,sausage-1,cake-1,key-1,spikes-1
+take:   ldx t5                  ; políčko je teď prázdné
+        ldy jx
+        txa
+        clc
+        adc times20,y
+        tay
+        lda #' '
+        jmp setcell
+bun:    jsr take
+        lda energy
+        clc
+        adc #3
+        cmp #9
+        bcc @ok
+        lda #8
+@ok:    sta energy
+        ldx #3
+        lda #2
+        jsr addscore
+eaten:  lda #2
+        sta panel
+        lda #1
+        jsr effect
+        jmp bossmove
+beer:   jsr take
+        lda #8
+        sta energy
+        lda #140
+        sta inv
+        ldx #3
+        lda #5
+        jsr addscore
+        lda #<m_beer
+        ldx #>m_beer
+        jsr say
+        lda #5
+        jsr effect
+        jmp bossmove
+sausage: jsr take
+        ldx #2
+        lda #1
+        jsr addscore
+        jmp eaten
+cake:   jsr take
+        ldx #2
+        lda #2
+        jsr addscore
+        jmp eaten
+key:    jsr take
+        dec keys
+        bne eaten
+        jsr unlock
+        lda #<m_gate
+        ldx #>m_gate
+        jsr say
+        lda #4
+        jsr effect
+        jmp bossmove
+spikes: lda #3
+        jsr hurt
+        jmp bossmove
+
+unlock: ldx room                ; mříže nahoru
+        lda #1
+        sta done,x
+opened: ldy #0
+@cell:  sty sx2
+        lda cur,y
+        cmp #'G'
+        beq @bars
+        cmp #'g'
+        bne @next
+        lda #'H'
+        bne @set
+@bars:  lda cur-20,y            ; hroty mříže jen úplně nahoře
+        cmp #'#'
+        bne @gap
+        lda #'|'
+        bne @set
+@gap:   lda #' '
+@set:   jsr setcell
+@next:  ldy sx2
+        iny
+        cpy #220
+        bne @cell
+        rts
+
+; ---- zlý čert
+bossmove: lda boss
+        bne @on
+        jmp @balls
+@on:    lda bossi
+        beq @fit
+        dec bossi
+        jmp @walk
+@fit:   lda bossx               ; dotyk bolí
+        sec
+        sbc px
+        clc
+        adc #8
+        cmp #17
+        bcs @plan
+        lda py
+        cmp #126
+        bcc @plan
+        lda #2
+        jsr hurt
+@plan:  inc bosst
+        lda bosst
+        cmp #56
+        bcc @walk
+        lda #0                  ; otočit se k Honzovi a hodit ohnivou kouli
+        sta bosst
+        ldx #1
+        lda px
+        cmp bossx
+        bcs @dir
+        ldx #255
+@dir:   stx bossd
+        ldy #0
+        lda balld
+        beq @throw
+        iny
+        lda balld+1
+        bne @walk
+@throw: txa
+        sta balld,y
+        lda bossx
+        sta ballx,y
+        jsr random
+        ldx #158
+        and #1
+        beq @low
+        ldx #138
+@low:   txa
+        sta bally,y
+        lda #7
+        jsr effect
+@walk:  lda bosst
+        cmp #12
+        bcc @balls
+        lda clk
+        and #1
+        bne @balls
+        lda bossx
+        clc
+        adc bossd
+        cmp #40
+        bcc @turn
+        cmp #126
+        bcs @turn
+        sta bossx
+        jmp @balls
+@turn:  lda bossd
+        eor #$fe
+        sta bossd
+@balls: ldx #1
+@ball:  lda balld,x
+        beq @nball
+        asl
+        clc
+        adc ballx,x
+        sta ballx,x
+        cmp #138
+        bcc @flying
+        lda #0
+        sta balld,x
+@flying: lda ballx,x
+        sec
+        sbc px
+        clc
+        adc #5
+        cmp #11
+        bcs @nball
+        lda bally,x
+        sec
+        sbc py
+        clc
+        adc #32
+        cmp #34
+        bcs @nball
+        lda #0
+        sta balld,x
+        stx t4
+        lda #2
+        jsr hurt
+        ldx t4
+@nball: dex
+        bpl @ball
+        rts
+bosshit: lda #3
+        jsr effect
+        lda #40
+        sta bossi
+        lda #12
+        sta bosst
+        ldx #2
+        lda #5
+        jsr addscore
+        ldx #1                  ; uteče na druhou stranu
+        lda px
+        cmp bossx
+        bcc @away
+        ldx #255
+@away:  stx bossd
+        dec boss
+        beq @beaten
+        ldx boss
+        lda ouchlo,x
+        pha
+        lda ouchhi,x
+        tax
+        pla
+        jmp say
+@beaten: lda #2
+        sta event
+        rts
+
+; ==== místnosti
+load:   lda room                ; mapa: každá má 220 znaků
+        sta t1
+        lda #0
+        sta p
+        lda #$d0
+        sta p+1
+@skip:  lda t1
+        beq @copy
+        dec t1
+        lda p
+        clc
+        adc #220
+        sta p
+        bcc @skip
+        inc p+1
+        bne @skip
+@copy:  ldy #0
+        lda $c083               ; přepnout banku, přečíst mapu, vrátit
+        lda $c083
+@byte:  lda (p),y
+        sta cur,y
+        iny
+        cpy #220
+        bne @byte
+        lda $c08b
+        lda $c08b
+        ldx #0
+        stx event
+        stx late
+        stx keys
+        stx nimp
+        stx nfire
+        stx npot
+        stx ntorch
+        stx boss
+        stx kb
+        stx balld
+        stx balld+1
+        stx fallv
+        stx fallv+1
+        stx fallv+2
+        ldy #7
+@old:   lda #0
+        sta crumbt,y
+        dey
+        bpl @old
+        ldy #3
+@act:   sta actor,y
+        sta impk,y
+        dey
+        bpl @act
+        ldy #0
+        lda room
+        cmp #12
+        bcc @inside
+        iny
+@inside: sty outside
+        lda room                ; Katka v cele
+        bne @nocell
+        lda #P_KATKAANGRY+1
+        sta actor
+        lda #11
+        sta actorx
+        lda #160
+        sta actory
+@nocell:
+        lda #0                  ; najít v mapě, co se hýbe
+        sta t3
+        sta t4
+@row:   lda #0
+        sta t5
+@cell:  ldy t3
+        lda cur,y
+        cmp #'*'
+        bne @c1
+        ldx ntorch
+        lda t5
+        sta torchx,x
+        lda t4
+        sta torchy,x
+        inc ntorch
+        beq *+5
+        jmp @next
+@c1:    cmp #'k'
+        bne @c2
+        ldx room
+        lda done,x
+        beq @key
+        lda #' '
+        sta cur,y
+        beq *+5
+        jmp @next
+@key:   inc keys
+        bne @next
+@c2:    cmp #'!'
+        bne @c3
+        lda #' '
+        sta cur,y
+        ldx nimp
+        lda t5
+        jsr middle
+        sta impx,x
+        lda t4
+        jsr under
+        sta impy,x
+        lda t5
+        and #1
+        sta impd,x
+        inc nimp
+        bne @next
+@c3:    cmp #'^'
+        bne @c4
+        ldx nfire
+        lda t5
+        jsr middle
+        sta firex,x
+        lda t4
+        jsr under
+        sta firey,x
+        inc nfire
+        bne @next
+@c4:    cmp #'O'
+        bne @c5
+        ldx npot
+        lda t5
+        jsr middle
+        sta potx,x
+        lda t4
+        jsr under
+        sec
+        sbc #8
+        sta poty,x
+        inc npot
+        bne @next
+@c5:    cmp #'@'
+        bne @next
+        lda #' '
+        sta cur,y
+        lda t5
+        jsr middle
+        sta bossx
+        lda #255
+        sta bossd
+        lda #20
+        sta bosst
+        lda #40
+        sta bossi
+        lda #6
+        sta boss
+@next:  inc t3
+        inc t5
+        lda t5
+        cmp #20
+        beq *+5
+        jmp @cell
+        inc t4
+        lda t4
+        cmp #11
+        beq @end
+        jmp @row
+@end:   jsr compose
+        ldx room
+        lda done,x
+        bne @open
+        lda keys
+        bne @closed
+@open:  lda room
+        beq @closed
+        jsr opened
+@closed: jsr allrect
+        lda #2
+        sta panel
+        rts
+under:  asl                     ; spodní hrana řádku A
+        asl
+        asl
+        asl
+        clc
+        adc #16
+        rts
+
+entered: ldx room               ; při prvním příchodu něco řekne
+        lda seen,x
+        bne @out
+        inc seen,x
+        lda textlo,x
+        pha
+        lda texthi,x
+        beq @none
+        tax
+        pla
+        jmp say
+@none:  pla
+@out:   rts
+seen    = $0380
+
+; ==== hra
+once:   jsr tick                ; krok pravidel, kreslení, ukázat
+        lda late                ; když kreslení nestíhá, pravidla si krok přidají
+        cmp #4
+        bcc @draw
+        lda event
+        bne @draw
+        sta late
+        jsr tick
+@draw:  jsr render
+        jmp show
+newgame: ldx #17
+        lda #0
+@done:  sta done,x
+        sta seen,x
+        dex
+        bpl @done
+        ldx #4
+@score: sta score,x
+        dex
+        bpl @score
+        sta st
+        sta dir
+        sta run
+        sta forced
+        sta inv
+        sta clk
+        sta an
+        sta kb
+        sta joy
+        lda #8
+        sta energy
+        lda #13
+        sta room
+        lda #14
+        sta px
+        lda #160
+        sta py
+        lda #1
+        sta fresh
+        lda #1
+        jsr music
+        jsr load
+        jsr entered
+play:   jsr once
+        lda event
+        beq play
+        cmp #2
+        bne *+5
+        jmp ending
+        lda st
+        cmp #S_HIT
+        bne @keep
+        lda #0
+        sta st
+@keep:  lda #1
+        sta fresh
+        jsr load
+        jsr entered
+        jmp play
+
+wait:   sta sx                  ; scénka: A kroků, Honza drží to, co je v jy
+@loop:  jsr once
+        dec sx
+        bne @loop
+        rts
+talk:   jsr say                 ; říct a počkat, mezerník to zkrátí
+        lda #0
+        sta jy
+        lda #1
+        sta msgt
+        lda #95
+        sta sx
+@loop:  lda #50                 ; ať text nezmizí
+        sta msgt
+        jsr once
+        dec sx
+        beq @out
+        lda #0
+        sta forced
+        jsr input
+        ldx #1
+        stx forced
+        cmp #128
+        bcc @loop
+        lda sx
+        cmp #80
+        bcs @loop
+@out:   rts
+
+; ---- titulní obraz a předehra: dvorek v Berouně
+village: lda #12
+        sta room
+        lda #0
+        sta st
+        sta run
+        sta dir
+        sta inv
+        sta energy
+        lda #1
+        sta forced
+        lda #160
+        sta py
+        jmp load
+title:  lda #0
+        sta jy
+        jsr music
+        jsr village
+        lda #30
+        sta px
+        lda #P_KATKA+1
+        sta actor
+        lda #52
+        sta actorx
+        lda #160
+        sta actory
+        lda #1
+        sta actorf
+        jsr sign
+@press: lda #<m_title
+        ldx #>m_title
+        jsr say
+@loop:  jsr once
+        lda msgt
+        beq @press
+        lda clk
+        and #63
+        ldx #P_KATKA+1
+        cmp #48
+        bcc @calm
+        ldx #P_KATKAWAVE+1
+@calm:  stx actor
+        inc seed
+        lda #0
+        sta forced
+        lda #1                  ; tlačítko páčky, nebo klávesa?
+        sta stick
+        lda $c061
+        bmi @go
+        lda #0
+        sta stick
+        lda $c000
+        bpl @again
+        sta $c010
+        jmp @go
+@again: lda #1
+        sta forced
+        bne @loop
+@go:    lda #1
+        sta forced
+        jsr village
+        lda #30
+        sta px
+        lda #P_KATKA+1
+        sta actor
+        lda #<m_i1
+        ldx #>m_i1
+        jsr talk
+        lda #P_KATKAWAVE+1
+        sta actor
+        lda #<m_i2
+        ldx #>m_i2
+        jsr talk
+        lda #P_CERT0+1          ; přiletí čert
+        sta actor+1
+        lda #130
+        sta actorx+1
+        lda #60
+        sta actory+1
+        lda #1
+        sta actorf+1
+        lda #0
+        jsr effect
+@fly:   jsr once
+        dec actorx+1
+        lda actory+1
+        clc
+        adc #2
+        cmp #161
+        bcs @landed
+        sta actory+1
+        bne @fly
+@landed: lda #P_CERTTHROW+1
+        sta actor+1
+        lda #P_KATKAANGRY+1
+        sta actor
+        lda #0
+        sta actorf
+        lda #<m_i3
+        ldx #>m_i3
+        jsr talk
+        lda #7
+        jsr effect
+@away:  jsr once                ; a už letí
+        inc actorx
+        inc actorx+1
+        lda actory
+        sec
+        sbc #3
+        sta actory
+        sta actory+1
+        cmp #40
+        bcs @away
+        lda #0
+        sta actor
+        sta actor+1
+        lda #<m_i4
+        ldx #>m_i4
+        jsr talk
+        lda #<m_i5
+        ldx #>m_i5
+        jsr talk
+        lda #8
+        sta jy
+        lda #28
+        jsr wait
+        jmp newgame
+
+sign:   lda #<logo              ; nápis rovnou do pozadí
+        sta sp
+        lda #>logo
+        sta sp+1
+        ldx #10
+        sta $c005
+@row:   lda rowlo,x
+        clc
+        adc #9
+        sta p
+        lda rowhi,x
+        ora #$a0
+        sta p+1
+        ldy #LOGOW-1
+@byte:  lda (sp),y
+        beq @skip
+        sta (p),y
+@skip:  dey
+        bpl @byte
+        lda sp
+        clc
+        adc #LOGOW
+        sta sp
+        bcc @same
+        inc sp+1
+@same:  inx
+        cpx #10+LOGOH
+        bne @row
+        sta $c004
+        rts
+
+; ---- konec: čert uklízí a Katka vyjde z cely
+ending: lda #1
+        sta forced
+        lda #0
+        sta jy
+        sta inv
+        sta run
+        sta balld
+        sta balld+1
+        sta event
+        lda #S_GROUND
+        sta st
+        lda #160
+        sta py
+        lda bossx
+        sta actorx+1
+        cmp #110                ; čert ke zdi, Honza před něj
+        bcs @there
+        lda #110
+@there: sta actorx+1
+        lda #160
+        sta actory+1
+        lda #1
+        sta actorf+1
+        lda #P_CERTKO+1
+        sta actor+1
+        lda #2
+        sta panel
+        lda #50
+        jsr wait
+        lda #P_CERTSWEEP0+1
+        sta actor+1
+        lda #<m_e1
+        ldx #>m_e1
+        jsr talk
+        jsr opened
+        lda #4
+        jsr effect
+        lda #P_KATKAANGRY+1
+        sta actor
+        lda #14
+        sta actorx
+        lda #160
+        sta actory
+        lda #0
+        sta actorf
+        lda #<m_e2
+        ldx #>m_e2
+        jsr talk
+@walk:  jsr once                ; jde k ní
+        lda clk
+        and #1
+        bne @k
+        lda actorx
+        cmp #40
+        bcs @k
+        inc actorx
+@k:     lda #0
+        sta jy
+        lda px
+        sec
+        sbc #54
+        clc
+        adc #2
+        cmp #5
+        bcc @near
+        lda #8
+        ldx px
+        cpx #54
+        bcc @go
+        lda #4
+@go:    sta jy
+        bne @walk
+@near:  lda actorx
+        cmp #40
+        bcc @walk
+        lda #1
+        sta dir
+        lda #0
+        sta run
+        jsr music
+        lda #P_KATKA+1
+        sta actor
+        lda #<m_e3
+        ldx #>m_e3
+        jsr talk
+        lda #<m_e4
+        ldx #>m_e4
+        jsr talk
+        lda #45
+        sta actorx
+        lda #51
+        sta px
+        lda #P_KATKAKISS+1
+        sta actor
+        lda #P_HEART+1
+        sta actor+2
+        lda #48
+        sta actorx+2
+        lda #116
+        sta actory+2
+        lda #<m_e5
+        ldx #>m_e5
+        jsr love
+        lda #<m_e6
+        ldx #>m_e6
+        jsr love
+        lda #S_JOY
+        sta st
+        lda #<m_e7
+        ldx #>m_e7
+        jsr love
+        lda #<m_e8
+        ldx #>m_e8
+        jsr love
+@last:  lda #<m_e8
+        ldx #>m_e8
+        jsr love
+        lda $c000
+        bmi @again
+        lda $c061
+        bpl @last
+@again: sta $c010
+        jmp title
+love:   jsr say                 ; srdíčko stoupá, čert zametá
+        lda #100
+        sta sx
+@loop:  lda #50
+        sta msgt
+        jsr once
+        dec actory+2
+        lda actory+2
+        cmp #40
+        bcs @heart
+        lda #116
+        sta actory+2
+@heart: ldx #P_CERTSWEEP0+1
+        lda clk
+        and #8
+        beq @s
+        inx
+@s:     stx actor+1
+        dec sx
+        bne @loop
+        rts
+
+; ==== hudba a zvuky, 60krát za sekundu
+irq:    pha
+        lda $c404
+        txa
+        pha
+        tya
+        pha
+        cld
+        inc frame
+        jsr sing
+        pla
+        tay
+        pla
+        tax
+        pla
+        rti
+music:  sei                     ; skladba A
+        tax
+        lda songs0,x
+        sta song
+        lda songs1,x
+        sta song+1
+        lda songs2,x
+        sta song2
+        lda songs3,x
+        sta song2+1
+        lda songs4,x
+        sta song3
+        lda songs5,x
+        sta song3+1
+        lda songlen,x
+        sta slen
+        lda songspd,x
+        sta speed
+        lda #0
+        sta mstep
+        lda #1
+        sta mtick
+        lda card
+        beq @none
+        cli
+@none:  rts
+songs0: .byte <waltz,<polka
+songs1: .byte >waltz,>polka
+songs2: .byte <waltz2,<polka2
+songs3: .byte >waltz2,>polka2
+songs4: .byte <waltz3,<polka3
+songs5: .byte >waltz3,>polka3
+songlen: .byte 96,128
+songspd: .byte 11,7
+sound0: lda #$ff
+        sta $c402
+        sta $c403
+        sta $c482
+        sta $c483
+        lda #0
+        sta $c400
+        sta $c480
+        lda #4
+        sta $c400
+        sta $c480
+        ldy #7
+        lda #$38
+        jsr ay0
+        ldy #7
+        lda #$1c                ; vpravo ozvěna, efekt a šum
+        jmp ay1
+sing:   dec mtick
+        bne @fade
+        lda speed
+        sta mtick
+        ldy mstep
+        lda (song),y
+        beq @m2
+        tax
+        ldy #0
+        lda notelo,x
+        jsr ay0
+        lda notelo,x
+        ldy #0
+        jsr ay1
+        lda notehi,x
+        ldy #1
+        jsr ay0
+        lda notehi,x
+        ldy #1
+        jsr ay1
+        lda #13
+        sta vol
+@m2:    ldy mstep
+        lda (song2),y
+        beq @m3
+        tax
+        lda notelo,x
+        ldy #2
+        jsr ay0
+        lda notehi,x
+        ldy #3
+        jsr ay0
+        lda #9
+        sta vol+1
+@m3:    ldy mstep
+        lda (song3),y
+        beq @next
+        tax
+        lda notelo,x
+        ldy #4
+        jsr ay0
+        lda notehi,x
+        ldy #5
+        jsr ay0
+        lda #13
+        sta vol+2
+@next:  inc mstep
+        lda mstep
+        cmp slen
+        bne @out
+        lda #0
+        sta mstep
+@fade:  lda frame
+        and #3
+        bne @out
+        ldx #2
+@f:     lda vol,x
+        beq @z
+        dec vol,x
+@z:     dex
+        bpl @f
+@out:   lda vol
+        ldy #8
+        jsr ay0
+        lda vol+1
+        ldy #9
+        jsr ay0
+        lda vol+2
+        ldy #10
+        jsr ay0
+        lda vol
+        lsr
+        ldy #8
+        jsr ay1
+        lda fxl                 ; efekt
+        beq @still
+        dec fxl
+        lda fxlo
+        beq @noise
+        clc
+        adc fxd
+        sta fxlo
+        ldy #2
+        jsr ay1
+        lda #0
+        ldy #3
+        jsr ay1
+        lda fxl
+        cmp #12
+        bcc @v
+        lda #12
+@v:     ldy #9
+        jsr ay1
+@noise: lda fxn
+        beq @out2
+        ldy #6
+        jsr ay1
+        lda fxl
+        cmp #11
+        bcc @n
+        lda #11
+@n:     ldy #10
+        jmp ay1
+@out2:  rts
+@still: lda #0
+        ldy #9
+        jsr ay1
+        lda #0
+        ldy #10
+        jmp ay1
+ay0:    sty $c401
+        ldy #7
+        sty $c400
+        ldy #4
+        sty $c400
+        sta $c401
+        ldy #6
+        sty $c400
+        ldy #4
+        sty $c400
+        rts
+ay1:    sty $c481
+        ldy #7
+        sty $c480
+        ldy #4
+        sty $c480
+        sta $c481
+        ldy #6
+        sty $c480
+        ldy #4
+        sty $c480
+        rts
+times20: .byte 0,20,40,60,80,100,120,140,160,180,200
+;DATA

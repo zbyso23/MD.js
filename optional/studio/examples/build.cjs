@@ -146,4 +146,5 @@ int main(void) {
 `;
 for(const t in out)out[t].push({title:'Prázdný program',project:{format:'mdjs-studio8-project',version:1,target:t,name:'PROGRAM',asm:EMPTY[t],c:t==='dream'?EMPTY_C:CLEAN[t]?EMPTY_BIG:'',sprites:[],...(CLEAN[t]?{palette:PALETTE}:{}),breaks:[],breaksC:[]}});
 for(const t in CLEAN)out[t].push({title:'Čistý assembler',project:{format:'mdjs-studio8-project',version:1,target:t,name:'PROGRAM',asm:CLEAN[t],c:'',sprites:[],palette:PALETTE,breaks:[],breaksC:[]}});
+out.apple2.push({title:'HONZA Z BEROUNA (celá hra)',project:{format:'mdjs-studio8-project',version:1,target:'apple2',name:'HONZA',asm:require('../../apple2/honza/build.cjs').game,c:'',sprites:[],breaks:[],breaksC:[]}});
 fs.writeFileSync(path.join(__dirname,'../Examples.js'),`/* The same example for every machine of the studio, GPL-3.0-only. Source: examples/ */\n(function(r){r.MDStudioExamples=${JSON.stringify(out)};if(typeof module!=='undefined'&&module.exports)module.exports=r.MDStudioExamples;})(typeof window!=='undefined'?window:globalThis);\n`);console.log('examples',Object.keys(out).join());

@@ -1,0 +1,17 @@
+13 rrrrrrrrru..rrrrrrrrrrrrrr.
+14 rrrrrrrrrrrrrrrrrrrrrrr.
+15 rr.r.R....u.....rrrru......rr.
+16 rrrru.u....ur...ru....u....rr......r
+17 rrru....rrrrrrrrrrrrrrr
+9 ru..u...rrrrrrrrrrrrrrrrrr.
+10 rrrrrrrrr.rrrrr.ll....rrrrrrr.llllll.l.uru....rrrrrrrr.
+11 rrrrrrrrrrrrrrrrrrrrru.l...u....uuuuuuu
+8 uu.R...ur.u...lR.....lu.....lll.llll
+7 llllllu.....l.rrrrr.ddddddr.rrrrrrr....lllllu.u....lllu.....llll.
+6 lllu.....llll.lllu.u....uuuuu
+3 uurrr..ll.ur.u...rrrru.....rru.....r
+4 ru.....ru...........rrrrrrrrrr.uuuuuuuuRrrrr.
+5 r.rR....rrrrru.u....uuuuu
+2 uulllllu..ll.R..ll.rR..rrrrrrrrrrrrrrrr.lR..llu..u...llllllllllllllll
+1 llllll..rr....rr..llll...llllllllllllllllll.rR..rrrrrudl.u...l.lllu....ll
+0 ..rlR.......lllllllx..lllllu.....u....rx...R.......r.rrrr.lx..lllllllllll.rx..rx..lRdr..rrrrrrrrr..llx...R.....lu.....rrrx.

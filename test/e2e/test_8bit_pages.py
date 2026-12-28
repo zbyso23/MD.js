@@ -46,6 +46,11 @@ def apple2(page,url,label):
     f.locator('select').first.select_option('colour');f.locator('button',has_text='Naše demo').first.click();page.wait_for_timeout(8000);check(label+' Apple IIe: demo runs with sound',f.evaluate("__peak>0.05&&new Set(__apple2.machine.pixels).size>=8"),'peak %.2f, %s'%(f.evaluate('__peak'),f.locator('.m68-lights').inner_text()));page.locator('body').screenshot(path='/tmp/a2-page.png')
     f.locator('select').first.select_option('green');page.wait_for_timeout(1500);f.locator('button',has_text='⏏').first.click();f.locator('button',has_text='Reset').first.click();page.wait_for_timeout(3000);f.locator('.m68-screen').click()
     page.keyboard.type('print "ahoj+";6*7',delay=70);page.keyboard.press('Enter',delay=70);page.wait_for_timeout(700);text=f.evaluate(A2TEXT);check(label+' Apple IIe: typing in BASIC on the green screen','AHOJ+42' in text and f.evaluate("new Set(__apple2.machine.pixels).size===2"),text.strip()[-90:])
+    f.locator('select').first.select_option('colour');f.locator('button',has_text='HONZA').first.click();page.wait_for_timeout(12500);page.keyboard.press('Space',delay=700);page.wait_for_timeout(1500);room=f.evaluate('__apple2.machine.main[0x8b]')
+    for _ in range(16):
+        page.keyboard.press('Space',delay=300);page.wait_for_timeout(2600)
+        if f.evaluate('__apple2.machine.main[0x8b]')==13:break
+    x=f.evaluate('__apple2.machine.main[0x80]');page.wait_for_timeout(900);page.keyboard.down('ArrowRight');page.wait_for_timeout(1100);page.keyboard.up('ArrowRight');check(label+' Apple IIe: Honza runs from the arrows',room==12 and f.evaluate('__apple2.machine.main[0x8b]')==13 and f.evaluate('__apple2.machine.main[0x80]')>x+10,(room,x,f.evaluate('__apple2.machine.main[0x80]')));page.locator('body').screenshot(path='/tmp/honza-page.png')
 with sync_playwright() as p:
     b=p.chromium.launch(executable_path=EXE,args=['--no-sandbox','--autoplay-policy=no-user-gesture-required']);page=b.new_page(viewport={'width':1280,'height':950});page.on('pageerror',lambda e:errors.append(str(e)))
     c64(page,(ROOT/'optional/c64/index.html').as_uri(),'page');page.screenshot(path='/tmp/c64page.png')
