@@ -8,6 +8,8 @@
 | Amiga 500 | první verze | AROS |
 | Commodore 64 | čeká | MEGA65 Open ROMs (LGPL-3.0-or-later) |
 | Atari 130XE | hotovo: ANTIC, GTIA, POKEY, 128 KB, hra SOUMRAK; chybí skutečná mechanika a velké cartridge | AltirraOS XL a Altirra BASIC (Avery Lee, volná kopie se zachováním poznámky) |
+| Apple IIe | hotovo: 65C02, 128 KB, všechny režimy, Disk II po bitech se zápisem, Mockingboard, demo ULTRA; zbývá vyzkoušet komerční hry (laťka: Prince of Persia), 3,5" a pevný disk | OpenII 1.0.7 (MIT), ROM řadiče vlastní |
+| BBC Micro | později | žádná svobodná ROM se nenašla, šlo by to s vlastním malým systémem |
 | Atari 7800 | čeká | ROM nepotřebuje; místo loga vlastní úvod „MD.js ULTRA“ s duhou po řádcích |
 
 ## Další kroky
@@ -23,6 +25,6 @@ Vlastní rozšíření na dvířkách v boku konzole: 68000, 128 KB, dva POKEY, 
 
 ## Společné studio
 
-Hotovo v `optional/studio/`: ZX, C64, Atari 130XE, 7800, Dream, Atari ST/STE a Amiga. Editor, assembler 6502, Z80 a 68000, C pro 68000, debugger obou procesorů, sprity a palety, paměť, čas řádků, seznam pásů MARIE, projekty v JSON a export `.tap`, `.prg`, `.xex`, `.a78`, `.bin`, `.st`, `.adf`. Snapshoty stavu stroje v JSON u všech emulátorů.
+Hotovo v `optional/studio/`: ZX, C64, Atari 130XE, Apple IIe, 7800, Dream, Atari ST/STE a Amiga. Editor, assembler 6502, Z80 a 68000, C pro 68000, debugger obou procesorů, sprity a palety, paměť, čas řádků, seznam pásů MARIE, projekty v JSON a export `.tap`, `.prg`, `.xex`, `.dsk`, `.a78`, `.bin`, `.st`, `.adf`. Snapshoty stavu stroje v JSON u všech emulátorů.
 
 Dál: céčko i pro 6502 a Z80, znakové sady a mapy, režimy 160B a 320B až D, editor zvuků, digitální podpis cartridge pro skutečnou 7800, cizí volné hry k vyzkoušení emulátorů.

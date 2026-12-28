@@ -8,13 +8,14 @@ const pad=(rows,w)=>rows.map(r=>r.slice(0,w).padEnd(w,'0')),one=(rows,f)=>rows.m
 const star8=['00011000','00011000','00111100','00111100','11111111','11111111','01111110','01111110','00111100','00111100','01111110','01111110','01100110','11100111','11000011','10000001'];
 const hollow=one(SHIP,c=>c>1);
 const SPRITES={zx:[S('hrac','1bit',[5],hollow),S('hvezda','1bit',[6],one(STAR,c=>c>0))],c64:[S('hrac','multi',[6,14,1],pad(half(SHIP).map(r=>'00'+r),12)),S('hvezda','hires',[7],pad(one(STAR,c=>c>0).map(r=>'0000'+r),24))],atari8:[S('hrac','player',[0x9c],hollow),S('hvezda','player',[0x1e],star8)],
+ apple2:[S('hrac','hgr',[5],['00000011000000', '00000111100000', '00000100100000', '00001100110000', '00001100110000', '00011111111000', '00111111111100', '00110111101100', '01110111101110', '11100111100111', '11000111100011', '10000111100001', '10001100110001', '00001100110000', '00000111100000', '00000011000000']),S('hvezda','hgr',[4],['00000011000000', '00000011000000', '00000111100000', '00000111100000', '00001111110000', '11111111111111', '01111111111110', '00111111111100', '00011111111000', '00011111111000', '00111111111100', '00111100111100', '01111000011110', '01110000001110', '11000000000011', '10000000000001'])],
  a7800:[S('hrac','160A',[0x0f,0x98,0x94],SHIP),S('hvezda','160A',[0x0f,0x1d,0x18],STAR)]};
 SPRITES.dream=[...SPRITES.a7800,S('jiskra','160A',[0x4a,0x4d,0x0f],['0110','1221','2332','2332','1221','0110'])];
 // 32x32 in sixteen colours: the small shapes smoothed to twice the size and shaded
 const twice=rows=>{const g=(x,y)=>(rows[y]||'')[x]||'0',o=[];for(let y=0;y<rows.length;y++){let a='',b='';for(let x=0;x<rows[0].length;x++){const p=g(x,y),A=g(x,y-1),B=g(x+1,y),C=g(x-1,y),D=g(x,y+1);a+=(C===A&&C!==D&&A!==B?A:p)+(A===B&&A!==C&&B!==D?B:p);b+=(D===C&&D!==B&&C!==A?C:p)+(B===D&&B!==A&&D!==C?D:p);}o.push(a,b);}return o;},shade=(rows,f)=>twice(rows).map((r,y)=>[...r].map((c,x)=>c==='0'?'0':f(+c,x,y).toString(16)).join(''));
 const BIG=[S('hrac','bob',[],shade(SHIP,(c,x,y)=>c===1?(y>25?(y&1?7:13):y<12?1:2):c===3?6:Math.max(2,Math.min(5,2+Math.round(y/12+Math.abs(x-15.5)/9))))),S('hvezda','bob',[],shade(STAR,(c,x,y)=>{const d=Math.hypot(x-15.5,y-15.5);return c===3?12:c===1&&d<4?1:Math.max(8,Math.min(11,8+Math.round(d/5+(y-15)/14)));}))];
 SPRITES.st=SPRITES.amiga=BIG;const PALETTE=[0x000,0xfff,0xacf,0x7af,0x48e,0x25b,0x137,0xfd4,0xffa,0xfe5,0xfc2,0xe90,0x850,0xf50,0xf9d,0xfff];
-const ALL=[['zx','zx.z80'],['c64','c64.a65'],['atari8','atari8.a65'],['a7800','a7800.a65'],['dream','dream.a65','dream.c'],['st','st.s','big.c'],['amiga','amiga.s','big.c']],out={};
+const ALL=[['zx','zx.z80'],['c64','c64.a65'],['atari8','atari8.a65'],['apple2','apple2.a65'],['a7800','a7800.a65'],['dream','dream.a65','dream.c'],['st','st.s','big.c'],['amiga','amiga.s','big.c']],out={};
 for(const [t,a,c] of ALL)out[t]=[{title:'Chytej hvězdy',project:{format:'mdjs-studio8-project',version:1,target:t,name:'HVEZDY',asm:source(a),c:c?read(c).replace('/*RULES*/\n',read('rules.c')):'',sprites:SPRITES[t],...(t==='st'||t==='amiga'?{palette:PALETTE}:{}),breaks:[],breaksC:[]}}];
 const EMPTY={
 zx:`; prázdný program pro ZX Spectrum: mění barvu okraje
@@ -42,6 +43,14 @@ start:  lda 20                  ; hodiny systému
 @wait:  cmp 20
         beq @wait
         inc $02c8
+        jmp start
+`,apple2:`; prázdný program pro Apple IIe: běhá znakem po obrazovce
+*= $6000
+start:  bit $c019               ; počkat na konec viditelné části
+        bmi start
+        inc $0400
+@wait:  bit $c019               ; a na začátek dalšího obrazu
+        bpl @wait
         jmp start
 `,a7800:`; prázdný program pro Atari 7800: mění barvu pozadí
 color   = $80

@@ -9,7 +9,7 @@ def check(n,ok,info=''):
     if not ok:failed.append(n)
 with sync_playwright() as p:
     b=p.chromium.launch(executable_path=EXE,args=['--no-sandbox','--autoplay-policy=no-user-gesture-required'])
-    for d,name in (('c64','c64'),('atari8','xe'),('a7800','a7800'),('atari','atari'),('amiga','amiga')):
+    for d,name in (('c64','c64'),('atari8','xe'),('apple2','apple2'),('a7800','a7800'),('atari','atari'),('amiga','amiga')):
         c=b.new_context(accept_downloads=True);g=c.new_page();g.on('pageerror',lambda e:errors.append(str(e)[:200]));url=(ROOT/f'optional/{d}/index.html').as_uri();g.goto(url);g.wait_for_function(f'window.__{name}&&__{name}.running');g.wait_for_timeout(9000 if d in('atari','amiga') else 5000)
         with g.expect_download() as f:g.click('button:has-text("Uložit stav")')
         file=f'/tmp/{f.value.suggested_filename}';f.value.save_as(file);o=json.load(open(file));check(d+': file',o['format']=='mdjs-snapshot' and o['media'][0]['data'],list(o));print('     ',os.path.getsize(file)//1024,'KB')

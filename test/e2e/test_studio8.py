@@ -23,7 +23,7 @@ with sync_playwright() as p:
                     if x.evaluate('!!(window.__studio8&&__studio8.page&&__studio8.page.running)'):f=x
                 except Exception:pass
             if f:break
-        for t,sub in (('zx','xor16'),('c64','draw'),('atari8','draw'),('a7800','draw'),('dream','')):
+        for t,sub in (('zx','xor16'),('c64','draw'),('atari8','draw'),('apple2','draw'),('a7800','draw'),('dream','')):
             k=label+t+': ';f.click(f'button[data-id={t}]');check(k+'example runs',until(g,f,f"__studio8.target==='{t}'&&__studio8.page.running&&new Set(__studio8.page.machine.pixels).size>=5"),f.inner_text('.c68-message'))
             if t=='dream':continue
             src=f.evaluate('__studio8.asm.text.value').split('\n');call=next(i for i,l in enumerate(src) if l.strip().startswith(('jsr '+sub,'call '+sub)) and i>next(j for j,m in enumerate(src) if m.startswith('main:')))+1 if t!='zx' else next(i for i,l in enumerate(src) if l.strip()=='call score')+1
@@ -35,7 +35,7 @@ with sync_playwright() as p:
             check(k+'single steps',f.evaluate("__studio8.paused==='asm'") and f.evaluate('__studio8.line()')>inside,f.evaluate('__studio8.line()'))
             f.click(f'#s8-panel-asm .c68-gutter button:nth-child({call})');f.click('.s8-work button:has-text("Pokračovat")');g.wait_for_timeout(700);check(k+'runs on',f.evaluate('__studio8.page.running&&!__studio8.paused'))
             f.click('#s8-tab-mem');g.wait_for_timeout(500);check(k+'memory',len(f.inner_text('.s8-dump').split('\n'))>=16)
-            if t!='zx':check(k+'time of the lines','nejplnější' in f.inner_text('.s8-mem') and '(0 %)' not in f.inner_text('.s8-mem'))
+            if t not in('zx','apple2'):check(k+'time of the lines','nejplnější' in f.inner_text('.s8-mem') and '(0 %)' not in f.inner_text('.s8-mem'))
             f.click('#s8-tab-asm')
         k=label+'dream: ';f.click('#s8-tab-c');src=f.evaluate('__studio8.cee.text.value').split('\n');line=src.index('    game();')+1;f.click(f'#s8-panel-c .c68-gutter button:nth-child({line})');f.click('button:has-text("Přeložit a spustit")');check(k+'breakpoint in C',until(g,f,"__studio8.paused==='c'") and f.evaluate('__studio8.line()')==line,f.inner_text('.c68-message'))
         v=f.inner_text('.c68-vars');check(k+'variables of C','ship' in v and 'px' in v,v[:300]);f.click('button:has-text("Dovnitř")');until(g,f,"__studio8.paused==='c'");got=f.evaluate('__studio8.line()');check(k+'into the function','game' in src[got-2]+src[got-1] or 'joy()' in src[got-1],got)

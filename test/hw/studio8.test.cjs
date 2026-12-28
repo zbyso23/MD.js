@@ -3,9 +3,9 @@
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),zlib=require('node:zlib');
 const R=path.join(__dirname,'../..'),O=R+'/optional/',{loadZ80}=require('./z80-harness.cjs'),un=f=>new Uint8Array(zlib.gunzipSync(Buffer.from(require(O+f),'base64')));
 const Z=require(O+'m6502/MD-AZ80.js'),T=require(O+'studio/Targets.js'),EX=require(O+'studio/Examples.js'),ZX=require(O+'studio/ZX-Machine.js'),rom=new Uint8Array(fs.readFileSync(R+'/zx/roms/zx48.rom')),font=rom.subarray(0x3d00,0x3f00),Z80=loadZ80(R+'/zx/vendor/Z80-mdzx.js');
-const make={zx:()=>new ZX.Spectrum({rom,Z80}),c64:()=>{const r=un('c64/C64-ROM.js');return new (require(O+'c64/C64-Machine.js').C64)({basic:r.subarray(0,8192),kernal:r.subarray(8192,16384),chars:r.subarray(16384)});},atari8:()=>{const r=un('atari8/XE-ROM.js');return new (require(O+'atari8/XE-Machine.js').AtariXE)({os:r.subarray(0,16384),basic:r.subarray(16384)});},a7800:()=>new (require(O+'a7800/A7800-Machine.js').Atari7800)({}),dream:()=>{const m=make.a7800();new (require(O+'a7800/Dream.js').Dream)(m);m.reset();return m;}};
-const start=(id,p)=>{const b=T.build(p,font),m=make[id]();if(m.media)m.media(b.file,'P.'+b.target.ext);else m.insert(0,b.file,'P.A78');return {b,m};},run=(m,n,each)=>{let loud=0;for(let i=0;i<n;i++){if(each)each();m.runFrame();for(const v of m.takeAudio()[0])loud=Math.max(loud,Math.abs(v));}return loud;};
-const read={zx:(m,b,a)=>m.mem[a],c64:(m,b,a)=>m.ram[a],atari8:(m,b,a)=>m.ram[a],a7800:(m,b,a)=>m.peek(a)};
+const make={zx:()=>new ZX.Spectrum({rom,Z80}),c64:()=>{const r=un('c64/C64-ROM.js');return new (require(O+'c64/C64-Machine.js').C64)({basic:r.subarray(0,8192),kernal:r.subarray(8192,16384),chars:r.subarray(16384)});},atari8:()=>{const r=un('atari8/XE-ROM.js');return new (require(O+'atari8/XE-Machine.js').AtariXE)({os:r.subarray(0,16384),basic:r.subarray(16384)});},apple2:()=>require(O+'apple2/Apple2-Machine.js').create(un('apple2/Apple2-ROM.js')),a7800:()=>new (require(O+'a7800/A7800-Machine.js').Atari7800)({}),dream:()=>{const m=make.a7800();new (require(O+'a7800/Dream.js').Dream)(m);m.reset();return m;}};
+const start=(id,p)=>{const b=T.build(p,font),m=make[id]();if(m.media)m.media(b.file,'P.'+b.target.ext);else m.insert(0,b.file,'P.'+b.target.ext);return {b,m};},run=(m,n,each)=>{let loud=0;for(let i=0;i<n;i++){if(each)each();m.runFrame();for(const v of m.takeAudio()[0])loud=Math.max(loud,Math.abs(v));}return loud;};
+const read={zx:(m,b,a)=>m.mem[a],c64:(m,b,a)=>m.ram[a],atari8:(m,b,a)=>m.ram[a],apple2:(m,b,a)=>m.main[a],a7800:(m,b,a)=>m.peek(a)};
 test('Z80 assembler: every form equals the output of z80asm; labels, words of other assemblers, errors with lines',()=>{
  const forms=fs.readFileSync(__dirname+'/z80asm-forms.txt','utf8').trim().split('\n');assert.ok(forms.length>650);for(const f of forms){const i=f.indexOf(' ');assert.equal(Buffer.from(Z.assemble(f.slice(i)).image).toString('hex'),f.slice(0,i),f);}
  const r=Z.assemble("size equ 3\n org 0x8000\nx: ds size,1\n@a: djnz @a\n db \"ab\",'c'\n dw x\ny: ld a,(ix-size)\n ex af,af' ; konec");assert.equal(r.origin,0x8000);assert.equal(Buffer.from(r.image).toString('hex'),'01010110fe6162630080dd7efd08');
@@ -32,12 +32,12 @@ test('ST, STE and Amiga: C with assembler, the game runs from its own disk, joys
  const s=T.build({...p,asm:'f: move.l 4(sp),d0\n add.l 8(sp),d0\n rts\n .palette\nq: .sprite a,1\n dc.w a_w,a_h',c:'int f(int a,int b);int main(void){return f(palette[1],2);}',sprites:[{name:'a',w:16,h:1,mode:'bob',colors:[],rows:['1f00000000000008']}],palette:Array(16).fill(0x123)},font).asm,i=[...s.image];assert.deepEqual(i.slice(10,12),[0x08,0x19]);assert.deepEqual(i.slice(42),[0xc0,1,0,0,0xc0,0,0,0,0x40,0,0,0,0x40,0,0,0,0x40,1,0,0,0,16,0,1]);
 });
 test('the same game on every machine with one source of rules on the 6502: catch, miss, joystick, sound, score',()=>{
- const core=fs.readFileSync(O+'studio/examples/core.a65','utf8');for(const id of ['c64','atari8','a7800'])assert.ok(EX[id][0].project.asm.includes(core),id+' has the shared rules');
- for(const id of ['zx','c64','atari8','a7800']){
+ const core=fs.readFileSync(O+'studio/examples/core.a65','utf8');for(const id of ['c64','atari8','apple2','a7800'])assert.ok(EX[id][0].project.asm.includes(core),id+' has the shared rules');
+ for(const id of ['zx','c64','atari8','apple2','a7800']){
   const {b,m}=start(id,EX[id][0].project),s=n=>b.asm.symbols.get(n),g=a=>read[id](m,b,a);run(m,320);const z=id==='zx',px=z?s('things'):s('px'),star=i=>z?[s('stars')+i*6,s('stars')+i*6+1]:[s('sx')+i,s('sy')+i],score=()=>z?(g(s('tens'))-48)*10+g(s('ones'))-48:g(s('tens'))*10+g(s('ones'));
   let best=0,loud=0;loud=run(m,1500,()=>{ // a pilot that runs under the lowest star
    let t=[0,-1];for(let i=0;i<3;i++){const [x,y]=star(i).map(g);if(y>t[1]&&y<172)t=[x,y];}const d=t[0]-g(px);m.joystick(1,d>2?8:d<-2?4:0);best=Math.max(best,score());});
-  assert.ok(best>=8,`${id}: the pilot caught ${best}`);assert.ok(loud>0.05,id+' plays');m.joystick(1,4);run(m,200);assert.ok(g(px)<4,id+' goes left');m.joystick(1,8);run(m,200);assert.ok(g(px)>=(z?235:140),id+' goes right');m.joystick(1,0);run(m,1500);assert.ok(score()<best,id+': missed stars cost points');assert.ok(new Set(m.pixels).size>=6);assert.ok(!m.cpu.halted);
+  assert.ok(best>=8,`${id}: the pilot caught ${best}`);assert.ok(loud>0.05,id+' plays');m.joystick(1,4);run(m,200);assert.ok(g(px)<4,id+' goes left');m.joystick(1,8);run(m,200);assert.ok(g(px)>=(z?235:140),id+' goes right');m.joystick(1,0);run(m,1500);assert.ok(score()<best,id+': missed stars cost points');assert.ok(new Set(m.pixels).size>=(id==='apple2'?5:6));assert.ok(!m.cpu.halted);
  }
 });
 test('Dream: C for the 68000 and the 6502 together, 60 pictures a second, stereo; library functions',()=>{
@@ -54,7 +54,7 @@ test('sprites in the format of each machine, constants, wrong names and sizes',(
 });
 test('output files: C64 with a line of BASIC, XEX, cartridge with vectors, limits; projects survive saving and reject rubbish',()=>{
  const c=T.build(EX.c64[1].project,font);assert.deepEqual([...c.file.subarray(0,2)],[1,8]);assert.equal(String.fromCharCode(...c.file.subarray(7,11)),'2064');assert.equal(c.file[2+0x810-0x801],0xad);const a=T.build(EX.a7800[1].project,font);assert.equal(a.rom.length,16384);assert.equal(a.rom[0x3ffd],0xc0);assert.equal(a.file.length,16512);
- for(const [id,asm,re] of [['c64','*=$0400\n nop',/0810/],['zx',' org 20000\n nop',/24000/],['atari8','*=$0100\n nop',/0700/],['a7800','*=$1000\n nop',/4000/],['dream','*=$8000\n nop',/C000/],['zx',' org 32768',/žádný program/]])assert.throws(()=>T.build({...EX[id][1].project,asm},font),re,id);
+ for(const [id,asm,re] of [['c64','*=$0400\n nop',/0810/],['zx',' org 20000\n nop',/24000/],['atari8','*=$0100\n nop',/0700/],['apple2','*=$0800\n nop',/0900/],['a7800','*=$1000\n nop',/4000/],['dream','*=$8000\n nop',/C000/],['zx',' org 32768',/žádný program/]])assert.throws(()=>T.build({...EX[id][1].project,asm},font),re,id);
  for(const id of Object.keys(EX))for(const e of EX[id]){const p=T.parse(JSON.parse(JSON.stringify(e.project)));assert.deepEqual(T.parse(JSON.parse(JSON.stringify(p))),p);assert.ok(T.build(p,font).file.length>10);}
  for(const bad of [null,{},{format:T.FORMAT,target:'x',asm:''},{format:T.FORMAT,target:'zx'},{format:T.FORMAT,target:'zx',asm:'',sprites:[{name:1}]}])assert.throws(()=>T.parse(bad),/není projekt/);
 });

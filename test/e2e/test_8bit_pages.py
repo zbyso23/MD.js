@@ -39,11 +39,19 @@ def xe(page,url,label):
     check(label+' 130XE: the fox runs with sound',f.evaluate("__xe.machine.ram[0x80]===1&&__peak>0.05&&__peak<0.8&&new Set(__xe.machine.pixels).size>=18"),'peak %.2f, %s'%(f.evaluate('__peak'),f.locator('.m68-lights').inner_text()));page.locator('body').screenshot(path='/tmp/xe-page.png')
     f.locator('button',has_text='⏏').first.click();f.locator('button',has_text='Reset').first.click();page.wait_for_timeout(4000);f.locator('.m68-screen').click()
     page.keyboard.type('?"ahoj+";6*7',delay=70);page.keyboard.press('Enter',delay=70);page.wait_for_timeout(700);text=f.evaluate(XETEXT);check(label+' 130XE: typing in BASIC','AHOJ+42' in text,text.strip()[-90:])
+A2TEXT="()=>{let s='';const r=__apple2.machine.main;for(let y=0;y<24;y++)for(let x=0;x<40;x++){const c=r[0x400+(y&7)*128+(y>>3)*40+x]&127;s+=String.fromCharCode(c<32?c+64:c);}return s;}"
+def apple2(page,url,label):
+    page.goto('about:blank');page.goto(url);f=frame(page,"typeof __apple2!=='undefined'&&!!__apple2.machine&&__apple2.running")
+    f.evaluate("()=>{window.__peak=0;const o=AudioBufferSourceNode.prototype.start;AudioBufferSourceNode.prototype.start=function(...a){for(const v of this.buffer.getChannelData(0))window.__peak=Math.max(window.__peak,Math.abs(v));return o.apply(this,a);}}")
+    f.locator('select').first.select_option('colour');f.locator('button',has_text='Naše demo').first.click();page.wait_for_timeout(8000);check(label+' Apple IIe: demo runs with sound',f.evaluate("__peak>0.05&&new Set(__apple2.machine.pixels).size>=8"),'peak %.2f, %s'%(f.evaluate('__peak'),f.locator('.m68-lights').inner_text()));page.locator('body').screenshot(path='/tmp/a2-page.png')
+    f.locator('select').first.select_option('green');page.wait_for_timeout(1500);f.locator('button',has_text='⏏').first.click();f.locator('button',has_text='Reset').first.click();page.wait_for_timeout(3000);f.locator('.m68-screen').click()
+    page.keyboard.type('print "ahoj+";6*7',delay=70);page.keyboard.press('Enter',delay=70);page.wait_for_timeout(700);text=f.evaluate(A2TEXT);check(label+' Apple IIe: typing in BASIC on the green screen','AHOJ+42' in text and f.evaluate("new Set(__apple2.machine.pixels).size===2"),text.strip()[-90:])
 with sync_playwright() as p:
     b=p.chromium.launch(executable_path=EXE,args=['--no-sandbox','--autoplay-policy=no-user-gesture-required']);page=b.new_page(viewport={'width':1280,'height':950});page.on('pageerror',lambda e:errors.append(str(e)))
     c64(page,(ROOT/'optional/c64/index.html').as_uri(),'page');page.screenshot(path='/tmp/c64page.png')
     if (ROOT/'index-ultra.html').exists():c64(page,(ROOT/'index-ultra.html').as_uri()+'#optional/c64/index.html','index-ultra')
     a7800(page,(ROOT/'optional/a7800/index.html').as_uri(),'page');a7800(page,(ROOT/'index-ultra.html').as_uri()+'#optional/a7800/index.html','index-ultra')
     xe(page,(ROOT/'optional/atari8/index.html').as_uri(),'page');xe(page,(ROOT/'index-ultra.html').as_uri()+'#optional/atari8/index.html','index-ultra')
+    apple2(page,(ROOT/'optional/apple2/index.html').as_uri(),'page');apple2(page,(ROOT/'index-ultra.html').as_uri()+'#optional/apple2/index.html','index-ultra')
     b.close()
 check('no page errors',not errors,errors[:3]);sys.exit(bool(failed))

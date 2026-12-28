@@ -1,0 +1,315 @@
+; CHYTEJ HVĚZDY · Apple IIe
+; Žádné sprity ani přerušení: 65C02 kreslí všechno do skryté stránky hi-res a při zatemnění ji ukáže.
+; Bajt má jen sedm bodů, proto je každý obrázek uložený čtyřikrát, pokaždé jinak posunutý.
+; Reproduktor umí jen cvaknout. Tón hraje kreslení samo: každých pár řádků cvakne.
+;VARS
+page    = $8e                   ; $20 nebo $40, kam se kreslí
+line    = $8f
+left    = $90                   ; zbývá řádků obrázku
+column  = $91
+masks   = $92                   ; barva pro sudý a lichý sloupec
+top     = $94                   ; nejvyšší bit vybírá dvojici barev
+number  = $95
+clicks  = $96
+stick   = $97
+p       = $98                   ; adresa řádku
+rowlo   = $0900                 ; tabulky adres, připraví je start
+rowhi   = $0a00
+olds    = $0b00                 ; kde co stálo: sloupce, řádky, pro každou stránku zvlášť
+*= $6000
+start:  sei
+        cld
+        ldx #$ff
+        txs
+        sta $c000               ; obyčejná paměť a 40 sloupců
+        sta $c00c
+        jsr tables
+        lda #$20                ; smazat obě stránky
+        sta p+1
+        lda #0
+        sta p
+        tay
+        ldx #$40
+@clear: sta (p),y
+        iny
+        bne @clear
+        inc p+1
+        dex
+        bne @clear
+        ldx #15
+@old:   sta olds,x
+        dex
+        bpl @old
+        lda $c057               ; hi-res, bez textu
+        lda $c052
+        lda $c050
+        lda #$40
+        sta page
+        lda #1
+        sta seed
+        jsr init
+main:   jsr game
+        jsr beep
+        jsr draw
+        jsr show
+        jmp main
+
+show:   bit $c019               ; počkat na zatemnění
+        bmi show
+        lda page                ; ukázat hotovou stránku a kreslit do té druhé
+        cmp #$40
+        beq @second
+        lda $c054
+        lda #$40
+        sta page
+        rts
+@second: lda $c055
+        lda #$20
+        sta page
+        rts
+
+read_joy: lda stick             ; páčku přečte kreslení cestou
+        rts
+
+beep:   lda sound
+        beq @quiet
+        dec sound
+        ldx pitch
+        lda tones,x
+@quiet: sta tone+1
+        rts
+tones:  .byte 3,9               ; po kolika řádcích cvaknout
+
+; ==== kreslení
+draw:   lda $c070               ; páčka: čím víc doprava, tím déle trvá, než časovač doběhne
+        jsr score
+        lda #0
+        bit $c064
+        bmi @notleft            ; doběhl hned: vlevo
+        lda #4
+@notleft: sta stick
+        ldx #3
+@erase: jsr erase
+        cpx #3
+        bne @more
+        bit $c064               ; ještě pořád běží: vpravo
+        bpl @more
+        lda #8
+        sta stick
+@more:  dex
+        bpl @erase
+        ldx #3
+@paint: jsr paint
+        dex
+        bpl @paint
+        rts
+
+slot:   stx number              ; Y = číslo místa v tabulce olds pro tuhle stránku
+        lda page
+        and #$40
+        lsr
+        lsr
+        lsr
+        lsr
+        ora number
+        tay
+        rts
+
+erase:  jsr slot
+        lda olds,y
+        sta column
+        lda olds+8,y
+        tax
+        lda #16
+        sta left
+@row:   lda rowlo,x
+        ora column
+        sta p
+        lda rowhi,x
+        ora page
+        sta p+1
+        lda #0
+        tay
+        sta (p),y
+        iny
+        sta (p),y
+        iny
+        sta (p),y
+        iny
+        sta (p),y
+        iny
+        sta (p),y
+        inx
+        dec left
+        bne @row
+        ldx number
+        rts
+
+paint:  jsr slot
+        lda #PLAYER_Y
+        cpx #0
+        beq @y
+        lda sy-1,x
+@y:     sta line
+        sta olds+8,y
+        lda px,x                ; px, sx, sx+1, sx+2 leží za sebou; čtyři body hry jsou jeden bajt
+        lsr
+        lsr
+        sta column
+        sta olds,y
+        lsr                     ; lichý sloupec má barvy obráceně
+        lda #0
+        rol
+        cpx #0
+        beq @ship
+        ora #2
+@ship:  tay
+        lda colors,y
+        sta masks
+        lda colors+4,y
+        sta masks+1
+        lda px,x
+        and #3
+        cpx #0
+        beq @which
+        ora #4
+@which: tay
+        lda shapelo,y
+        ldx #4                  ; pětkrát stejná adresa do smyčky
+        sta from0+1
+        sta from1+1
+        sta from2+1
+        sta from3+1
+        sta from4+1
+        lda shapehi,y
+        sta from0+2
+        sta from1+2
+        sta from2+2
+        sta from3+2
+        sta from4+2
+        lda #16
+        sta left
+        ldx #0
+row:    ldy line
+        lda rowlo,y
+        ora column
+        sta p
+        lda rowhi,y
+        ora page
+        sta p+1
+        ldy #0
+from0:  lda hrac,x
+        and masks
+        ora #$80                ; oranžová a modrá
+        sta (p),y
+        iny
+        inx
+from1:  lda hrac,x
+        and masks+1
+        ora #$80
+        sta (p),y
+        iny
+        inx
+from2:  lda hrac,x
+        and masks
+        ora #$80
+        sta (p),y
+        iny
+        inx
+from3:  lda hrac,x
+        and masks+1
+        ora #$80
+        sta (p),y
+        iny
+        inx
+from4:  lda hrac,x
+        and masks
+        ora #$80
+        sta (p),y
+        inx
+tone:   lda #0                  ; hraje se?
+        beq @quiet
+        dec clicks
+        bpl @quiet
+        sta clicks
+        sta $c030
+@quiet: inc line
+        dec left
+        bne row
+        ldx number
+        rts
+
+score:  lda tens                ; číslice do posledních sloupců, tam nic nelétá
+        ldy #37
+        jsr digit
+        lda ones
+        iny
+digit:  asl
+        asl
+        asl
+        tax
+        lda #0
+        sta p
+        lda page
+@row:   sta p+1
+        lda digits,x
+        sta (p),y
+        inx
+        lda p+1
+        clc
+        adc #4
+        pha
+        and #$1c
+        beq @done
+        pla
+        bne @row
+@done:  pla
+        rts
+
+tables: ldx #0                  ; řádek s bity aabbbccc leží na 0ppcccbb baaaa000: Woz tím ušetřil pár čipů
+@one:   txa
+        and #$c0                ; horní dva bity krát 40
+        lsr
+        sta p
+        lsr
+        lsr
+        ora p
+        sta p
+        txa
+        and #8
+        beq @even
+        lda #$80
+@even:  ora p
+        sta rowlo,x
+        txa
+        and #7
+        asl
+        asl
+        sta p
+        txa
+        lsr
+        lsr
+        lsr
+        lsr
+        and #3
+        ora p
+        sta rowhi,x
+        inx
+        cpx #192
+        bne @one
+        rts
+
+colors: .byte $55,$2a,$2a,$55   ; loď modrá, hvězda oranžová: první bajt pro sudý a lichý sloupec
+        .byte $2a,$55,$55,$2a   ; a druhý
+shapelo: .byte <hrac,<(hrac+80),<(hrac+160),<(hrac+240)
+        .byte <hvezda,<(hvezda+80),<(hvezda+160),<(hvezda+240)
+shapehi: .byte >hrac,>(hrac+80),>(hrac+160),>(hrac+240)
+        .byte >hvezda,>(hvezda+80),>(hvezda+160),>(hvezda+240)
+digits: .byte 28,34,50,42,38,34,28,0, 8,12,8,8,8,8,28,0
+        .byte 28,34,32,24,4,2,62,0, 62,32,16,24,32,34,28,0
+        .byte 16,24,20,18,62,16,16,0, 62,2,30,32,32,34,28,0
+        .byte 56,4,2,30,34,34,28,0, 62,32,16,8,4,4,4,0
+        .byte 28,34,34,28,34,34,28,0, 28,34,34,60,32,16,14,0
+;CORE
+hrac:   .sprite hrac
+hvezda: .sprite hvezda

@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="cs"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>MD.js Ultra · Apple IIe</title>
+<link rel="stylesheet" href="../m68k/Machine.css"><link rel="stylesheet" href="../../MD-Encyclopedia.css"></head>
+<body class="m68"><main class="m68-page"><a href="../../index.html">← MD.js Ultra</a><h1>Apple IIe</h1><p>65C02, 128 KB, všechny obrazové režimy i s barvami z televize, dvě mechaniky Disk II po jednotlivých bitech, reproduktor a Mockingboard. Systém i BASIC jsou svobodné OpenII.</p><div id="machine"></div>
+<p>🛠️ Chceš pro něj psát? <a href="../studio/index.html">Otevři studio pro osmibity</a>.</p>
+<details><summary>Jak na to</summary><ul><li><b>💾 Uložit stav</b> stáhne celý stroj i s disketami jako JSON. <b>📂 Načíst stav</b> pokračuje přesně od toho místa, klidně na jiném počítači. ROM v souboru není, jen její otisk.</li><li>Diskety (DSK, DO, PO, NIB, WOZ) vlož tlačítkem nebo přetažením, i zabalené v ZIP nebo GZ. Když hra chce druhou stranu, vlož ji do mechaniky 1 za běhu. Zápis na disketu funguje, změněnou si stáhneš tlačítkem <b>↓ Uložit</b>.</li><li>Hry tu žádné nejsou, vlož svoji vlastní disketu.</li><li>Vysuň disketu a dej <b>Reset</b>: naběhne BASIC.</li><li><b>Alt</b> nebo <b>F1</b> a <b>F2</b> jsou obě jablka, <b>Page Up</b> je Ctrl+Reset, <b>Caps Lock</b> přepíná malá písmena (po zapnutí píše velká, jak chce většina programů).</li><li>Gamepad je joystick s páčkou, jeho tlačítka jsou jablka. Bez gamepadu přepni klávesnici na joystick: šipky a mezerník.</li><li>Obrazovka: barevná, nebo zelená, jantarová a bílá. Na jednobarevné je ostrý text v 80 sloupcích.</li><li>Mechanika 3,5" a pevný disk tu nejsou. Vlastní ROM: 16 KB z Apple IIe, zůstane jen v téhle stránce.</li></ul></details></main>
+<script src="../m6502/M6502-Core.js"></script><script src="../m6502/M65C02-Core.js"></script><script src="Disk-II.js"></script><script src="Apple2-Machine.js"></script><script src="Apple2-Keys.js"></script><script src="../m68k/Machine-IO.js"></script><script src="../m68k/Machine-State.js"></script><script src="../m68k/Machine-Page.js"></script><script src="Apple2-ROM.js"></script><script src="Apple2-Demo.js"></script>
+<script>
+window.__apple2=MDMachinePage(document.getElementById('machine'),{
+ id:'apple2',title:'Apple IIe',keys:MDApple2Keys.KEYS,symbols:MDApple2Keys.SYMBOLS,fps:60,models:[['colour','Barevná obrazovka'],['green','Zelená obrazovka'],['amber','Jantarová obrazovka'],['white','Bílá obrazovka']].map(([id,label])=>({id,label,rom:()=>MDApple2Rom})),
+ ram:[{value:128,label:'128 KB'}],defaultRam:'128',joyLabel:'🕹 Šipky + mezerník = joystick',joyKeys:{Space:128,ControlRight:128},
+ create:o=>MDApple2.create(o.rom,{sampleRate:o.rate,monitor:o.model}),
+ accept:'.dsk,.do,.po,.nib,.woz,.zip,.gz',wanted:/\.(dsk|do|po|nib|woz)$/i,driveNames:['Mechanika 1:','Mechanika 2:'],portNames:['2','1'],insertHint:'Když se nic nestane, dej Reset.',light:m=>m.disk.motor?'💡 disk '+(m.disk.drive+1):'',
+ demo:MDApple2Demo,demoName:'ULTRA.DSK',midi:false,romLabel:'↑ Vlastní ROM',romSizes:[16384]
+});
+</script>
+<script src="../../MD-Encyclopedia-Data.js"></script><script src="../../MD-Encyclopedia.js"></script>
+</body></html>

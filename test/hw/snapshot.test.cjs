@@ -2,11 +2,12 @@
 /* Snapshots: a machine restored from text goes on exactly like the original, picture and sound included. GPL-3.0-only. */
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),zlib=require('node:zlib');
 const R=path.join(__dirname,'../..'),O=R+'/optional/',S=require(O+'m68k/Machine-State.js'),{loadZ80}=require('./z80-harness.cjs'),unpack=f=>new Uint8Array(zlib.gunzipSync(Buffer.from(fs.readFileSync(O+f,'utf8').match(/'([A-Za-z0-9+/=]{1000,})'/)[1],'base64')));
-const zx=new Uint8Array(fs.readFileSync(R+'/zx/roms/zx48.rom')),rom={c64:unpack('c64/C64-ROM.js'),atari8:unpack('atari8/XE-ROM.js'),st:unpack('atari/EmuTOS-192.js'),ste:unpack('atari/EmuTOS-256.js'),amiga:unpack('amiga/AROS-ROM.js')};
+const zx=new Uint8Array(fs.readFileSync(R+'/zx/roms/zx48.rom')),rom={c64:unpack('c64/C64-ROM.js'),atari8:unpack('atari8/XE-ROM.js'),apple2:unpack('apple2/Apple2-ROM.js'),st:unpack('atari/EmuTOS-192.js'),ste:unpack('atari/EmuTOS-256.js'),amiga:unpack('amiga/AROS-ROM.js')};
 const ST=o=>new (require(O+'atari/ST-Machine.js').STMachine)(o);
 const MACHINES={
  c64:{roms:[rom.c64],make:()=>new (require(O+'c64/C64-Machine.js').C64)({basic:rom.c64.subarray(0,8192),kernal:rom.c64.subarray(8192,16384),chars:rom.c64.subarray(16384)}),media:unpack('c64/C64-Demo.js'),name:'A.PRG'},
  atari8:{roms:[rom.atari8],make:()=>new (require(O+'atari8/XE-Machine.js').AtariXE)({os:rom.atari8.subarray(0,16384),basic:rom.atari8.subarray(16384)}),media:unpack('atari8/XE-Soumrak.js'),name:'A.XEX'},
+ apple2:{roms:[rom.apple2],make:()=>require(O+'apple2/Apple2-Machine.js').create(rom.apple2),media:unpack('apple2/Apple2-Demo.js'),name:'A.DSK'},
  a7800:{roms:[],make:()=>new (require(O+'a7800/A7800-Machine.js').Atari7800)({}),media:unpack('a7800/A7800-Demo.js'),name:'A.A78'},
  dream:{roms:[],make(){const m=MACHINES.a7800.make();new (require(O+'a7800/Dream.js').Dream)(m);m.reset();return m;},media:unpack('a7800/A7800-Soumrak.js'),name:'A.A78'},
  zx:{roms:[zx],make:()=>new (require(O+'studio/ZX-Machine.js').Spectrum)({rom:zx,Z80:loadZ80(R+'/zx/vendor/Z80-mdzx.js')}),media:null},

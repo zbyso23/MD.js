@@ -1,0 +1,135 @@
+; ROM karty Disk II ve slotu 6: najde stopu 0, načte první sektory a spustí je. Vlastní program, GPL-3.0-only.
+; Pevná místa, na která spoléhají zavaděče: znaky karty na $C601, $C603, $C605 a $C607, čtení sektoru $3D stopy $41 na adresu
+; ($26) od $C65C, číslo slotu krát 16 v $2B, tabulka diskových bajtů od $02D6+bajt a nuly na konci.
+Q6L     = $c08c
+low     = $0300                 ; dolní dvojice bitů
+value   = $02d6                 ; diskový bajt -> šest bitů
+*= $c600
+        ldx #$20                ; podle těchto čtyř bajtů se karta pozná
+        ldy #$00
+        ldx #$03
+        stx $3c
+        ldx #$16
+@try:   stx $3c                 ; platný bajt má dvě jedničky vedle sebe a nejvýš jednu dvojici nul
+        txa
+        asl
+        bit $3c
+        beq @bad
+        ora $3c
+        eor #$ff
+        and #$7e
+@zeros: bcs @bad                ; víc dvojic nul vedle sebe už mechanika nepřečte
+        lsr
+        bne @zeros
+        tya
+        sta value+128,x
+        iny
+@bad:   inx
+        bpl @try
+        jsr $ff58               ; kde jsem? z návratové adresy je vidět slot
+        tsx
+        lda $0100,x
+        asl
+        asl
+        asl
+        asl
+        sta $2b
+        tax
+        lda $c08a,x
+        lda $c089,x
+        ldy #$50                ; osmdesát půlkroků ven, pak hlava stojí na nule
+@step:  lda $c080,x
+        tya
+        and #3
+        asl
+        ora $2b
+        tax
+        lda $c081,x
+        lda #$56
+        jsr $fca8
+        dey
+        bpl @step
+        iny                     ; X už je zase číslo slotu
+        sty $26
+        sty $3d
+        sty $41
+        lda #8
+        sta $27
+        .res $c65c-*,$ea
+sector: clc                     ; C říká, jestli už sedí hlavička
+find:   php
+@first: jsr byte
+@again: cmp #$d5
+        bne @first
+        jsr byte
+        cmp #$aa
+        bne @again
+@three: jsr byte
+        plp
+        bcs @data
+        cmp #$96
+        bne sector
+        ldy #3                  ; svazek, stopa, sektor: každý ve dvou půlkách
+@field: sta $40
+        jsr byte
+        rol
+        sta $3c
+        jsr byte
+        and $3c
+        dey
+        bne @field
+        cmp $3d
+        bne sector
+        lda $40
+        cmp $41
+        bne sector
+        beq find                ; shoda nechala C nastavené
+@data:  cmp #$ad
+@wrong: bne sector
+        lda #0
+        ldy #$56
+@pairs: sty $3c
+@in1:   ldy Q6L,x
+        bpl @in1
+        eor value,y
+        ldy $3c
+        dey
+        sta low,y
+        bne @pairs
+@bytes: sty $3c
+@in2:   ldy Q6L,x
+        bpl @in2
+        eor value,y
+        ldy $3c
+        sta ($26),y
+        iny
+        bne @bytes
+@in3:   ldy Q6L,x
+        bpl @in3
+        eor value,y
+        bne @wrong
+        ldy #0
+@set:   ldx #$56
+@join:  dex
+        bmi @set
+        lda ($26),y
+        lsr low,x
+        rol
+        lsr low,x
+        rol
+        sta ($26),y
+        iny
+        bne @join
+        ldx $2b
+        inc $27
+        inc $3d
+        lda $3d
+        cmp $0800               ; první bajt zavaděče říká, kolik sektorů chce
+        bcs @run
+        jmp sector
+@run:   jmp $0801
+byte:   lda Q6L,x
+        bpl byte
+        rts
+        .res $c6ff-*
+        .byte 0

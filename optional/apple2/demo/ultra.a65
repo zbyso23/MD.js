@@ -1,0 +1,466 @@
+; MD.js ULTRA na Apple IIe. Obraz nemá přerušení, tak si ho děláme sami: časovač na kartě Mockingboard se jednou srovná
+; s obrazem a pak tiká přesně po jeho řádcích. Nahoře logo s barevnými pruhy (přepínání stránek na každém řádku),
+; uprostřed plazma v lo-res, dole jemně jedoucí text a k tomu hudba na šesti hlasech. GPL-3.0-only.
+VIA     = $c400
+VIB     = $c480
+stage   = $50
+frame   = $51
+back    = $52                   ; kam se kreslí plazma: 4 první stránka, 8 druhá
+t1      = $53
+t2      = $54
+t3      = $55
+ptr     = $56
+ptr2    = $58
+step    = $5a
+tick    = $5b
+text    = $5c                   ; ukazatel do textu
+bits    = $5e                   ; kolik sloupců písmene zbývá
+row     = $5f
+tmp     = $60
+shown   = $61
+vol     = $62                   ; hlasitosti melodie, rozkladu, basu a bicích
+glyph   = $68                   ; osm řádků písmene
+col     = $70                   ; 40 hodnot pro sloupce plazmy
+seen    = $9a
+*= $6000
+start:  sei
+        cld
+        ldx #$ff
+        txs
+        sta $c000               ; nic z přídavné paměti nezobrazovat
+        sta $c00c
+        lda $c05f
+        lda $c08b               ; místo ROM vlastní paměť, kvůli vektoru přerušení
+        lda $c08b
+        lda #<irq
+        sta $fffe
+        lda #>irq
+        sta $ffff
+        lda #0
+        ldx #$50
+@zero:  sta 0,x
+        inx
+        cpx #$b0
+        bne @zero
+        jsr clear
+        jsr logo
+        lda #<message
+        sta text
+        lda #>message
+        sta text+1
+        lda #1
+        sta tick
+        lda #8
+        sta back
+        lda #$ff                ; Mockingboard: porty ven, čipy vynulovat
+        sta VIA+2
+        sta VIA+3
+        sta VIB+2
+        sta VIB+3
+        lda #0
+        sta VIA
+        sta VIB
+        lda #4
+        sta VIA
+        sta VIB
+        ldy #7
+        lda #$38                ; vlevo tři tóny
+        jsr ay0
+        ldy #7
+        lda #$1c                ; vpravo dva tóny a šum
+        jsr ay1
+        ldy #6
+        lda #6
+        jsr ay1
+        lda $c057               ; hi-res
+        lda $c052
+        lda $c050
+@show:  bit $c019               ; srovnat se s obrazem: konec viditelné části
+        bpl @show
+@blank: bit $c019
+        bmi @blank
+        lda #$40                ; časovač se opakuje sám
+        sta VIA+11
+        lda #$c0
+        sta VIA+14
+        lda #<LEAD
+        sta VIA+4
+        lda #>LEAD
+        sta VIA+5
+        lda #<10398             ; další rozestup se vždycky zapíše dopředu
+        sta VIA+6
+        lda #>10398
+        sta VIA+7
+        lda #0
+        sta stage
+        cli
+
+; ==== hlavní smyčka: plazma. Každý bajt jsou dvě políčka nad sebou
+main:   inc t1
+        inc t1
+        dec t2
+        lda t3
+        clc
+        adc #3
+        sta t3
+        ldx #39                 ; součet dvou vln pro sloupce
+@cols:  txa
+        asl
+        asl
+        adc t1
+        tay
+        lda sine,y
+        sta tmp
+        txa
+        asl
+        adc t2
+        asl
+        tay
+        lda sine,y
+        clc
+        adc tmp
+        sta col,x
+        dex
+        bpl @cols
+        ldx #11
+rows:  stx row
+        lda rowlo,x
+        sta put+1
+        lda rowhi,x
+        clc
+        adc back
+        sta put+2
+        txa
+        asl
+        asl
+        asl
+        asl
+        clc
+        adc t3
+        tay
+        lda sine,y
+        sta top+1
+        lda sine+7,y
+        sta bottom+1
+        ldx #39
+cells:  ldy col,x
+top:    lda low,y
+bottom: ora high,y
+put:    sta $0400,x
+        dex
+        bpl cells
+        ldx row
+        dex
+        bpl rows
+        lda back                ; hotovo: ukázat od příštího obrazu a kreslit do druhé stránky
+        sta shown
+        eor #12
+        sta back
+        lda frame
+@wait:  cmp frame
+        beq @wait
+        jmp main
+
+; ==== přerušení: 0 začátek obrazu, 1 řádek 160, 2 konec obrazu
+irq:    pha
+        lda VIA+4               ; přečtením vyřízeno
+        lda stage
+        beq begin
+        cmp #1
+        beq lines
+        jmp after
+begin:  txa
+        pha
+        tya
+        pha
+        lda #<2078              ; za řádkem 160 přijde konec obrazu
+        sta VIA+6
+        lda #>2078
+        sta VIA+7
+        lda $c057
+        lda frame
+        asl
+        and #63
+        sta bars+1
+        ldx #0
+bars:   ldy stripes,x           ; 64 řádků po 65 taktech: na každém jiná stránka, tedy jiná barva loga
+        lda $c000,y
+        jsr rest
+        jsr rest
+        jsr rest
+        jsr rest
+        nop
+        inx
+        cpx #64
+        bne bars
+        ldy #$54                ; od řádku 64 lo-res a jeho stránka, obojí ještě v zatemnění
+        lda shown
+        and #8
+        beq @one
+        iny
+@one:   lda $c000,y
+        lda $c056
+        inc stage
+        pla
+        tay
+        pla
+        tax
+        pla
+        rti
+rest:   rts
+lines:  jsr rest                ; počkat na konec viditelné části řádku
+        jsr rest
+        jsr rest
+        nop
+        nop
+        lda $c057               ; řádek 160: hi-res s jedoucím textem
+        lda $c054
+        lda #<4548
+        sta VIA+6
+        lda #>4548
+        sta VIA+7
+        inc stage
+        pla
+        rti
+after:  lda #<10398
+        sta VIA+6
+        lda #>10398
+        sta VIA+7
+        lda #0
+        sta stage
+        inc frame
+        txa
+        pha
+        tya
+        pha
+        cli                     ; začátek dalšího obrazu nás smí přerušit
+        jsr music
+        jsr scroll
+        pla
+        tay
+        pla
+        tax
+        pla
+        rti
+
+; ==== text: všech osm řádků o bod doleva, každý je na obrazovce dvakrát
+scroll: lda bits
+        bne @have
+        ldy #0
+        lda (text),y
+        bne @char
+        lda #<message
+        sta text
+        lda #>message
+        sta text+1
+        lda (text),y
+@char:  sec
+        sbc #32
+        sta ptr
+        sty ptr+1
+        asl ptr
+        rol ptr+1
+        asl ptr
+        rol ptr+1
+        asl ptr
+        rol ptr+1
+        lda ptr+1
+        adc #>letters
+        sta ptr+1
+        ldy #7
+@copy:  lda (ptr),y
+        sta glyph,y
+        dey
+        bpl @copy
+        inc text
+        bne @same
+        inc text+1
+@same:  lda #7
+        sta bits
+@have:  dec bits
+        jmp shiftall
+
+; ==== hudba: jeden krok za devět obrazů, v mezičase hlasitosti dohasínají
+music:  dec tick
+        beq @step
+        lda frame
+        and #3
+        bne @noise
+        ldx #2
+@fade:  lda vol,x
+        beq @zero
+        dec vol,x
+@zero:  dex
+        bpl @fade
+@noise: lda vol+3
+        beq @out
+        sec
+        sbc #3
+        bcs @keep
+        lda #0
+@keep:  sta vol+3
+@out:   ldy #8                  ; hlasitosti do obou čipů
+        lda vol
+        jsr ay0
+        ldy #9
+        lda vol+1
+        jsr ay0
+        ldy #10
+        lda vol+2
+        jsr ay0
+        ldy #8
+        lda vol
+        lsr
+        jsr ay1
+        ldy #9
+        lda vol+1
+        jsr ay1
+        ldy #10
+        lda vol+3
+        jmp ay1
+@step:  lda #9
+        sta tick
+        ldx step
+        lda melhi,x
+        cmp #255
+        beq @nomel
+        ldy #1
+        jsr ay0
+        lda mello,x
+        ldy #0
+        jsr ay0
+        ldx step
+        lda melhi,x
+        ldy #1
+        jsr ay1
+        lda mello,x             ; vpravo o chlup rozladěná
+        clc
+        adc #1
+        ldy #0
+        jsr ay1
+        lda #14
+        sta vol
+@nomel: ldx step
+        lda arp,x
+        ldy #2
+        jsr ay0
+        ldx step
+        lda arp+1,x             ; a rozklad o krok napřed
+        ldy #2
+        jsr ay1
+        lda #10
+        sta vol+1
+        ldx step
+        lda basshi,x
+        cmp #255
+        beq @nobass
+        ldy #5
+        jsr ay0
+        ldx step
+        lda basslo,x
+        ldy #4
+        jsr ay0
+        lda #15
+        sta vol+2
+@nobass: ldx step
+        lda beats,x
+        beq @nobeat
+        sta vol+3
+        asl
+        eor #31
+        ldy #6
+        jsr ay1
+@nobeat: inc step
+        jmp @out
+ay0:    sty VIA+1               ; Y registr, A hodnota
+        ldy #7
+        sty VIA
+        ldy #4
+        sty VIA
+        sta VIA+1
+        ldy #6
+        sty VIA
+        ldy #4
+        sty VIA
+        rts
+ay1:    sty VIB+1
+        ldy #7
+        sty VIB
+        ldy #4
+        sty VIB
+        sta VIB+1
+        ldy #6
+        sty VIB
+        ldy #4
+        sty VIB
+        rts
+
+; ==== příprava
+clear:  lda #0
+        tay
+        ldx #$04
+        jsr @fill               ; obě stránky lo-res, $0400 až $0BFF
+        ldx #$20
+        stx ptr+1
+        ldx #$40
+        bne @more
+@fill:  stx ptr+1
+        ldx #$08
+@more:  sty ptr
+@page:  sta (ptr),y
+        iny
+        bne @page
+        inc ptr+1
+        dex
+        bne @page
+        rts
+logo:   lda #<picture           ; bílý tvar vybarvit: první stránka oranžově, druhá modře
+        sta ptr2
+        lda #>picture
+        sta ptr2+1
+        ldx #0
+@line:  lda linelo,x
+        sta ptr
+        lda linehi,x
+        sta ptr+1
+        ldy #39
+@byte:  lda (ptr2),y
+        sta tmp
+        tya
+        lsr
+        lda #$2a
+        bcc @even
+        lda #$55
+@even:  and tmp
+        beq @black
+        ora #$80
+@black: sta (ptr),y
+        tya
+        lsr
+        lda #$55
+        bcc @even2
+        lda #$2a
+@even2: and tmp
+        beq @black2
+        ora #$80
+@black2: pha
+        lda ptr+1
+        eor #$60                ; $20xx -> $40xx
+        sta ptr+1
+        pla
+        sta (ptr),y
+        lda ptr+1
+        eor #$60
+        sta ptr+1
+        dey
+        bpl @byte
+        lda ptr2
+        clc
+        adc #40
+        sta ptr2
+        bcc @same
+        inc ptr2+1
+@same:  inx
+        cpx #48
+        bne @line
+        rts

@@ -1,0 +1,64 @@
+# ROM pro Apple IIe
+
+`Apple2-ROM.js` obsahuje beze změny svobodný firmware OpenII 1.0.7 pro Apple IIe Enhanced (16 KB) z https://github.com/cshepherd/openii, revize `f768b054b3bed68f8bec1acbaaf2b6a490b1bb41`, soubor `releases/v1.0.7/openii-iie-enhanced.rom`. Plné znění licencí je níž.
+
+Neobsahuje žádnou původní ROM firmy Apple. ROM řadiče disket (`boot.a65`) a zavaděč disket (`Apple2-Disk.js`) jsou naše, GPL-3.0-only. Znaky vycházejí z písma ZX Spectra (viz `zx/roms`), obrázky na místech MouseTextu jsme nakreslili sami.
+
+Zbytek složky je náš, GPL-3.0-only. Hry a programy třetích stran tu nejsou, disketu si každý vkládá vlastní.
+
+```
+OpenII firmware image: notices
+
+The image contains two works, both under the MIT License.
+
+1. OpenII (everything except the BASIC core below)
+
+MIT License
+
+Copyright (c) 2026 OpenII contributors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+2. The BASIC interpreter core (src/basic/basic.s, src/basic/math.s, and the
+   layout in src/basic/zp.s) is ported from Microsoft BASIC for 6502,
+   version 1.1, https://github.com/microsoft/BASIC-M6502 (provenance:
+   third_party/BASIC-M6502/PROVENANCE.md). Its notice:
+
+MIT License 
+
+    Copyright (c) Microsoft Corporation.
+
+    Permission is hereby granted, free of charge, to any person obtaining a copy
+    of this software and associated documentation files (the "Software"), to deal
+    in the Software without restriction, including without limitation the rights
+    to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+    copies of the Software, and to permit persons to whom the Software is
+    furnished to do so, subject to the following conditions:
+
+    The above copyright notice and this permission notice shall be included in all
+    copies or substantial portions of the Software.
+
+    THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+    IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+    FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+    AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+    LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+    OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+    SOFTWARE
+```

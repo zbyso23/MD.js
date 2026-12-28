@@ -1,7 +1,7 @@
 /* MD.js Ultra: what the common studio knows about each machine: assembler, sprites, output files, memory. No page here, so the tests can use it. GPL-3.0-only. */
 (function(root){'use strict';
 const node=typeof module!=='undefined'&&module.exports,A65=node?require('../m6502/MD-A65.js'):root.MDA65,Z80=node?require('../m6502/MD-AZ80.js'):root.MDAZ80,A68=node?require('../m68k/MD-A68.js'):root.MDA68,D=node?require('../m68k/c68/Disk-Images.js'):root.MDDiskImages,ZX=node?require('./ZX-Machine.js'):root.MDZXMachine;
-const C68=node?require('../m68k/c68/MD-C68.js'):root.MDC68,DREAM=node?require('./Dream-C.js'):root.MDDreamC;
+const C68=node?require('../m68k/c68/MD-C68.js'):root.MDC68,DREAM=node?require('./Dream-C.js'):root.MDDreamC,A2=node?require('../apple2/Apple2-Disk.js'):root.MDApple2Disk;
 const hex=n=>'$'+n.toString(16).toUpperCase();
 /* sprite: {name,w,h,mode,colors:[1..3],rows:['0120',...]} */
 const pixel=(s,x,y)=>parseInt(s.rows[y]&&s.rows[y][x]||0,16);
@@ -60,6 +60,10 @@ const TARGETS={
  atari8:{label:'Atari 130XE',cpu:'6502',fps:50,ext:'xex',ram:[0x80,0xbfff],modes:[{id:'player',label:'hráč P/M, 1 barva na sloupec',widths:[8,16,24,32],maxHeight:64,bits:1,colors:1,aspect:2}],directives:(p,t)=>({...spriteDirective(p,t),...textDirective('.antic',c=>{const v=c.charCodeAt(0);return v<32||v>122?-1:v<96?v-32:v;})}),
   sprite(s){const o=[];for(let x=0;x<s.w;x+=8)for(let y=0;y<s.h;y++)o.push(bits(s,x,y,8,1));return o;},
   link(p,r){const e=r.origin+r.image.length-1,run=entry(r);if(r.origin<0x700)throw new Error('Pod $0700 bydlí systém, začni třeba na $2000');return {file:Uint8Array.from([255,255,r.origin&255,r.origin>>8,e&255,e>>8,...r.image,0xe0,2,0xe1,2,run&255,run>>8]),entry:run};},lines:{max:114,lines:312,title:'Sběrnice, kterou bere ANTIC',unit:'cyklů'}},
+  // seven dots in a byte, the left one lowest; the same shape four times, moved by 0, 2, 4 and 5 dots, a row has one byte more for that
+ apple2:{label:'Apple IIe',cpu:'6502',fps:60,ext:'dsk',ram:[0,0xbfff],modes:[{id:'hgr',label:'hi-res, 1 barva, 4 posuny',widths:[7,14,21,28],maxHeight:48,bits:1,colors:1,aspect:1}],directives:(p,t)=>spriteDirective(p,t),
+  sprite(s){const n=s.w*2/7+1,o=[];for(const move of [0,2,4,5])for(let y=0;y<s.h;y++){const row=new Array(n).fill(0);for(let x=0;x<s.w*2;x++)if(pixel(s,x>>1,y))row[(x+move)/7|0]|=1<<(x+move)%7;o.push(...row);}return o;},
+  link(p,r){const run=entry(r);return {file:A2.makeDisk({origin:r.origin,image:r.image,entry:run}),entry:run};}},
  a7800:{label:'Atari 7800',cpu:'6502',fps:60,ext:'a78',ram:[0x40,0x27ff],modes:MODES78,directives:(p,t,f)=>maria(p,t,f),link(p,r){const c=cart(p.name,r,null,false);return {file:c.a78,rom:c.rom,entry:entry(r)};},lines:LINES78},
  dream:{label:'Atari 7800 Dream',cpu:'6502',second:'c',fps:60,ext:'a78',ram:[0x40,0x27ff],modes:MODES78,directives:(p,t,f)=>maria(p,t,f),link(p,r){const d=dreamImage(p,this),c=cart(p.name,r,d.bytes,true);return {file:c.a78,rom:c.rom,entry:entry(r),c:d.c,base:d.base,bytes68:d.used};},lines:LINES78},
  st:{label:'Atari ST a STE',cpu:'68000',second:'c',fps:50,ext:'st',plain:'prg',modes:BOB},
@@ -75,7 +79,7 @@ function build(p,font){
  return {target:t,asm:r,...t.link(p,r)};
 }
 const PALETTE=[0x000,0xfff,0xf33,0x3c3,0x36f,0xfe3,0xe4e,0x3ee,0x888,0xccc,0x811,0x161,0x127,0xf82,0x928,0x07a]; // the one of the library
-const blank=(t,name)=>{const m=t.modes[0],w=m.widths.includes(16)?16:m.widths[m.widths.length-1],h=Math.min(16,m.maxHeight);return {name,w,h:t.id==='c64'?21:h,mode:m.id,colors:m.palette?[]:[...Array(m.colors)].map((_,i)=>t.id==='zx'||t.id==='c64'?i+1:0x1a+i*0x30),rows:Array.from({length:t.id==='c64'?21:h},()=>'0'.repeat(w))};};
+const blank=(t,name)=>{const m=t.modes[0],w=m.widths.includes(16)?16:m.widths[m.widths.length-1],h=Math.min(16,m.maxHeight);return {name,w,h:t.id==='c64'?21:h,mode:m.id,colors:m.palette?[]:[...Array(m.colors)].map((_,i)=>t.id==='apple2'?3:t.id==='zx'||t.id==='c64'?i+1:0x1a+i*0x30),rows:Array.from({length:t.id==='c64'?21:h},()=>'0'.repeat(w))};};
 const FORMAT='mdjs-studio8-project';
 function parse(o){
  const bad=()=>{throw new Error('Tohle není projekt studia MD.js');};if(!o||o.format!==FORMAT||!TARGETS[o.target]||typeof o.asm!=='string'||o.asm.length>400000||(o.c!==undefined&&(typeof o.c!=='string'||o.c.length>400000)))bad();const list=a=>[...new Set((Array.isArray(a)?a:[]).filter(Number.isInteger))];
