@@ -105,6 +105,7 @@ class AmigaMachine{
   this.cpu.cycles=0;this.cpu.halted=this.cpu.stopped=false;this.cpu.reset();
  }
  resetLine(){
+  if(this.g3p){this.g3p.power();this.boardAt=0;this.dmaCard=this.cardHolds=false;}
   this.ciaa.reset();this.ciab.reset();this.ciab.prb=0xff;this.overlay=true;this.dmacon=0;this.intena=0;this.intreq=0;this.adkcon=0;this.bplcon=[0,0,0];this.diwstrt=0x2c81;this.diwstop=0x2cc1;this.ddfstrt=0x38;this.ddfstop=0xd0;this.mod=[0,0];
   this.cop=[0,0];this.copcon=0;this.copState=0;this.copPC=0;this.cop1=0;this.copSkip=false;this.vOn=false;this.fetching=0;this.unit=0;
   this.b={con0:0,con1:0,afwm:0xffff,alwm:0xffff,pt:[0,0,0,0],mod:[0,0,0,0],dat:[0,0,0],aold:0,bold:0,busy:false,zero:true,w:0,h:0,x:0,wait:0,cost:2,line:false};

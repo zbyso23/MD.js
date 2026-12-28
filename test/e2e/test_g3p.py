@@ -34,11 +34,15 @@ def zx(page,url,label):
         page.wait_for_timeout(1000);n=seen()
         if n>=7:break
     check(label+': demo from the tape',n>=7,n);shot(f,'.mdzx-canvas',label.replace(' ','-'))
+def amiga(page,url,label):
+    page.goto('about:blank');page.goto(url);f=frame(page,"typeof __amiga!=='undefined'&&!!__amiga.machine&&__amiga.running");check(label+': no card at first',f.evaluate("!__amiga.machine.g3p"))
+    f.get_by_role('button',name='Hra STINY').click();f.wait_for_function("__amiga.machine&&__amiga.machine.g3p&&__amiga.machine.g3p.stats.frames>30",timeout=120000);f.locator('.m68-screen').click();page.keyboard.press('ControlRight',delay=200);page.wait_for_timeout(5000)
+    check(label+': the duel is on',f.evaluate("__amiga.machine.g3p.code===0&&__amiga.running&&__amiga.machine.chip[0x118]===0"),f.locator('.m68-lights').inner_text());shot(f,'canvas',label.replace(' ','-'));f.get_by_label('Rozšiřující konektor').select_option('');f.wait_for_function("__amiga.machine&&!__amiga.machine.g3p",timeout=30000);check(label+': card out',True)
 with sync_playwright() as p:
     b=p.chromium.launch(executable_path=EXE,args=['--autoplay-policy=no-user-gesture-required','--allow-file-access-from-files']);page=b.new_page(viewport={'width':1100,'height':950});page.on('pageerror',lambda e:errors.append(str(e)))
     base='file://'+str(ROOT)+'/';one=sys.argv[1] if len(sys.argv)>1 else base+'index-ultra.html'
     for kind,make in (('file',lambda q:base+q),('ultra',lambda q:one+'#'+q)):
-        eight(page,make('optional/c64/index.html'),kind+' C64','__c64');eight(page,make('optional/atari8/index.html'),kind+' XE','__xe');zx(page,make('zx-ultra.html'),kind+' ZX')
+        eight(page,make('optional/c64/index.html'),kind+' C64','__c64');eight(page,make('optional/atari8/index.html'),kind+' XE','__xe');zx(page,make('zx-ultra.html'),kind+' ZX');amiga(page,make('optional/amiga/index.html'),kind+' Amiga')
     b.close()
 check('no page errors',not errors,errors[:3])
 sys.exit(1 if failed else 0)

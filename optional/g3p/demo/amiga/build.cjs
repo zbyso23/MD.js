@@ -1,0 +1,37 @@
+'use strict';
+/* Builds STINY, a boot disk for the Amiga 500 with the G3P V2. node build.cjs; needs gcc-m68k-linux-gnu. scene.cjs renders rooms.bin.gz before, only when a room changes. GPL-3.0-only. */
+const fs=require('fs'),os=require('os'),path=require('path'),zlib=require('zlib'),{execFileSync}=require('child_process');
+const {ROOMS,basis,FOCAL}=require('./scene.cjs'),A=require('./actor.cjs'),Pic=require('./picture.cjs'),Snd=require('./sound.cjs'),here=f=>path.join(__dirname,f);
+const FONT=fs.readFileSync(here('../../../../zx/roms/zx48.rom')).subarray(0x3d00,0x4000),R=Pic.rooms();
+const arr=(t,n,v)=>`static const ${t} ${n}[]={${[...v].join(',')}};\n`,arr2=(t,n,k,v)=>`static const ${t} ${n}[][${k}]={${v.map(r=>'{'+[...r].join(',')+'}').join(',')}};\n`,q8=v=>Math.round(v*256),q14=v=>Math.round(v*16384);
+let h='extern u8 __bss_from,__bss_to;\n';const table=(n,f)=>Array.from({length:n},(_,i)=>f(i));
+h+=arr('s16','sine',table(1024,i=>q14(Math.sin(i/512*Math.PI))-(i===256?0:0)))+arr('u8','arc',table(65,i=>Math.round(Math.atan(i/64)/(2*Math.PI)*1024)))+arr('u8','font',FONT);
+/* fighters */
+const bodies=[A.human(),A.ghoul()],baked=[A.bake(false),A.bake(true)],lists=baked.map(b=>b.list.map(l=>`{${l.first},${l.count},${l.ticks},${l.loop},${l.hit}}`));h+=`static const struct frame_list lists[2][9]={${lists.map(l=>'{'+l.join(',')+'}').join(',')}};\n`;
+const hit=n=>{const l=baked[0].list.find(l=>l.name===n);return l.hit*l.ticks;};h+=`#define PUNCH_HIT ${hit('punch')}\n#define KICK_HIT ${hit('kick')}\n#define HEAVY_HIT ${hit('heavy')}\n`;
+const meshes=bodies.map(b=>{const at=[0],out=[];for(const p of b){out.push(...A.packets(p));at.push(out.length);}return {out,at};});h+=arr2('u16','part_at',12,meshes.map(m=>m.at))+arr('u16','body_size',meshes.map(m=>m.out.length))+arr2('s8','middle',3,A.CENTRE.map(c=>c.map(v=>Math.round(v*8))));
+const matrices=baked.map(b=>{const o=Buffer.alloc(b.frames.length*264);b.frames.flat(2).forEach((v,i)=>o.writeInt16BE(Math.max(-32768,Math.min(32767,q8(v))),i*2));return o;});
+h+=arr2('u8','ramps',16,A.NAMES.map(n=>A.RAMPS[n].flat()))+`#define RAMPS ${A.NAMES.length}\n#define DOOR_FRAME ${A.mat('hair')}\n#define DOOR_WOOD ${A.mat('oak')}\n#define DOOR_DARK ${A.mat('hair')}\n#define DOOR_KNOB ${A.mat('skin')}\n`;
+/* rooms */
+h+=`static const struct view views[6]={${ROOMS.flatMap(r=>r.cameras).map(c=>{const b=basis(c);return `{{${[...b.r,...b.d,...b.f].map(q14)}},{${c.eye.map(q8)}}}`;}).join(',')}};\n`;
+const pad=(v,n)=>[...v,...new Array(n).fill(0)].slice(0,n);h+=arr2('s16','bodies_floor',32,ROOMS.map(r=>pad(r.obstacles.flat().map(q8),32)))+arr2('s16','solids',32,ROOMS.map(r=>pad(r.solid.flat().map(q8),32)))+arr('s16','solid_count',ROOMS.map(r=>r.solid.length))+arr2('s16','sizes',2,ROOMS.map(r=>r.size.map(q8)))+arr2('s16','starts',4,ROOMS.map(r=>r.start.flat().map(q8)))+arr2('s16','lamps',3,ROOMS.map(r=>r.lamp.map(q8)));
+let from=[0];const all=[];for(const r of R){all.push(...r.masks);from.push(all.length);}h+=arr('u16','mask_from',from)+`static const struct mask masks[]={${all.map(m=>`{${m.id-1},${m.w},${m.h},${m.x},${m.y},${(m.w+1>>1)*m.h}}`).join(',')}};\n`;
+h+=arr2('u16','palettes',16,R.map(r=>r.pal))+arr('u16','black',new Array(16).fill(0))+arr('u16','panel_colours',[0,0xfff,0x889,0x445,0xe32,0x712,0x6c4,0x263,0x222,0xd93,0xfc9,0xa53,0x79c,0x311,0x7c5,0xccd]);
+/* memory of the card */
+const pool=[0,1].map(n=>R.slice(n*3,n*3+3).reduce((s,r)=>s+32000+r.masks.reduce((q,m)=>q+(m.w+1>>1)*m.h,0),0)+meshes.reduce((s,m)=>s+m.out.length,0)+256+(n?0:224*20)),count=[0,1].map(n=>from[n*3+3]-from[n*3]);if(pool.some(p=>p>0x24000)||count.some(c=>c>37))throw new Error('paměť karty '+pool+' masky '+count);
+const shadow=[];for(let y=0;y<16;y++)for(let x=0;x<32;x++){const d=Math.hypot((x-15.5)/15.5,(y-7.5)/7.5);shadow.push(d<.62||d<1&&(x+y)&1?0:15);}h+=arr('u8','shadow',Pic.pack4(shadow,32));
+const logo=new Uint8Array(224*40).fill(15);[...'STINY'].forEach((c,n)=>{const g=FONT.subarray((c.charCodeAt(0)-32)*8);const on=(x,y)=>{const gx=Math.floor(x/5.2),gy=Math.floor(y/4.6);return gx>=0&&gx<8&&gy>=0&&gy<8&&g[gy]>>7-gx&1;};for(let y=0;y<40;y++)for(let x=0;x<44;x++){const X=n*44+x+4;if(X>=224)continue;const wob=Math.sin((y+n*9)*.35)*.8,drip=(x*7+n*13)%23<2&&y>30&&on(x-1,y-((x*5+n)%5)-2);if(on(x+wob,y)||drip)logo[y*224+X]=y<12?10:y<22?((x+y)&1?10:11):y<30?11:((x+y)&1?11:0);}});
+for(let y=38;y>=0;y--)for(let x=222;x>=0;x--)if(logo[y*224+x]!==15&&logo[y*224+x]!==16&&logo[(y+1)*224+x+1]===15)logo[(y+1)*224+x+1]=16;h+=arr('u8','logo',Pic.pack4(logo.map(v=>v===16?0:v),224));
+/* sound */
+const fx=Object.values(Snd.SFX),at=[0];fx.forEach(f=>at.push(at[at.length-1]+f.length));h+=arr('s8 __attribute__((aligned(2)))','effects',fx.flat())+arr('u16','effect_at',at)+arr('s8 __attribute__((aligned(2)))','waves',Snd.WAVES.flat())+`#define EFFECT_RATE ${Snd.rate}\n#define EFFECT_HZ ${Snd.RATE}\n`+arr('u16','box',Snd.BOX.map(Snd.period))+arr('u16','deep',Snd.LOW.map(Snd.period));
+/* packed data */
+const packs=[...R.map(r=>Pic.pack4(r.pic,320)),...R.map(r=>r.masks.flatMap(m=>{const d=Pic.pack4(m.p,m.w);if(d.length&1)d.push(0);return d;})),...meshes.map(m=>m.out),...matrices.map(b=>[...b])].map(d=>({raw:d.length,data:Pic.squeeze(d.length?d:[0])}));
+packs.forEach((p,i)=>{h+=arr('u8 __attribute__((aligned(2)))','pack'+i,p.data);});h+=`#define PACKS ${packs.length}\nstatic const struct source packs[]={${packs.map((p,i)=>`{pack${i},${p.data.length}}`).join(',')}};\n`;
+const tmp=fs.mkdtempSync(os.tmpdir()+'/stiny'),run=(...a)=>execFileSync(a[0],a.slice(1),{stdio:['ignore','pipe','inherit']}).toString();fs.writeFileSync(tmp+'/tables.h',h);
+fs.writeFileSync(tmp+'/l.ld','SECTIONS{. = 0x10000;.text :{*(.text.start)*(.text*)*(.rodata*)*(.data*)} . = ALIGN(4);__bss_from = .;.bss :{*(.bss*)*(COMMON)} . = ALIGN(4);__bss_to = .;}');
+run('m68k-linux-gnu-gcc','-m68000','-O2','-ffreestanding','-fno-pic','-fomit-frame-pointer','-fno-builtin','-fno-toplevel-reorder','-fno-tree-loop-distribute-patterns','-mstrict-align','-fno-store-merging','-w','-I',tmp,'-c',here('game.c'),'-o',tmp+'/o.o');
+run('m68k-linux-gnu-ld','--no-warnings','--no-undefined','-T',tmp+'/l.ld','-o',tmp+'/e',tmp+'/o.o');run('m68k-linux-gnu-objcopy','-O','binary','-j','.text',tmp+'/e',tmp+'/b');const code=fs.readFileSync(tmp+'/b'),names=run('m68k-linux-gnu-nm',tmp+'/e'),end=parseInt(/(\w+) \w __bss_to/.exec(names)[1],16);if(process.env.SYMBOLS)fs.writeFileSync(process.env.SYMBOLS,names);if(end>0x68000)throw new Error('program končí na '+end.toString(16));
+const size=Math.ceil(code.length/512)*512;run('m68k-linux-gnu-as','-m68000','--defsym','SIZE='+size,'-o',tmp+'/s.o',here('boot.s'));run('m68k-linux-gnu-objcopy','-O','binary',tmp+'/s.o',tmp+'/s');fs.rmSync;
+const adf=Buffer.alloc(901120),boot=fs.readFileSync(tmp+'/s');if(boot.length>1024)throw new Error('boot');boot.copy(adf);let s=0;for(let i=0;i<1024;i+=4){s+=adf.readUInt32BE(i);if(s>0xffffffff)s=s-4294967296+1;}adf.writeUInt32BE(~s>>>0,4);code.copy(adf,1024);fs.rmSync(tmp,{recursive:true});
+const zipped=zlib.gzipSync(adf,{level:9});fs.writeFileSync(here('../../G3P-Demo-Amiga.js'),`/* STINY, optional/g3p/demo/amiga, GPL-3.0-only */\n(typeof window!=='undefined'?window:globalThis).MDG3PDemoAmiga='${zipped.toString('base64')}';\nif(typeof module!=='undefined')module.exports=globalThis.MDG3PDemoAmiga;\n`);
+console.log('program a data',code.length,'konec',end.toString(16),'rozbaleno',packs.reduce((s,p)=>s+p.raw,0),'paměť karty',pool,'z',0x24000,'masek',count,'disketa',zipped.length);

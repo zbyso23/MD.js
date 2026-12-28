@@ -1,6 +1,6 @@
-# G3P PICO V1
+# G3P: PICO V1 a V2
 
-**ABI 0.2.** Smyšlený grafický koprocesor pro osmibitové počítače, vznikl pro MD.js Ultra. Kreslí do vlastní paměti a hotový obraz předá původnímu video čipu v jeho formátu. Vlastní výstup na monitor nemá.
+**ABI 0.2.** Smyšlený grafický koprocesor, vznikl pro MD.js Ultra. PICO V1 je pro osmibitové počítače (kapitoly 1 až 8), V2 pro Amigu 500 (kapitola 9). Kreslí do vlastní paměti a hotový obraz předá původnímu video čipu v jeho formátu. Vlastní výstup na monitor nemá.
 
 Emulátor ukazuje, že rozhraní a dema fungují. **Není to důkaz, že by karta fungovala ve skutečném počítači.** Body k ověření na železe jsou v kapitole 8.
 
@@ -33,7 +33,7 @@ Materiálů je 64, assetů 16. Po resetu je každý materiál plná barva 0.
 
 - `READY` znamená místo na **celý největší paket (257 B)**. Hostitel se ptá jednou za paket, ne před každým bajtem.
 - `STAGED`: obraz je převedený a čeká na COMMIT.
-- `DONE`: obraz je u hostitele (na Atari už když je připravený). Smaže ho ACK nebo další PRESENT.
+- `DONE`: obraz je u hostitele (na Atari už když je připravený). Smaže ho ACK nebo začátek dalšího přenosu (na Atari další PRESENT), aby ho hostitel stihl vidět, i když už posílá další snímek.
 - `ERROR` drží do RESET. Fronta se vyprázdní a další příkazy se zahazují.
 
 **CONTROL:** 1 `RESET`, 2 `ACK`, 4 `COMMIT`, 8 `HOLD`, 16 `FREE`, 32 `MAP`, 64 `UNMAP`.
@@ -153,3 +153,74 @@ ZX číslo je z jádra ve studiu, které nemá contended memory. Program i data 
 - **C64:** časování `/DMA` proti BA a kolize s cartridge na IO1, například EasyFlash.
 - **Atari:** časování paměti karty při čtení ANTICem. Systém XL/XE hlídá změnu cartridge: při MAP a UNMAP je nutné zkopírovat TRIG3 (`$D013`) do GINTLK (`$03FA`) dřív, než přijde VBI.
 - Napájení, převod úrovní a chování při resetu.
+
+## 9. G3P V2 pro Amigu 500
+
+V2 umí všechno z V1, má 256 KB paměti, počítá prostor a kreslí do bitplánů. `CAPS` má navíc bit 1.
+
+### Paměť
+
+| Obsah | 320 bodů | 640 bodů |
+|---|---:|---:|
+| Plátno | 40 KB | 80 KB |
+| Hotové bitplány | 40 KB | 80 KB |
+| Assety | 144 KB | 64 KB |
+| Fronta příkazů | 16 KB | 16 KB |
+| Pracovní paměť | 16 KB | 16 KB |
+
+Materiálů je 256, assetů 64. Přepnutí mezi šířkou 320 a 640 bodů assety uvolní.
+
+| Profil | Obraz |
+|---|---|
+| 16 | 320×256, 4 bitplány za sebou |
+| 17 | 640×256, 4 bitplány |
+| 18 | 320×200, 4 bitplány; zbytek obrazu patří hostiteli |
+
+### Zapojení
+
+Deska Zorro II, 64 KB I/O, výrobce 2011 (číslo pro prototypy), produkt 1. Adresu jí přidělí systém, program ji najde přes `expansion.library`.
+
+| Adresa od začátku desky | Význam |
+|---|---|
+| `$00–$0E`, sudé | osm registrů, horní bajt |
+| `$20–$3F` | proud příkazů, bajty v pořadí v paměti; jde zapisovat i `move.l` |
+| `$40–$5F` | totéž, ale každé slovo má bajty prohozené, takže 68000 posílá čísla rovnou |
+
+Karta zapisuje do chip RAM jako pán sběrnice, nejvýš slovo za dva barvové takty a jen ve volných slotech. Po 64 slovech pustí procesor ke slovu.
+
+### Příkazy navíc
+
+| Kód | Název | Data | Délka |
+|---|---|---|---:|
+| 20 | SET_TARGET | adresa:u32 | 4 |
+| 21 | SET_CAMERA | střed x, střed y, ohnisko:u16, blízká rovina:u16 (8.8) | 8 |
+| 22 | TRI3 | 3× (x, y, z v 8.8), materiál | 19 |
+| 23 | SET_MATRIX | 3×4 čísla 8.8 po řádcích | 24 |
+| 24 | TEX_VSPAN | x, y0, y1, asset, u, v0, dv, klíč | 14 |
+| 25 | TEX_HSPAN | y, x0, x1, asset, u0, v, du, klíč | 14 |
+| 26 | CALL | asset, posun:u16, délka:u16 | 5 |
+| 27 | LIGHT | x, y, z směru ke světlu (−127 až 127), základ 0–7 | 4 |
+| 28 | TRI3N | jako TRI3 a normála 3× s8 | 22 |
+| 29 | SET_VIEW | 3×4 čísla 8.8 | 24 |
+
+- **SET_TARGET** platí pro další PRESENT. Bez něj je PRESENT chyba 3.
+- **SET_VIEW** nastaví pohled a zároveň výslednou matici. **SET_MATRIX** ji nahradí součinem pohled × matice. Hostitel tak u postavy počítá jednu matici a kosti jen posílá.
+- **Souřadnice kamery:** x doprava, y dolů, z od nás. Projekce je `x = cx + floor((2·f·X + Z) / 2Z)`, stejně y. Před ní se trojúhelník ořízne na blízkou rovinu.
+- **TRI3N** se kreslí, jen když jeho vrcholy jdou na obrazovce po směru hodin. Normála míří ven. Materiál se posune o `min(7, základ + (N·L >> 11))`, materiály tedy tvoří osmice od tmavé po světlou.
+- **CALL** přehraje příkazy uložené v assetu. Nesmí v nich být další CALL, PRESENT ani práce s assety.
+- **Hloubku karta neřeší.** Pořadí určuje hostitel.
+
+### STINY
+
+Hra pro V2 je v `demo/amiga/`, sestaví ji `node build.cjs` a potřebuje 1 MB RAM.
+
+- `scene.cjs`: dvě místnosti jako tělesa a path tracer, který z nich udělal šest pozadí (`rooms.bin.gz`).
+- `picture.cjs`: převod do 16 barev, masky nábytku oříznuté na místa, kam se dá schovat, a komprese.
+- `actor.cjs`: dvě postavy, asi 450 a 500 trojúhelníků, 11 kostí a 9 pohybů.
+- `sound.cjs`: spočítané zvuky a hudba. `game.c`: pravidla, kamery, protihráč.
+
+V emulátoru běží souboj kolem 33 obrázků za sekundu, v nejhorších chvílích kolem 25. Rychlost počítá s kartou na 25 MHz a s odhadem jejích taktů, není to měření hardwaru.
+
+### Ověřit na skutečné Amize
+
+AUTOCONFIG a časování sběrnice podle A500/A2000 Technical Reference Manual, předávání sběrnice mezi 68000 a kartou, skutečná propustnost do chip RAM při zapnutém obrazu, chování vedle jiných zařízení na bočním konektoru a napájení.

@@ -42,7 +42,7 @@ class G3P{
   }
   if(this.budget>0)this.budget=0;
  }
- transfer(){this.dmaLeft=this.out;this.dmaAt=0;}
+ transfer(){this.done=false;this.dmaLeft=this.out;this.dmaAt=0;}
  /* the host moves one byte in one of its bus cycles: value here, address in dmaTo */
  dmaByte(){const o=HOSTS[this.host].order(this.dmaAt++,this.profile);this.dmaTo=(this.v2?this.staging:HOSTS[this.host].base)+o;if(!--this.dmaLeft)this.done=true;this.stats.bytes++;return this.sram[this.L.stage+o];}
  window(a){return this.sram[this.L.stage+(this.front?this.L.bank:0)|a&0x1fff];}
@@ -80,7 +80,7 @@ class G3P{
    case 11:{const a=this.assets[b(0)],sx=s(9),sy=s(11),m=(v,k)=>(v%k+k)%k;if(!a)return bad(ERROR.ASSET);if(!key(13))return bad(ERROR.PARAMETER);return this.copy(a,s(1),s(3),u(5),u(7),b(13),i=>m(i+sx,a.w),i=>m(i+sy,a.h));}
    case 12:this.freeAssets();return 0;
    case 13:if(!mat(7))return bad(ERROR.PARAMETER);return this.wall(s(0),s(2),s(4),b(6),b(7),b(8),u(9));
-   case 15:this.done=false;this.converting=true;if(this.v2){if(!this.target){return bad(ERROR.PARAMETER);}this.staging=this.target;}return this.profiles[this.profile].pack(this.sram,CANVAS,this.L.stage+(HOSTS[this.host].scanout&&!this.front?this.L.bank:0),this.profiles[this.profile]);
+   case 15:if(HOSTS[this.host].scanout)this.done=false;this.converting=true;if(this.v2){if(!this.target){return bad(ERROR.PARAMETER);}this.staging=this.target;}return this.profiles[this.profile].pack(this.sram,CANVAS,this.L.stage+(HOSTS[this.host].scanout&&!this.front?this.L.bank:0),this.profiles[this.profile]);
    default:return this.execute3(op,b,u,s,bad,mat,key);
   }
  }
