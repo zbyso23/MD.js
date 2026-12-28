@@ -4,4 +4,4 @@
 
 **Retained external references**: review the original headers and provenance of historical documents and other bundled assets before public redistribution. Do not assume the project GPL covers them.
 
-This Lite build excludes PC, ZX and Arduino emulator code and their personal ROM/media. `index-ultra.html` does contain them: OpenSE BASIC (GPL-2.0-or-later or CC BY-SA 3.0), FreeDOS 1.4 (GPL), DEBUG.COM (MIT), MinZX and Z80 cores (MIT) and a BIOS layer derived from DOSBox-X (GPL). Full notices and sources: https://github.com/zbyso23/MD.js/tree/ultra/optional/pc/licenses and https://github.com/zbyso23/MD.js/tree/ultra/zx/roms/opense-basic.
+This Lite build excludes PC, ZX and Arduino emulator code and their personal ROM/media. `index-ultra.html` does contain them: OpenSE BASIC (GPL-2.0-or-later or CC BY-SA 3.0), FreeDOS 1.4 (GPL), DEBUG.COM (MIT), the games bootRogue and bricks (BSD-2-Clause, Oscar Toledo G.), MinZX and Z80 cores (MIT) and a BIOS layer derived from DOSBox-X (GPL). Full notices and sources: https://github.com/zbyso23/MD.js/tree/ultra/optional/pc/licenses and https://github.com/zbyso23/MD.js/tree/ultra/zx/roms/opense-basic.
