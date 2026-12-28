@@ -30,6 +30,8 @@ No build required. Node.js is needed **only to run automated tests** (`npm test`
 - **PC XT / 286 AT** boots FreeDOS. Demos: `HGCFRAC` (Hercules), `CGAFRAC` (CGA), `VGA13`, `VGA12` (VGA), `MANDEL` (VGA + FPU), `TUNE` (AdLib, turn the sound on). Games by Oscar Toledo G.: `ROGUE` (arrow keys) and `BRICKS` (left Shift starts the ball, left Ctrl and left Alt move the paddle), both need CGA or VGA. Each one says what it needs when the machine does not have it.
 - **Atari ST / STE** (`optional/atari/`) runs the free EmuTOS 1.4 in Czech: YM2149 and STE DMA sound, blitter, ST/MSA/ZIP floppies, Gamepad API joysticks, WebMIDI. Not there yet: hard disk, border tricks inside a line.
 - **Amiga 500** (`optional/amiga/`) with 512 KB or 1 MB runs a free AROS ROM: OCS chips stepped by bus cycles, ADF floppies with synthesised drive noise. Not there yet: hard disk. AROS is not the original Kickstart, so some games and demos will not start.
+- **Built-in C** on both pages: editor, compiler written in JavaScript, line debugger with variables, boot disk with the result, projects saved as JSON. One source runs on the ST and on the Amiga. Source in `optional/m68k/c68/`; the compiler was compared with gcc on over a thousand random programs.
+- Blank ST and ADF floppies can be created and files added to them.
 - Both start our own boot disk **MD.js ULTRA**; source in `optional/m68k/demo/`.
 - **Tests:** `npm run test:hw` compares the CPUs with samples captured on real 8088/286 chips and runs whole machines, `npm run test:lab:browser` opens the pages in Chromium. See `test/hw/README.md`.
 

@@ -7,7 +7,7 @@
     "build:ultra": "node tools/build-ultra.cjs",
     "test": "node --test test/*.test.js",
     "test:hw": "node --test test/hw/*.test.cjs optional/pc/tests/system-real.test.cjs zx/tests/machine-real.test.cjs",
-    "test:lab:browser": "python3 test/e2e/test_labs_file_url.py",
+    "test:lab:browser": "python3 test/e2e/test_labs_file_url.py && python3 test/e2e/test_c_studio.py",
     "bench": "node test/performance.js",
     "test:zx:unit": "node --test zx/tests/*.test.cjs",
     "test:zx:browser": "python3 zx/tests/e2e/test_zx_browser.py",

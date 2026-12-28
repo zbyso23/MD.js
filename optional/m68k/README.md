@@ -6,6 +6,7 @@ Shared parts for the Atari ST/STE and Amiga 500 laboratories. The processor, the
 - `../atari/ST-Machine.js`: ST and STE: memory controller, shifter by lines, MFP, keyboard, mouse, joystick, MIDI ports, floppies with DMA, blitter, sound.
 - `../amiga/Amiga-Machine.js`: OCS Amiga: copper, blitter, bitplanes, sprites, Paula, CIAs, MFM floppies.
 - `Machine-IO.js`, `Machine-Page.js`, `Machine.css`: sound, drive noise, keyboard, mouse, gamepads, WebMIDI, disk files and the page itself.
+- `c68/`: built-in C. `MD-C68.js` compiler, `Studio.js` editor and debugger, `Disk-Images.js` FAT12 and OFS floppies, `runtime.c` and `table.s` the library (rebuild with `python3 optional/m68k/c68/build.py`), `examples/`.
 - `demo/`: source of both boot disks, build with `python3 optional/m68k/demo/build.py`.
 
 See `../../ROADMAP-EMULATORS.md` for the plan.
