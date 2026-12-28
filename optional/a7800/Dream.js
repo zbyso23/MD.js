@@ -45,13 +45,13 @@ class Dream{
   switch(n){
    case 0:return 68;case 1:return 82;case 2:return (this.on?0x80:0)|(this.running?1:0)|(this.lock?2:0);
    case 3:if(from68){this.full&=~1;this.pending&=~1;this.level();}return this.to68;case 4:if(!from68){this.full&=~2;this.m.cpu.irq=false;}return this.to65;
-   case 5:return this.full|this.pending&30|(this.m.vblank?0x40:0)|(this.inDma(from68?this.cpu.cycles/SPEED:this.m.clock)?0x80:0);case 6:return this.page;case 7:case 8:case 9:return this.windows[n-7];case 10:case 11:case 12:return this.views[n-10];
+   case 5:return this.full|this.pending&28|(this.pending&2)<<4|(this.m.vblank?0x40:0)|(this.inDma(from68?this.cpu.cycles/SPEED:this.m.clock)?0x80:0);case 6:return this.page;case 7:case 8:case 9:return this.windows[n-7];case 10:case 11:case 12:return this.views[n-10];
    case 13:return this.m.line>>1;case 14:return this.enable;case 16:this.m.audioSync();return this.voice.control;case 17:return this.voice.divider;case 18:return this.voice.size>>8;case 19:return this.voice.size&255;case 20:this.m.audioSync();return this.voice.pos>>9;case 21:this.m.audioSync();return this.voice.pos>>1&255;case 22:return this.voice.volume;
   }return 0;
  }
  setRegister(n,v,from68){
   switch(n){
-   case 2:this.setControl(v,from68);return;case 3:if(!from68){this.to68=v;this.full|=1;this.request(1);}return;case 4:if(from68){this.to65=v;this.full|=2;this.m.cpu.irq=true;}return;case 5:this.pending&=~(v&30);this.level();return;
+   case 2:this.setControl(v,from68);return;case 3:if(!from68){this.to68=v;this.full|=1;this.request(1);}return;case 4:if(from68){this.to65=v;this.full|=2;this.m.cpu.irq=true;}return;case 5:this.pending&=~(v&28|v>>4&2);this.level();return;
    case 6:this.page=v&63;return;case 7:case 8:case 9:this.windows[n-7]=v&0x87;return;case 10:case 11:case 12:this.views[n-10]=v&0x87;return;case 13:this.lineAt=v;return;case 14:this.enable=v&31;this.level();return;
   }
   if(n<16||n>22||!from68)return;this.m.audioSync();const q=this.voice;

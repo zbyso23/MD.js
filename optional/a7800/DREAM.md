@@ -1,6 +1,6 @@
 # Atari 7800 Dream
 
-**Specifikace 0.4 (návrh).** Smyšlené rozšíření pro Atari 7800, které vzniklo pro MD.js Ultra. Připojuje se dvířky na levém boku konzole. Cartridge zůstává volná pro hru.
+**Specifikace 0.5 (návrh).** Smyšlené rozšíření pro Atari 7800, které vzniklo pro MD.js Ultra. Připojuje se dvířky na levém boku konzole. Cartridge zůstává volná pro hru.
 
 Nejstarší kusy 7800 měly na levém boku rozšiřující port. Vedly na něj hlavně obrazové a zvukové signály a hodiny, ne adresy a data, a nic pro něj nevyšlo. Dream předpokládá port doplněný o celou sběrnici.
 
@@ -77,7 +77,7 @@ POKEY na $0450 a $0460 odpovídají zvyklostem existujících rozšíření, tak
 | 2 | CONTROL | stav | bit 0 68k běží, bit 1 BUSLOCK (jen 68k), bit 7 zapnout Dream |
 | 3 | TO68K | schránka | zápis od 6502 vyvolá přerušení 68k úrovně 2 |
 | 4 | TO6502 | schránka | zápis od 68k vyvolá IRQ 6502 |
-| 5 | FLAGS | bit 0 schránka 68k plná, 1 schránka 6502 plná, 6 VBLANK, 7 MARIA má sběrnici | potvrzení přerušení |
+| 5 | FLAGS | bit 0 schránka 68k plná, 1 schránka 6502 plná, čekající přerušení: 2 VBLANK, 3 DAC, 4 POKEY, 5 řádek; 6 teď je zatemnění, 7 MARIA má sběrnici | jednička v bitech 2–5 přerušení potvrdí |
 | 6 | WINPAGE | stránka 2 KB (0–63) | totéž |
 | 7, 8, 9 | CPU0–CPU2 | okna 6502 | bit 7 RAM Dream, bity 0–2 číslo 16KB bloku |
 | 10, 11, 12 | MAR0–MAR2 | okna MARIE | stejně |
