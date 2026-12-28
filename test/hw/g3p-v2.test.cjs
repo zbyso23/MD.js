@@ -7,10 +7,10 @@ const make=()=>new G3P({host:'a500',hostClock:3546895}),send=(g,...p)=>{for(cons
 const target=a=>packet(0x20,a&255,a>>8&255,a>>16&255,a>>>24),solid=(id,c)=>packet(2,id,0,c,0,1,0),area=(g,c)=>{let n=0;for(let y=0;y<g.height;y++)for(let x=0;x<g.width;x++)if(g.pixel(x,y)===c)n++;return n;},camera=(cx,cy,f,near=128)=>packet(0x21,...w(cx,cy,f,near));
 let seed=11;const rnd=(a,b)=>{seed=(seed*1103515245+12345)&0x7fffffff;return a+(seed>>8)%(b-a+1);};
 test('V2: identity, errors, memory by resolution, everything of V1',()=>{
- const g=make();assert.deepEqual([g.read(4),g.read(5),g.read(7),g.read(3)],[0x50,2,3,16]);assert.equal(g.sram.length,262144);send(g,packet(1,5),packet(3,...w(10,10,20,20),0));assert.equal(g.pixel(0,0),5);assert.equal(area(g,0),400);
+ const g=make();assert.deepEqual([g.read(4),g.read(5),g.read(7),g.read(3)],[0x50,3,19,16]);assert.equal(g.sram.length,262144);send(g,packet(1,5),packet(3,...w(10,10,20,20),0));assert.equal(g.pixel(0,0),5);assert.equal(area(g,0),400);
  for(const [s,e] of [[target(3),ERROR.PARAMETER],[packet(15),ERROR.PARAMETER],[camera(0,0,1,0),ERROR.PARAMETER],[packet(0x27,0,0,0,8),ERROR.PARAMETER],[packet(0x24,...w(0,0,9),1,...w(0,0,1),255),ERROR.ASSET],[packet(0x26,1,...w(0,4)),ERROR.ASSET],[packet(0x28,...new Array(18).fill(1),250,0,0,1),ERROR.PARAMETER]]){const q=send(make(),s);assert.equal(q.read(6),e,JSON.stringify(s));}
  const pool=(p,k)=>{const q=make();q.write(3,p);for(let i=0;i<k;i++)send(q,packet(7,i,...w(320,200)));return q.read(6);};assert.equal(pool(16,4),0,'four backgrounds of 320 x 200 with a low resolution');assert.equal(pool(16,5),ERROR.POOL);assert.equal(pool(17,2),0);assert.equal(pool(17,3),ERROR.POOL);
- const v1=new G3P({host:'c64',hostClock:1e6});for(const b of target(4))v1.write(1,b);v1.run(1e6);assert.equal(v1.read(6),ERROR.OPCODE);
+ const v1=new G3P({host:'c64',hostClock:1e6});for(const b of [...target(4),...packet(0x21,...w(80,50,100,128)),...packet(2,7,0,3,0,1,0),...packet(0x22,...w(-256,-256,512,256,-256,512,0,256,512),7)])v1.write(1,b);v1.run(1e6);assert.equal(v1.read(6),0);assert.ok(area(v1,3)>900,'V1 has the commands of space too');
 });
 test('V2: projection, matrices one after another, saturation',()=>{
  const g=make();send(g,solid(1,1),camera(160,128,128),packet(0x22,...w(-256,-256,1024,256,-256,1024,0,256,1024),1));/* the triangle of the specification: x 128 to 192, y 96 to 160 */

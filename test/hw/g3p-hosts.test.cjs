@@ -38,7 +38,7 @@ test('C64: the port is empty without the card, a cartridge does not fit beside i
  const n=c64({g3p:false});assert.equal(n.g3p,null);n.bus=0x77;assert.equal(n.ioRead(0xde04),0x77);const m=c64();assert.throws(()=>m.media(new Uint8Array(8192),'x.bin'),/G3P/);run(m,10);const at=()=>m.vic.frames*312*63+m.vic.line*63+m.vic.cycle,a=at(),c=m.cycles;m.g3p.transfer();m.read(0x1000);assert.equal(at()-a,m.cycles-c);assert.ok(m.cycles-c>8000);
 });
 test('C64: the demo, its four scenes and speed; a snapshot goes on in the same place',()=>{
- const m=c64();m.media(un('g3p/G3P-Demo-C64.js'),'G3P.PRG');run(m,80);const speeds=demo(m,{frames:3700,scene:m=>m.ram[0x83],floor:[45,25,17,25]});assert.ok(new Set(m.pixels).size>=4);
+ const m=c64();m.media(un('g3p/G3P-Demo-C64.js'),'G3P.PRG');run(m,80);const speeds=demo(m,{frames:3700,scene:m=>m.ram[0x83],floor:[45,25,17,48]});assert.ok(new Set(m.pixels).size>=4);
  const s=JSON.parse(JSON.stringify(State.save(m,{roms:[rom]}))),q=c64();q.media(un('g3p/G3P-Demo-C64.js'),'G3P.PRG');State.load(q,s,{roms:[rom]});run(m,30);run(q,30);assert.deepEqual(q.ram,m.ram);assert.deepEqual(q.pixels,m.pixels);assert.deepEqual(q.g3p.sram,m.g3p.sram);
  const e=c64({g3p:false});e.media(un('g3p/G3P-Demo-C64.js'),'G3P.PRG');run(e,120);assert.ok(e.ready(),'without the card it says so and returns to BASIC');assert.equal(e.ram[0x400+12*40+4],11);
 });
@@ -71,7 +71,7 @@ test('ZX in the studio: OTIR feeds the card, the transfer fills the screen, hold
  const n=zx({g3p:false});assert.equal(n.input(0xd4bf),255);
 });
 test('ZX: a transfer started by the interrupt is done before the beam needs it',()=>{const g=new G3P({host:'zx',hostClock:3500000});g.transfer();let t=300,late=0;for(let k=0;k<200&&g.dmaLeft;k++){t=H.zxTransfer(g,0,t,(a,v,t)=>{const row=a<0x5800?(a>>8&0x18|a>>5&7):a-0x5800>>5;if(t>(64+row*8)*224)late++;});t+=50;}assert.equal(g.dmaLeft,0);assert.equal(late,0);assert.ok(t<34000,'T '+t);});
-test('ZX in the studio: the demo, its scenes and speed',()=>{const m=zx();m.media(un('g3p/G3P-Demo-ZX.js'));run(m,260);assert.ok(m.g3p.stats.frames>5);const at=require(O+'g3p/demo/build.cjs').zx().symbols.get('scene');demo(m,{frames:3700,scene:m=>m.mem[at],floor:[45,30,24,30]});assert.ok(new Set(m.pixels).size>=6);});
+test('ZX in the studio: the demo, its scenes and speed',()=>{const m=zx();m.media(un('g3p/G3P-Demo-ZX.js'));run(m,260);assert.ok(m.g3p.stats.frames>5);const at=require(O+'g3p/demo/build.cjs').zx().symbols.get('scene');demo(m,{frames:3700,scene:m=>m.mem[at],floor:[45,30,24,48]});assert.ok(new Set(m.pixels).size>=6);});
 test('MinZX of the ZX page: the same picture through the same port, the card can be unplugged, its state survives',()=>{
  const node=()=>({connect(){},disconnect(){},frequency:{setValueAtTime(){}},Q:{}}),ctx=new Proxy({createImageData:(w,h)=>({data:new Uint8ClampedArray(w*h*4)})},{get:(o,k)=>o[k]??(()=>{}),set:()=>true}),canvas={width:0,height:0,getContext:()=>ctx,addEventListener(){}};class AudioContext{constructor(){this.sampleRate=44100;}createScriptProcessor(){return node();}createBiquadFilter(){return node();}resume(){}}
  const window={AudioContext},g=vm.createContext({window,document:{getElementById:()=>canvas},console:{log(){},warn(){}},requestAnimationFrame:()=>1,Uint8Array,Uint8ClampedArray,Uint32Array,Float32Array,setTimeout});for(const f of ['Z80-mdzx.js','utils.js','MinZX-mdzx.js','ZXScreen.js','ZXKeyboard.js','ZXSound.js'])vm.runInContext(fs.readFileSync(ZX+'vendor/'+f,'utf8'),g);
@@ -89,7 +89,7 @@ test('Atari: the window opens on request, TRIG3 tells the system, ANTIC shows th
  m.ioWrite(0xd502,64);assert.equal(m.io(0xd013),0);assert.equal(m.plain(0xa123,-1),under);assert.throws(()=>m.media(new Uint8Array(8192),'x.bin'),/G3P/);const n=xe({g3p:false});assert.equal(n.io(0xd504),0xff);n.media(new Uint8Array(8192),'x.bin');assert.equal(n.io(0xd013),1);
 });
 test('Atari: the demo, its scenes and speed, the joystick walks in the dungeon; a snapshot goes on in the same place',()=>{
- const m=xe();m.media(un('g3p/G3P-Demo-XE.js'),'G3P.XEX');run(m,80);assert.equal(m.ram[0x3fa],1);demo(m,{frames:3700,scene:m=>m.ram[0x83],floor:[45,45,26,45]});assert.ok(new Set(m.pixels).size>6);
+ const m=xe();m.media(un('g3p/G3P-Demo-XE.js'),'G3P.XEX');run(m,80);assert.equal(m.ram[0x3fa],1);demo(m,{frames:3700,scene:m=>m.ram[0x83],floor:[45,45,26,48]});assert.ok(new Set(m.pixels).size>6);
  for(let i=0;i<2000&&m.ram[0x83]!==2;i++)run(m,1);const sym=require(O+'g3p/demo/build.cjs').xe().symbols,at=n=>m.ram[sym.get(n)]|m.ram[sym.get(n)+1]<<8;run(m,5);const a=at('ang');m.joystick(1,8);run(m,20);m.joystick(1,0);assert.notEqual(at('ang'),a);assert.equal(m.ram[sym.get('auto')],0);for(let k=0;k<8;k++){m.joystick(1,1|(k&1?8:0));run(m,40);const x=at('px')>>8,y=at('py')>>8;assert.equal(m.ram[sym.get('map')+y*16+x],0,'never inside a wall');}
  const s=JSON.parse(JSON.stringify(State.save(m,{roms:[XR]}))),q=xe();q.media(un('g3p/G3P-Demo-XE.js'),'G3P.XEX');State.load(q,s,{roms:[XR]});run(m,30);run(q,30);assert.deepEqual(q.ram,m.ram);assert.deepEqual(q.pixels,m.pixels);
 });

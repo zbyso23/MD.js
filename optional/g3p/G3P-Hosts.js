@@ -16,6 +16,8 @@ const four=(m,a,x)=>(nib(m,a,x)&3)<<6|(nib(m,a,x+1)&3)<<4|(nib(m,a,x+2)&3)<<2|ni
 const packC64=twice=>(m,from,to)=>{for(let y=0;y<200;y++)for(let c=0;c<40;c++)m[to+(y>>3)*320+c*8+(y&7)]=four(m,from+(twice?y>>1:y)*80,c*4);return 16000;};
 const xeLine=y=>y<100?y*40:0x1000+(y-100)*40; // ANTIC does not carry into the next 4 KB
 function packXE(m,from,to){for(let y=0;y<192;y++)for(let c=0;c<40;c++)m[to+xeLine(y)+c]=four(m,from+y*80,c*4);return 15360;}
+/* 160 x 96, every line twice */
+function packXEwide(m,from,to){for(let y=0;y<192;y++)for(let c=0;c<40;c++)m[to+xeLine(y)+c]=four(m,from+(y>>1)*80,c*4);return 15360;}
 function packXElow(m,from,to){for(let y=0;y<192;y++)for(let c=0;c<40;c++){const a=from+(y>>1)*40,p=nib(m,a,c*2)&3,q=nib(m,a,c*2+1)&3;m[to+xeLine(y)+c]=p*0x50|q*5;}return 15360;}
 /* Amiga: four bitplanes one after another, the highest bit of a byte is the left pixel */
 function packPlanes(m,from,to,p){const row=p.width>>3,plane=row*p.height;for(let y=0;y<p.height;y++)for(let c=0;c<row;c++){let a=from+(y*row+c)*4,p0=0,p1=0,p2=0,p3=0;for(let k=0;k<4;k++){const v=m[a++],h=v>>4,l=v&15;p0=p0<<2|(h&1)<<1|l&1;p1=p1<<2|h&2|l>>1&1;p2=p2<<2|h>>1&2|l>>2&1;p3=p3<<2|h>>2&2|l>>3;}const o=to+y*row+c;m[o]=p0;m[o+plane]=p1;m[o+plane*2]=p2;m[o+plane*3]=p3;}return p.width*p.height;}
@@ -27,7 +29,7 @@ const HOSTS={
  a500:{v2:true,order:i=>i,profiles:{16:planar(320,256),17:planar(640,256),18:planar(320,200)}},
  zx:{base:0x4000,order:zxOrder,profiles:{1:{width:128,height:96,bytes:6912,pack:packZX}}},
  c64:{base:0x2000,order:i=>i,profiles:{2:{width:160,height:100,bytes:8000,pack:packC64(true)},5:{width:160,height:200,bytes:8000,pack:packC64(false)}}},
- xe:{base:0xa000,order:i=>i,scanout:true,profiles:{3:{width:80,height:96,bytes:7680,pack:packXElow},4:{width:160,height:192,bytes:7680,pack:packXE}}}
+ xe:{base:0xa000,order:i=>i,scanout:true,profiles:{3:{width:80,height:96,bytes:7680,pack:packXElow},4:{width:160,height:192,bytes:7680,pack:packXE},7:{width:160,height:96,bytes:7680,pack:packXEwide}}}
 };
 /* ZX ports: registers on $D0BF to $D7BF, the data register also alone on the low byte $7F, so that OTIR and OUTI can feed it */
 const ZX_LOW=0xbf,ZX_DATA=0x7f,zxRegister=p=>(p&255)===ZX_DATA?1:(p&0xf8ff)===(0xd000|ZX_LOW)?p>>8&7:-1;

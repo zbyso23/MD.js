@@ -1,6 +1,6 @@
 # G3P: technická specifikace pro hardware
 
-**PICO V1** pro ZX Spectrum, Commodore 64 a Atari XL/XE, **V2** pro Amigu 500, **V2 Lite** pro Atari 7800 Dream. ABI 0.2.
+**PICO V1** pro ZX Spectrum, Commodore 64 a Atari XL/XE, **V2** pro Amigu 500, **V2 Lite** pro Atari 7800 Dream. **ABI 0.3**: všechny karty mají stejné příkazy včetně 3D a liší se jen pamětí, formátem obrazu a zapojením.
 
 Tenhle dokument má stačit k napsání čipu pro FPGA. Kratší popis pro programátory je v [`optional/g3p/SPEC.md`](../optional/g3p/SPEC.md).
 
@@ -37,7 +37,7 @@ Když se text a kód liší, platí `optional/g3p/G3P-Core.js` a rozdíl je chyb
    │ PARSE │      │ PACK   │  převod při PRESENT
    └──┬────┘      └───▲────┘
    ┌──▼────────────┐  │
-   │ GEOMETRY (V2) │  │      matice, ořez, projekce, světlo
+   │ GEOMETRY      │  │      matice, ořez, projekce, světlo
    └──┬────────────┘  │
    ┌──▼────┐      ┌───┴────┐      ┌────────┐
    │ RASTER├─────►│ CANVAS │      │ ASSETS │
@@ -58,11 +58,10 @@ Příkazy se vykonávají přesně v pořadí, v jakém přišly, a jeden začne
 | `$0000` | 16 KB | plátno |
 | `$4000` | 8 KB | STAGE, banka 0 |
 | `$6000` | 8 KB | STAGE, banka 1 (jen Atari) |
-| `$8000` | 16 KB | assety |
-| `$C000` | 4 KB | FIFO |
-| `$D000` | 12 KB | nepoužito |
+| `$8000` | 60 KB | assety |
+| `$17000` | 4 KB | FIFO |
 
-Skutečně potřeba je 52 KB, bez Atari 44 KB. K tomu 64 materiálů po 5 bajtech a 16 popisů assetů.
+Celkem 96 KB, bez Atari 88 KB. ABI 0.2 mělo 64 KB, z toho 16 KB na assety, a V1 neumělo 3D.
 
 ### V2
 
@@ -74,7 +73,7 @@ Skutečně potřeba je 52 KB, bez Atari 44 KB. K tomu 64 materiálů po 5 bajtec
 | FIFO | `$38000`, 16 KB | `$38000`, 16 KB |
 | nepoužito | `$3C000`, 16 KB | `$3C000`, 16 KB |
 
-K tomu 256 materiálů a 64 popisů assetů. Adresy uvnitř karty hostitel nevidí, čip je smí mít jinde.
+**Všechny karty** mají k tomu 256 materiálů po 5 bajtech, 64 popisů assetů, dvě matice 3×4 po 16 bitech, kameru a světlo. Adresy uvnitř karty hostitel nevidí, čip je smí mít jinde.
 
 ### Uložení pixelů
 
@@ -89,9 +88,9 @@ Plátno i assety mají 4 bity na pixel, levý pixel je v horní polovině bajtu.
 | 2 | `$FF` | CONTROL |
 | 3 | PROFILE | PROFILE |
 | 4 | `$50` | bez účinku |
-| 5 | `$02` | bez účinku |
+| 5 | `$03` | bez účinku |
 | 6 | kód chyby, 0 = žádná | bez účinku |
-| 7 | CAPS: bit 0 vždy 1, bit 1 V2, bit 2 obraz v okně (Atari, Dream), bit 3 V2 Lite | bez účinku |
+| 7 | CAPS: bit 0 vždy 1, bit 1 příkazy 3D (od ABI 3 vždy 1), bit 2 obraz v okně (Atari, Dream), bit 3 V2 Lite, bit 4 V2 | bez účinku |
 
 Čtení registru nikdy nic nezmění.
 
@@ -137,6 +136,7 @@ Bity se vyhodnotí v tomto pořadí, všechny v jednom zápisu:
 | 5 | C64 | 160×200 | 8000 B |
 | 3 (výchozí) | Atari | 80×96 | 7680 B |
 | 4 | Atari | 160×192 | 7680 B |
+| 7 | Atari | 160×96 | 7680 B |
 | 16 (výchozí) | Amiga | 320×256 | 40 960 B |
 | 17 | Amiga | 640×256 | 81 920 B |
 | 18 | Amiga | 320×200 | 32 000 B |
@@ -172,7 +172,7 @@ PARSE pracuje, jen když není chyba:
 
 Zapíše se **první** chyba a drží do RESET. Chyba vyprázdní FIFO a zruší STAGED. Přenos, který už běží, doběhne. Příkaz s chybou nenakreslí nic; u CALL zůstane, co stihly předchozí vnitřní příkazy.
 
-## 6. Příkazy V1
+## 6. Příkazy 2D
 
 Čísla u dat jsou posuny bajtů. Není-li uvedeno jinak, souřadnice jsou `s16` a rozměry `u16`.
 
@@ -195,7 +195,7 @@ Zapíše se **první** chyba a drží do RESET. Chyba vyprázdní FIFO a zruší
 
 `$0E` a `$00` jsou neznámé kódy.
 
-**Kontroly.** Barva 0–15. Typ 0–5, měřítko 1–32. Materiál menší než 64, u V2 než 256. Klíč 0–15 nebo 255. Porušení je chyba 3. Neexistující asset je chyba 4 a kontroluje se dřív než klíč.
+**Kontroly.** Barva 0–15. Typ 0–5, měřítko 1–32. Klíč 0–15 nebo 255. Porušení je chyba 3. Neexistující asset je chyba 4 a kontroluje se dřív než klíč.
 
 **Assety.** ASSET_DEFINE přiděluje místo jedno za druhým, `velikost = ((w + 1) >> 1) · h`. Nulový rozměr nebo id mimo rozsah je chyba 3. Když asset už existuje, stejná velikost jen změní `w` a `h`, jiná je chyba 4. Nedostatek místa je chyba 5. Obsah nového assetu není určený. ASSET_WRITE nesmí přesáhnout konec assetu.
 
@@ -277,7 +277,7 @@ Cíl je `x, y, w, h` (BLIT má `w, h` assetu). Pro pixel `(i, j)` relativně k c
 
 `x0 = x`, `x1 = x + w`, řádky `y0` až `y1`. Pro řádek `y`: `V = (y − y0)·dv` **modulo 2³²**, čtené jako `s32`. Celý řádek pruhu má jednu barvu `barva(materiál, u, V >> 8)`.
 
-## 8. Příkazy V2
+## 8. Příkazy 3D
 
 | Kód | Název | n | Data |
 |---|---|---:|---|
@@ -294,7 +294,7 @@ Cíl je `x, y, w, h` (BLIT má `w, h` assetu). Pro pixel `(i, j)` relativně k c
 
 **Stav po resetu:** adresa 0, `cx = 160`, `cy = 128`, `f = 256`, `near = 128`, světlo `(0, 0, 0)` se základem 7, `VIEW` i `M` jednotkové (256 na úhlopříčce).
 
-**Chyba 3:** adresa lichá, nulová nebo od `$1000000` výš; `near = 0`; základ světla nad 7; TRI3N s materiálem nad 248; PRESENT bez nastavené adresy.
+**Chyba 3:** adresa lichá, nulová nebo od `$1000000` výš; `near = 0`; základ světla nad 7; TRI3N s materiálem nad 248; PRESENT bez nastavené adresy, a to jen na kartě V2 v Amize. Ostatní karty SET_TARGET přijmou, zkontrolují a nepoužijí.
 
 ### 8.1 Matice
 
@@ -370,7 +370,7 @@ Bajt má čtyři pixely, `barva & 3`, levý v bitech 7–6. Bajt sloupce `c` (0�
 
 ### 9.3 Atari, 7680 B v okně
 
-Stejné bajty jako C64, ale po řádcích: `y < 100`: `y·40 + c`, jinak `$1000 + (y − 100)·40 + c`. Mezera `$0FA0–$0FFF` nemá určený obsah. Profil 3 kreslí každý pixel plátna 2×2. Okno vrací `STAGE[zobrazená banka·$2000 + (A & $1FFF)]`.
+Stejné bajty jako C64, ale po řádcích: `y < 100`: `y·40 + c`, jinak `$1000 + (y − 100)·40 + c`. Mezera `$0FA0–$0FFF` nemá určený obsah. Profil 3 kreslí každý pixel plátna 2×2, profil 7 každý řádek dvakrát. Okno vrací `STAGE[zobrazená banka·$2000 + (A & $1FFF)]`.
 
 ### 9.4 Amiga, čtyři bitplány za sebou
 
@@ -581,13 +581,13 @@ Hodnoty `/AS`, `/UDS`, `/LDS` a data drží přesné časy z listu MC68000. Nejv
 
 | | V1 | V2 |
 |---|---|---|
-| Bloková paměť | 52 KB + tabulky | 240 KB + tabulky |
-| Násobičky 18×18 | 2 až 4 | 8 až 12 |
-| Děličky | 1 sekvenční, 36/18 bitů | 1 sekvenční, 54/27 bitů |
+| Bloková paměť | 96 KB + tabulky | 240 KB + tabulky |
+| Násobičky 18×18 | 8 až 12 | 8 až 12 |
+| Děličky | 1 sekvenční, 54/27 bitů | 1 sekvenční, 54/27 bitů |
 | Vývody k hostiteli | 30 až 40 | asi 60 |
 | Příklad | Lattice ECP5 LFE5U-25 | LFE5U-85, nebo LFE5U-45 s vnější SRAM |
 
-ECP5 má blokové paměti 1008 Kb (typ 25), 1944 Kb (typ 45) a 3744 Kb (typ 85) [6]. Blok o 18 Kb dá při šířce 8 bitů 2 KB, V1 tedy zabere 26 z 56 bloků a V2 120 z 208. V typu 45 je jich 108, proto ta vnější paměť. Počty násobiček a děliček jsou odhad, ne výsledek syntézy.
+ECP5 má blokové paměti 1008 Kb (typ 25), 1944 Kb (typ 45) a 3744 Kb (typ 85) [6]. Blok o 18 Kb dá při šířce 8 bitů 2 KB, V1 tedy zabere 48 z 56 bloků a V2 120 z 208. Na tabulky, matice a materiály zbývá u typu 25 osm bloků, 96 KB je proto největší paměť, která se do něj rozumně vejde. V typu 45 je jich 108, proto ta vnější paměť. Počty násobiček a děliček jsou odhad, ne výsledek syntézy.
 
 ### 12.2 Hodiny a domény
 
@@ -638,7 +638,7 @@ RESET od hostitele musí přenos ukončit na hranici bajtu nebo slova: nejdřív
 
 ### 13.1 Vždycky stejný postup
 
-1. Přečíst ID (`$50`) a ABI (`2`). Na prázdné sběrnici se objeví jiná čísla.
+1. Přečíst ID (`$50`) a ABI (`3`). Na prázdné sběrnici se objeví jiná čísla.
 2. CONTROL = RESET, pak PROFILE, pak CONTROL = HOLD.
 3. Nahrát materiály a assety.
 4. Smyčka: před každým paketem počkat na READY, poslat ho, na konci snímku PRESENT. Další snímek se smí kreslit hned.
@@ -725,7 +725,7 @@ V `optional/g3p/model/` jsou dvě pomůcky:
 - `node vectors.cjs složka` zapíše pro každý vektor proud příkazů, očekávané plátno a všechny hotové obrazy. Soubory `.hex` jdou načíst přes `$readmemh`. Přidá i tabulku šumu.
 - `model.c` je druhý model, napsaný podle tohoto dokumentu s celými čísly a krokováním místo dělení. Hodí se do Verilatoru.
 
-Oba modely daly stejné bajty na 2015 náhodných proudech ze všech profilů, včetně souřadnic přes celý rozsah 16 bitů. Vektory neobsahují čas ani chybové stavy, ty zkouší `test/hw/g3p-core.test.cjs`.
+Oba modely daly stejné bajty na 2021 proudech ze všech profilů, včetně souřadnic přes celý rozsah 16 bitů. Vektory neobsahují čas ani chybové stavy, ty zkouší `test/hw/g3p-core.test.cjs`.
 
 Sloupce jsou prvních 16 znaků SHA-256 z plátna a ze všech obrazů za sebou. Obraz pro Atari se bere bez mezery, pro Dream i s nepoužitými nulami.
 
@@ -748,10 +748,14 @@ Sloupce jsou prvních 16 znaků SHA-256 z plátna a ze všech obrazů za sebou. 
 | v2-high | a500 | 17 | 6437 | 39 | `70ead91ee08275ca` | `630a45eb902366b6` |
 | lite-space | dream | 6 | 8298 | 32 | `1797f5a2405f1d42` | `f76c9978144a1a3d` |
 | lite-all | dream | 6 | 6536 | 36 | `87fe7e3c5e54d5bb` | `8cfd9a934037ce67` |
+| space-zx | zx | 1 | 8381 | 27 | `97bad08ba94c1496` | `3b5935e4e062a367` |
+| space-c64 | c64 | 2 | 8642 | 22 | `33350f8e6f4260fc` | `61795a79ffb610b6` |
+| space-xe | xe | 4 | 7631 | 38 | `492785df69461046` | `cf028a745aaa4050` |
+| space-xe-wide | xe | 7 | 6803 | 36 | `7f513b8fb67dfb57` | `5efd3ae6912cec70` |
 
 **Pořadí oživování:**
 
-1. Simulace: `scene-*`, pak `flat`, `triangle`, `copy`, `all-*`, nakonec `v2-*`.
+1. Simulace: `scene-*`, pak `flat`, `triangle`, `copy`, `all-*`, `space-*`, nakonec `v2-*` a `lite-*`.
 2. FPGA bez počítače: vektory po sériové lince, hash plátna zpět.
 3. **Jen registry**, budiče DMA vypnuté. Číst ID a STATUS, zkusit chyby.
 4. Atari jako první stroj, protože nepotřebuje DMA.

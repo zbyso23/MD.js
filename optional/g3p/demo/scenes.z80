@@ -1049,21 +1049,24 @@ solids: call ready
         pop hl
         put #11|#14|#13|#0|#0|#(HL-28)|#0|#128|#0|#28|#0|l|h|#0|#0|#255
         call matrix
-        ld a,(tick)
+        call ready
+        put #$21|#8|#64|#0|#(HL/2-6)|#0|#FOCAL|#0|#128|#0
+        put #$27|#4|#200|#186|#162|#0
+        ld a,(tick)             ; two gems circle around the ring: which of them is behind
         call sine0
         rla
-        jr c,behind
-        ld a,128
-        call moon
-        call cube
+        jr nc,other
         xor a
-        jp moon
-behind: xor a
-        call moon
-        call cube
+        call gem
+        call ring
         ld a,128
-        jp moon
-matrix: ld de,(tick)            ; a = tick, b = 0.75 tick
+        jp gem
+other:  ld a,128
+        call gem
+        call ring
+        xor a
+        jp gem
+matrix: ld de,(tick)            ; a = tick, b = 0.75 tick; the lines m0, m1, m2 in 1/128
         ld h,d
         ld l,e
         add hl,hl
@@ -1073,33 +1076,28 @@ matrix: ld de,(tick)            ; a = tick, b = 0.75 tick
         srl h
         rr l
         ld d,l                  ; D: b, E: a
-        ld (angles),de
-        ld h,cosr/256
-        ld l,e
-        ld a,(hl)
-        ld (m0),a
-        ld (t2),a               ; R ca
-        ld l,d
-        ld a,(hl)
-        ld (m1+1),a
-        inc h
-        ld a,(hl)
-        neg
-        ld (m2+1),a
-        ld l,e
-        ld a,(hl)
-        ld (t3),a               ; R sa
+        ld a,e
+        call sine0
+        ld (t3),a               ; sa
         neg
         ld (m0+2),a
+        ld a,e
+        add a,64
+        call sine0
+        ld (t2),a               ; ca
+        ld (m0),a
         xor a
         ld (m0+1),a
         ld a,d
         call sine0
         ld (t4),a               ; sb
+        neg
+        ld (m2+1),a
         ld a,d
         add a,64
         call sine0
         ld (t5),a               ; cb
+        ld (m1+1),a
         ld a,(t4)
         ld e,a
         ld a,(t3)
@@ -1126,277 +1124,162 @@ smul2:  call smul
         ld a,d
         rla
         ret
-moon:   ld hl,tick              ; A: phase; a small octahedron
-        add a,(hl)
-        ld b,a
-        add a,64
-        call sine0
-        sra a
-        ld c,a
-        sra a
-        sra a
-        neg
-        add a,c                 ; three eighths of the sine
-        add a,64
-        ld (ox),a
-        ld a,b
-        call sine0
-        sra a
-        sra a
-        sra a
-        add a,HL/2-4
-        ld (oy),a
-        ld ix,corners           ; plus and minus every axis, half size
-        ld hl,m0
-        ld b,3
-o1:     ld a,(hl)
-        sra a
-        ld (ix+0),a
-        neg
-        ld (ix+9),a
-        inc hl
-        inc hl
-        inc hl
-        ld a,(hl)
-        sra a
-        ld (ix+1),a
-        neg
-        ld (ix+10),a
-        inc hl
-        inc hl
-        inc hl
-        ld a,(hl)
-        sra a
-        ld (ix+2),a
-        neg
-        ld (ix+11),a
-        ld de,-5
-        add hl,de
-        ld de,3
-        add ix,de
-        djnz o1
-        ld b,6
-        call project
-        ld hl,octaf
-o2:     ld a,(hl)
-        cp 255
-        ret z
-        ld c,a
-        inc hl
-        ld d,(hl)
-        inc hl
-        ld e,(hl)
-        inc hl
-        push hl
-        call facet
-        pop hl
-        jr c,o2
-        push hl
-        ld a,h                  ; light: 1/32 of the area seen
-        ld hl,(area)
+wide:   ld l,a                  ; HL = A with its sign
+        rla
+        sbc a,a
+        ld h,a
+        ret
+twice:  call wide               ; A in 1/128 as a number 8.8
         add hl,hl
-        add hl,hl
-        add hl,hl
+putw:   ld a,l
+        out ($7f),a
         ld a,h
-        cp 8
-        jr c,o3
-        ld a,7
-o3:     add a,12
-        call shine
-        call triangle
-        pop hl
-        jr o2
-shine:  ld hl,shade
-        add a,l
-        ld l,a
-        ld a,(hl)
-        ld (light),a
+        out ($7f),a
         ret
-cube:   ld a,64
-        ld (ox),a
-        ld a,HL/2-6
-        ld (oy),a
-        ld ix,corners
-        ld c,0                  ; bits say which axes count with plus
-c1:     ld hl,m0
-        ld b,3
-c2:     ld d,0
-        ld e,c
-        srl e
-        ld a,(hl)
-        jr c,c3
-        neg
-c3:     ld d,a
-        inc hl
-        srl e
-        ld a,(hl)
-        jr c,c4
-        neg
-c4:     add a,d
-        ld d,a
-        inc hl
-        srl e
-        ld a,(hl)
-        jr c,c5
-        neg
-c5:     add a,d
-        inc hl
-        ld (ix+0),a
-        inc ix
-        djnz c2
-        inc c
-        bit 3,c
-        jr z,c1
-        ld b,8
-        call project
-        ld hl,cubef
-c6:     ld a,(hl)
-        cp 255
-        ret z
-        ld c,a
-        inc hl
-        ld d,(hl)
-        inc hl
-        ld e,(hl)
-        inc hl
-        push hl
-        call facet
-        jr c,c7
-        ld a,(area+1)
-        ld b,a
-        ld a,(area)             ; two thirds of the C64 size: finer steps
-        add a,a
-        ld a,b
-        rla
-        cp 12
-        jr c,c8
-        ld a,11
-c8:     call shine
+view:   call ready              ; the matrix and the place: ox (x: 6 times), oy, area (depth)
+        put #$29|#24
+        ld de,m0
+        call three
+        ld a,(ox)
+        call wide
         push de
-        push bc
-        call triangle
-        pop bc
-        pop de
-        pop hl
-        push hl
-        ld d,e
-        ld e,(hl)
-        call triangle
-c7:     pop hl
-        inc hl
-        jr c6
-project: ld ix,corners          ; B corners
-        ld hl,screen
-p1:     push bc
-        push hl
-        ld a,(ix+2)
-        add a,64
-        ld l,a
-        ld h,persp/256
-        ld a,(hl)
-        ld (t2),a
-        ld a,(ix+0)
-        call scale
-        ld hl,ox
-        add a,(hl)
-        pop hl
-        ld (hl),a
-        inc hl
-        push hl
-        ld a,(ix+1)
-        call scale
-        ld hl,oy
-        add a,(hl)
-        pop hl
-        ld (hl),a
-        inc hl
-        ld de,3
-        add ix,de
-        pop bc
-        djnz p1
-        ret
-scale:  ld (ma),a               ; signed A * t2 / 128
-        ld b,a
-        ld a,(t2)
-        ld e,a
-        ld a,b
-        call mul
-        ld a,(ma)
-        rla
-        ld a,d
-        jr nc,p2
-        ld hl,t2
-        sub (hl)
-p2:     sla e
-        rla
-        ret
-corner: ld l,a                  ; A: number, HL: place on the screen
-        ld h,0
         add hl,hl
-        ld a,screen&255
-        add a,l
-        ld l,a
-        ld h,screen/256
+        ld d,h
+        ld e,l
+        add hl,hl
+        add hl,de
+        pop de
+        call putw
+        call three
+        ld a,(oy)
+        call twice
+        call three
+        ld hl,(area)
+        jr putw
+three:  ld b,3
+th1:    ld a,(de)
+        inc de
+        call twice
+        djnz th1
         ret
-facet:  push bc                 ; corners C, D, E. Carry: turned away; area = twice the triangle
-        push de
+gem:    ld hl,tick              ; A: phase
+        add a,(hl)
+        ld b,a
+        add a,64
+        call sine0
+        ld (ox),a
+        ld a,b
+        call sine0
+        ld c,a
+        sra a
+        ld (oy),a
         ld a,c
-        call corner
-        ld b,(hl)
-        inc hl
-        ld c,(hl)
-        ld a,d
-        call corner
-        ld a,(hl)
-        sub b
-        ld (t3),a
-        inc hl
-        ld a,(hl)
-        sub c
-        ld (t4),a
-        ld a,e
-        call corner
-        ld a,(hl)
-        sub b
-        ld (t5),a
-        inc hl
-        ld a,(hl)
-        sub c
-        ld e,a
-        ld a,(t3)
-        call smul
-        push de
-        ld a,(t4)
-        ld e,a
-        ld a,(t5)
-        call smul
-        pop hl
+        call wide               ; depth = 1536 - 4 * sine
+        add hl,hl
+        add hl,hl
+        ex de,hl
+        ld hl,1536
         or a
         sbc hl,de
         ld (area),hl
+        call view
+        put #$26|#5|#41|#0|#0|#(GEM&255)|#(GEM>>8)
+        ret
+; the ring has twelve pieces; the farthest first, then to both sides
+ring:   xor a
+        ld (ox),a
+        ld (oy),a
+        ld hl,1536
+        ld (area),hl
+        call view
+        ld ix,pieces
+        ld b,12
+        ld c,0
+        ld hl,-32768
+        ld (area),hl
+ri1:    push bc
+        ld a,(m2)
+        ld e,a
+        ld a,(ix+0)
+        call smul
+        push de
+        ld a,(m2+1)
+        ld e,a
+        ld a,(ix+1)
+        call smul
+        pop hl
+        sra h                   ; halves cannot overflow
+        rr l
+        sra d
+        rr e
+        add hl,de               ; depth of its middle
+        ld de,(area)
+        push hl
+        ld a,h                  ; signed comparison
+        xor 128
+        ld h,a
+        ld a,d
+        xor 128
+        ld d,a
+        or a
+        sbc hl,de
+        pop hl
+        pop bc
+        jr c,ri2
+        ld (area),hl
+        ld a,12
+        sub b
+        ld c,a
+ri2:    ld de,4
+        add ix,de
+        djnz ri1
+        ld a,c
+        ld d,c
+        push de
+        call piece
+        pop de
+        ld b,5
+ri3:    push bc
+        inc c
+        ld a,c
+        cp 12
+        jr nz,ri4
+        xor a
+ri4:    ld c,a
+        pop hl
+        ld b,h
+        dec d
+        jp p,ri5
+        ld d,11
+ri5:    push bc
+        push de
+        ld a,c
+        call piece
+        pop de
+        push de
+        ld a,d
+        call piece
         pop de
         pop bc
-        jr z,back
-        bit 7,h
-        jr nz,back
-        or a
-        ret
-back:   scf
-        ret
-triangle: call ready            ; corners C, D, E
-        put #6|#13
+        djnz ri3
         ld a,c
-        call point
-        ld a,d
-        call point
-        ld a,e
-        call point
-        put (light)
-        ret
-point:  call corner
-        put (hl)|#0
+        inc a
+        cp 12
+        jr nz,piece
+        xor a
+piece:  add a,a
+        add a,a
+        ld e,a
+        ld d,0
+        ld hl,pieces+2
+        add hl,de
+        put #$26|#5|#40
+        ld a,(hl)
+        out ($7f),a
         inc hl
-        put (hl)|#0
+        ld a,(hl)
+        out ($7f),a
+        put #(PIECE&255)|#(PIECE>>8)
         ret
 
 ; ---- AY of the Melodik interface: melody, bass, a hat of noise

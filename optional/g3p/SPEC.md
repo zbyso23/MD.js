@@ -1,22 +1,21 @@
 # G3P: PICO V1 a V2
 
-**ABI 0.2.** Smyšlený grafický koprocesor, vznikl pro MD.js Ultra. PICO V1 je pro osmibitové počítače (kapitoly 1 až 8), V2 pro Amigu 500 (kapitola 9). Kreslí do vlastní paměti a hotový obraz předá původnímu video čipu v jeho formátu. Vlastní výstup na monitor nemá.
+**ABI 0.3.** Smyšlený grafický koprocesor, vznikl pro MD.js Ultra. PICO V1 je pro osmibitové počítače a od ABI 0.3 má 96 KB a **všechny 3D příkazy** z kapitoly 9. V2 je pro Amigu 500. Kreslí do vlastní paměti a hotový obraz předá původnímu video čipu v jeho formátu. Vlastní výstup na monitor nemá.
 
 Přesný popis pro stavbu čipu, zapojení konektorů a testovací vektory: [`docs/TECH_SPEC.md`](../../docs/TECH_SPEC.md).
 
 Emulátor ukazuje, že rozhraní a dema fungují. **Není to důkaz, že by karta fungovala ve skutečném počítači.** Body k ověření na železe jsou v kapitole 8.
 
-## 1. Paměť 64 KB
+## 1. Paměť V1, 96 KB
 
 | Adresa | Velikost | Obsah |
 |---|---:|---|
 | $0000 | 16 KB | plátno, 4 bity na pixel, levý pixel v horní polovině bajtu |
 | $4000 | 2× 8 KB | obraz ve formátu hostitele (na Atari dvě banky) |
-| $8000 | 16 KB | assety |
-| $C000 | 4 KB | fronta příkazů |
-| $D000 | 12 KB | rezerva |
+| $8000 | 60 KB | assety |
+| $17000 | 4 KB | fronta příkazů |
 
-Materiálů je 64, assetů 16. Po resetu je každý materiál plná barva 0.
+Materiálů je 256, assetů 64. Po resetu je každý materiál plná barva 0.
 
 ## 2. Registry
 
@@ -27,9 +26,9 @@ Materiálů je 64, assetů 16. Po resetu je každý materiál plná barva 0.
 | 2 | – | CONTROL |
 | 3 | PROFILE | PROFILE, jen když karta nic nedělá |
 | 4 | ID `$50` | nic |
-| 5 | ABI `2` | nic |
+| 5 | ABI `3` | nic |
 | 6 | kód chyby | nic |
-| 7 | CAPS: bit 0 V1, bit 2 obraz v okně cartridge | nic |
+| 7 | CAPS: bit 0 vždy, bit 1 3D příkazy, bit 2 obraz v okně, bit 3 V2 Lite, bit 4 V2 | nic |
 
 **STATUS:** 0 `READY`, 1 `BUSY`, 2 `DONE`, 3 `STAGED`, 7 `ERROR`.
 
@@ -63,6 +62,7 @@ DATA má na ZX vlastní spodní bajt, protože `OTIR` a `OUTI` mají v horním b
 | 5 | C64 | 160×200 | totéž 1:1 |
 | 3 | Atari | 80×96 | ANTIC E 160×192, pixely 2×2 |
 | 4 | Atari | 160×192 | ANTIC E 1:1 |
+| 7 | Atari | 160×96 | ANTIC E, řádky dvakrát |
 
 - **ZX:** z každé buňky 8×8 zůstanou dvě nejčastější barvy (při shodě nižší index). Papír je ta častější. Ostatní pixely dostanou tu z nich, která se liší v méně složkách RGB, při shodě papír. Jas určuje papír, u černého papíru inkoust. Buňky se posílají po řadách shora, tedy před paprskem.
 - **C64 a Atari** použijí z barvy jen spodní dva bity. Barvy samotné nastavuje hostitel.
@@ -132,7 +132,11 @@ Karta má vlastní hodiny, **předpoklad 25 MHz**. Příkaz se provede naráz a 
 - **ZX:** jeden bajt za 3 T. Po 1536 bajtech karta sběrnici na 700 T pustí a nikdy ji nedrží přes přerušení. Během kreslení obrazu čeká na ULA.
 - **Atari:** nic se nekopíruje, ANTIC čte rovnou z karty.
 
-## 7. Změny proti návrhu 0.1
+## 7. Změny
+
+**0.3:** V1 má 96 KB místo 64, 3D příkazy, 256 materiálů, 64 assetů a profil 7. Programy pro 0.2 běží dál.
+
+**0.2 proti návrhu 0.1:**
 
 Přísnější `READY`, bit `STAGED`, HOLD a společný COMMIT, MAP a UNMAP, ASSET_RESET, WALL, čísla chyb, počátky vzorů, přesné pravidlo trojúhelníku a jiné porty na ZX. Původní `$E7` patří microdrive v ZX Interface 1.
 
@@ -145,7 +149,7 @@ Zdrojáky jsou v `demo/`, sestaví je `node build.cjs` vlastními assemblery z r
 | Parallax, 3 vrstvy a měřítko | 50 | 50 | 50 |
 | Silnice | 32 | 37 | 50 |
 | Dungeon, raycasting na procesoru | 21 | 28 | 31 |
-| 3D tělesa, otáčení na procesoru | 30 | 38 | 50 |
+| 3D tělesa, 208 trojúhelníků, otáčí a stínuje karta | 50 | 50 | 50 |
 
 ZX číslo je z jádra ve studiu, které nemá contended memory. Program i data proto leží od `$8000`.
 
@@ -158,7 +162,7 @@ ZX číslo je z jádra ve studiu, které nemá contended memory. Program i data 
 
 ## 9. G3P V2 pro Amigu 500
 
-V2 umí všechno z V1, má 256 KB paměti, počítá prostor a kreslí do bitplánů. `CAPS` má navíc bit 1.
+V2 má 256 KB paměti a kreslí do bitplánů. Příkazy v téhle kapitole umí od ABI 0.3 i V1.
 
 ### Paměť
 
@@ -170,7 +174,7 @@ V2 umí všechno z V1, má 256 KB paměti, počítá prostor a kreslí do bitpl�
 | Fronta příkazů | 16 KB | 16 KB |
 | Pracovní paměť | 16 KB | 16 KB |
 
-Materiálů je 256, assetů 64. Přepnutí mezi šířkou 320 a 640 bodů assety uvolní.
+Přepnutí mezi šířkou 320 a 640 bodů assety uvolní.
 
 | Profil | Obraz |
 |---|---|
@@ -190,7 +194,7 @@ Deska Zorro II, 64 KB I/O, výrobce 2011 (číslo pro prototypy), produkt 1. Adr
 
 Karta zapisuje do chip RAM jako pán sběrnice, nejvýš slovo za dva barvové takty a jen ve volných slotech. Po 64 slovech pustí procesor ke slovu.
 
-### Příkazy navíc
+### Příkazy 3D (všechny karty)
 
 | Kód | Název | Data | Délka |
 |---|---|---|---:|
@@ -205,7 +209,7 @@ Karta zapisuje do chip RAM jako pán sběrnice, nejvýš slovo za dva barvové t
 | 28 | TRI3N | jako TRI3 a normála 3× s8 | 22 |
 | 29 | SET_VIEW | 3×4 čísla 8.8 | 24 |
 
-- **SET_TARGET** platí pro další PRESENT. Bez něj je PRESENT chyba 3.
+- **SET_TARGET** platí pro další PRESENT, V1 a V2 Lite ho nepoužijí. Bez něj je PRESENT chyba 3.
 - **SET_VIEW** nastaví pohled a zároveň výslednou matici. **SET_MATRIX** ji nahradí součinem pohled × matice. Hostitel tak u postavy počítá jednu matici a kosti jen posílá.
 - **Souřadnice kamery:** x doprava, y dolů, z od nás. Projekce je `x = cx + floor((2·f·X + Z) / 2Z)`, stejně y. Před ní se trojúhelník ořízne na blízkou rovinu.
 - **TRI3N** se kreslí, jen když jeho vrcholy jdou na obrazovce po směru hodin. Normála míří ven. Směr světla je v souřadnicích kamery. Materiál se posune o `min(7, základ + (N·L >> 11))`, materiály tedy tvoří osmice od tmavé po světlou.

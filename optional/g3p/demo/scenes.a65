@@ -1000,22 +1000,25 @@ solids: lda tick+1
         put #1|#1|#0
         put #11|#14|#14|#0|#0|#0|#0|#W|#0|#((HL-28)*VM)|#0|t+2|t+3|#0|#0|#255
         put #11|#14|#13|#0|#0|#((HL-28)*VM)|#0|#W|#0|#(28*VM)|#0|tick|tick+1|#0|#0|#255
-        lda tick
-        jsr matrix              ; two small bodies circle around the big one
-        ldy tick
-        lda sine,y              ; which of them is behind
+        jsr matrix
+        jsr ready
+        put #$21|#8|#(W/2)|#0|#((HL/2-6)*VM)|#0|#FOCAL|#0|#128|#0
+        put #$27|#4|#200|#(256-70/VM)|#(256-94)|#0
+        ldy tick                ; two gems circle around the ring: which of them is behind
+        lda sine,y
         bpl @other
         lda #0
-        jsr moon
-        jsr cube
+        jsr gem
+        jsr ring
         lda #128
-        jmp moon
+        jmp gem
 @other: lda #128
-        jsr moon
-        jsr cube
+        jsr gem
+        jsr ring
         lda #0
-        jmp moon
-matrix: sta t                   ; a = tick around y, b = 0.75 tick around x
+        jmp gem
+matrix: lda tick                ; a = tick around y, b = 0.75 tick around x; the lines m0, m1, m2 in 1/128
+        sta t
         lsr
         sta t+1
         lsr
@@ -1030,35 +1033,31 @@ matrix: sta t                   ; a = tick around y, b = 0.75 tick around x
         adc quarter,x
         sta t+1
         ldx t
-        ldy t+1
-        lda cosr,x
-        sta m0                  ; X = ca, sa sb, sa cb
-        lda sinr,x
-        sta t+2
-        eor #255
+        lda sine,x
+        sta t+2                 ; sa
+        jsr minus
+        sta m0+2
+        txa
         clc
-        adc #1
-        sta m0+2                ; Z = -sa, ca sb, ca cb
-        lda cosr,y
-        sta m1+1                ; Y = 0, cb, -sb
-        lda sinr,y
-        eor #255
-        clc
-        adc #1
-        sta m2+1
+        adc #64
+        tax
+        lda sine,x
+        sta t+5                 ; ca
+        sta m0
         lda #0
         sta m0+1
         ldy t+1
         lda sine,y
-        sta t+3
+        sta t+3                 ; sb
+        jsr minus
+        sta m2+1
         tya
         clc
         adc #64
         tay
         lda sine,y
-        sta t+4
-        lda cosr,x
-        sta t+5
+        sta t+4                 ; cb
+        sta m1+1
         ldy t+3
         lda t+2
         jsr smul2
@@ -1081,270 +1080,186 @@ smul2:  jsr smul                ; A * Y / 128
         asl ma
         rol
         rts
-moon:   sta t                   ; phase; a small octahedron
-        lda tick
-        clc
-        adc t
-        clc
-        adc #64
-        tay
-        lda sine,y
-        jsr half
-        clc
-        adc #(W/2)
-        sta ox
-        tya
-        sec
-        sbc #64
-        tay
-        lda sine,y
-        jsr half
-        jsr half
-        jsr half
-        clc
-        adc #(HL/2-4)
-        sta oy
-        ldx #5                  ; corners: plus and minus every axis, half size
-@c:     ldy octa,x
-        lda m0,y
-        jsr half
-        sta vx,x
-        lda m1,y
-        jsr half
-        sta vy,x
-        lda m2,y
-        jsr half
-        sta vz,x
-        cpx #3
-        bcc @p
-        lda vx,x
-        jsr minus
-        sta vx,x
-        lda vy,x
-        jsr minus
-        sta vy,x
-        lda vz,x
-        jsr minus
-        sta vz,x
-@p:     dex
-        bpl @c
-        lda #5
-        jsr project
-        lda #12
-        sta mats
-        ldx #0
-@f:     lda octaf,x
-        cmp #255
-        beq @end
-        sta t+4
-        lda octaf+1,x
-        sta t+5
-        lda octaf+2,x
-        sta t+6
-        inx
-        inx
-        inx
-        stx shape
-        lda #6
-        jsr facet
-        ldx shape
-        jmp @f
-@end:   rts
 minus:  eor #255
         clc
         adc #1
         rts
-cube:   lda #(W/2)
-        sta ox
-        lda #(HL/2-6)
-        sta oy
-        ldx #7
-@v:     stx t
-        ldy #0
-        jsr corner
-        lda t+1
-        sta vx,x
-        ldy #3
-        jsr corner
-        lda t+1
-        sta vy,x
-        ldy #6
-        jsr corner
-        lda t+1
-        sta vz,x
-        dex
-        bpl @v
-        lda #7
-        jsr project
+twice:  sta ma                  ; A in 1/128 as a number 8.8
+        asl
+        sta DATA
         lda #0
-        sta mats
-        tax
-@f:     lda cubef,x
-        cmp #255
-        beq @end
-        sta t+4
-        lda cubef+1,x
-        sta t+5
-        lda cubef+2,x
-        sta t+6
-        lda cubef+3,x
-        sta t+7
-        txa
-        clc
-        adc #4
-        sta shape
-        lda #9
-        jsr facet
-        bcs @hid                ; second half of the side, same light
-        lda t+6
-        sta t+5
-        lda t+7
-        sta t+6
-        lda #9
-        jsr again
-@hid:   ldx shape
-        jmp @f
-@end:   rts
-corner: lda #0                  ; X: bits say which axes count with plus; Y: row of the matrix
-        sta t+1
-        lda t
-        sta t+2
-        lda #3
-        sta t+3
-@a:     lsr t+2
-        bcs @plus
-        lda t+1
-        sec
-        sbc m0,y
-        jmp @s
-@plus:  lda t+1
-        clc
-        adc m0,y
-@s:     sta t+1
-        iny
-        dec t+3
-        bne @a
-        rts
-project: tax                    ; corners 0 to A
-@v:     stx t
-        lda vz,x
-        clc
-        adc #64
-        tay
-        lda persp,y
-        sta t+1
-        lda vx,x
-        jsr scale
-        clc
-        adc ox
-        ldx t
-        sta qx,x
-        lda vy,x
-        jsr scale
-        clc
-        adc oy
-        ldx t
-        sta qy,x
-        dex
-        bpl @v
-        rts
-scale:  sta ma                  ; signed A * t+1 / 128
-        jsr mulset
-        ldy t+1
-        jsr mul
         bit ma
         bpl @p
-        sec
-        sbc t+1
-@p:     stx ma
-        asl ma
-        rol
+        lda #255
+@p:     sta DATA
         rts
-; corners t+4, t+5, t+6, A = shift of light. Carry set: turned away
-facet:  sta run
-        ldx t+4
-        ldy t+5
-        sec
-        lda qx,y
-        sbc qx,x
-        sta px0
-        sec
-        lda qy,y
-        sbc qy,x
-        sta py0
-        ldy t+6
-        sec
-        lda qx,y
-        sbc qx,x
-        sta px1
-        sec
-        lda qy,y
-        sbc qy,x
-        sta py1
-        lda px0
-        ldy py1
-        jsr smul
-        stx t
-        sta t+1
-        lda px1
-        ldy py0
-        jsr smul
-        sta t+2
-        stx t+3
-        sec
-        lda t
-        sbc t+3
-        sta t
-        lda t+1
-        sbc t+2
-        bmi away
-        sta t+1
-        ora t
-        beq away
-        lda run                 ; the area seen is the light: 6 for the small body, 9 for the big one
-        cmp #6
-        beq @small
-        lda t+1
-        cmp #12
-        bcc @l
-        lda #11
-        bne @l
-@small: lda t+1
-        beq @s2
-        lda #7
-        bne @l
-@s2:    lda t
-        lsr
-        lsr
-        lsr
-        lsr
-        lsr
-@l:     ora mats
-        tay
-        lda shade,y
-        sta run
-        clc
-again:  jsr ready
-        put #6|#13
-        ldy t+4
-        jsr point
-        ldy t+5
-        jsr point
-        ldy t+6
-        jsr point
+tall:   sta ma                  ; the same for a line of the picture: VM times as high
+        asl
+        times
+        sta DATA
+        lda #0
+        bit ma
+        bpl @p
+        lda #255
+@p:     sta DATA
+        rts
+view:   jsr ready               ; the matrix and the place t+6 (x: 3/128), t+7 (y), (depth: run, cx)
+        put #$29|#24
+        ldx #0
+@x:     lda m0,x
+        jsr twice
+        inx
+        cpx #3
+        bne @x
+        ldy #3
+        lda t+6
+        jsr far
+@y:     lda m0,x
+        jsr tall
+        inx
+        cpx #6
+        bne @y
+        lda t+7
+        jsr tall
+@z:     lda m0,x
+        jsr twice
+        inx
+        cpx #9
+        bne @z
         lda run
         sta DATA
+        lda cx
+        sta DATA
+        rts
+far:    sta ma                  ; A times 6
+        sty mb
+        lda #0
+        sta t+4
+        sta t+5
+@a:     lda t+4
         clc
+        adc ma
+        sta t+4
+        lda #0
+        bit ma
+        bpl @p
+        lda #255
+@p:     adc t+5
+        sta t+5
+        dec mb
+        bne @a
+        lda t+4
+        asl
+        sta DATA
+        lda t+5
+        rol
+        sta DATA
         rts
-away:   sec
+gem:    clc                     ; A: phase
+        adc tick
+        tay
+        lda sine,y
+        sta t+7                 ; behind when negative: depth 6 - 2 sine
+        clc
+        tya
+        adc #64
+        tay
+        lda sine,y
+        sta t+6
+        lda t+7                 ; depth = 1536 - 4 * sine
+        sta ma
+        lda #0
+        sta mb
+        bit ma
+        bpl @p
+        dec mb
+@p:     asl ma
+        rol mb
+        asl ma
+        rol mb
+        sec
+        lda #0
+        sbc ma
+        sta run
+        lda #6
+        sbc mb
+        sta cx
+        lda t+7
+        sta ma                  ; and a little up and down
+        cmp #128
+        ror ma
+        lda ma
+        sta t+7
+        jsr view
+        put #$26|#5|#41|#0|#0|#<GEM|#>GEM
         rts
-point:  put qx,y|#0
-        lda qy,y
-        times
-        put a|#0
+; the ring has twelve pieces; the farthest first, then to both sides
+ring:   lda #0
+        sta t+6
+        sta t+7
+        sta run
+        lda #6
+        sta cx
+        jsr view
+        lda #0
+        sta shape               ; the best
+        lda #128
+        sta px0
+        ldx #11
+@d:     stx row
+        lda piecex,x
+        ldy m2
+        jsr smul
+        sta py0
+        ldx row
+        lda piecey,x
+        ldy m2+1
+        jsr smul
+        clc
+        adc py0                 ; depth of its middle
+        sec
+        sbc px0
+        bvc @v
+        eor #128
+@v:     bmi @n
+        clc
+        adc px0
+        sta px0
+        lda row
+        sta shape
+@n:     ldx row
+        dex
+        bpl @d
+        lda shape
+        sta px1
+        jsr piece
+        ldx #5
+@s:     stx row
+        inc shape
+        lda shape
+        cmp #12
+        bne @a
+        lda #0
+        sta shape
+@a:     jsr piece
+        dec px1
+        bpl @b
+        lda #11
+        sta px1
+@b:     lda px1
+        jsr piece
+        ldx row
+        dex
+        bne @s
+        inc shape
+        lda shape
+        cmp #12
+        bne piece
+        lda #0
+piece:  tax
+        put #$26|#5|#40|piecel,x|pieceh,x|#<PIECE|#>PIECE
         rts
 scenes: .word parallax,road,dungeon,solids
 quarter: .byte 0,192,128,64
 dirx:   .byte 1,-1,-1,1
 diry:   .byte 16,16,-16,-16
-octa:   .byte 0,1,2,0,1,2
