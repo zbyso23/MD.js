@@ -2,6 +2,8 @@
 
 **ABI 0.2.** Smyšlený grafický koprocesor, vznikl pro MD.js Ultra. PICO V1 je pro osmibitové počítače (kapitoly 1 až 8), V2 pro Amigu 500 (kapitola 9). Kreslí do vlastní paměti a hotový obraz předá původnímu video čipu v jeho formátu. Vlastní výstup na monitor nemá.
 
+Přesný popis pro stavbu čipu, zapojení konektorů a testovací vektory: [`docs/TECH_SPEC.md`](../../docs/TECH_SPEC.md).
+
 Emulátor ukazuje, že rozhraní a dema fungují. **Není to důkaz, že by karta fungovala ve skutečném počítači.** Body k ověření na železe jsou v kapitole 8.
 
 ## 1. Paměť 64 KB
@@ -206,7 +208,7 @@ Karta zapisuje do chip RAM jako pán sběrnice, nejvýš slovo za dva barvové t
 - **SET_TARGET** platí pro další PRESENT. Bez něj je PRESENT chyba 3.
 - **SET_VIEW** nastaví pohled a zároveň výslednou matici. **SET_MATRIX** ji nahradí součinem pohled × matice. Hostitel tak u postavy počítá jednu matici a kosti jen posílá.
 - **Souřadnice kamery:** x doprava, y dolů, z od nás. Projekce je `x = cx + floor((2·f·X + Z) / 2Z)`, stejně y. Před ní se trojúhelník ořízne na blízkou rovinu.
-- **TRI3N** se kreslí, jen když jeho vrcholy jdou na obrazovce po směru hodin. Normála míří ven. Materiál se posune o `min(7, základ + (N·L >> 11))`, materiály tedy tvoří osmice od tmavé po světlou.
+- **TRI3N** se kreslí, jen když jeho vrcholy jdou na obrazovce po směru hodin. Normála míří ven. Směr světla je v souřadnicích kamery. Materiál se posune o `min(7, základ + (N·L >> 11))`, materiály tedy tvoří osmice od tmavé po světlou.
 - **CALL** přehraje příkazy uložené v assetu. Nesmí v nich být další CALL, PRESENT ani práce s assety.
 - **Hloubku karta neřeší.** Pořadí určuje hostitel.
 
