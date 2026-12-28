@@ -1,0 +1,142 @@
+# G3P PICO V1
+
+**ABI 0.2.** Smyšlený grafický koprocesor pro osmibitové počítače, vznikl pro MD.js Ultra. Kreslí do vlastní paměti a hotový obraz předá původnímu video čipu v jeho formátu. Vlastní výstup na monitor nemá.
+
+Emulátor ukazuje, že rozhraní a dema fungují. **Není to důkaz, že by karta fungovala ve skutečném počítači.** Body k ověření na železe jsou v kapitole 8.
+
+## 1. Paměť 64 KB
+
+| Adresa | Velikost | Obsah |
+|---|---:|---|
+| $0000 | 16 KB | plátno, 4 bity na pixel, levý pixel v horní polovině bajtu |
+| $4000 | 2× 8 KB | obraz ve formátu hostitele (na Atari dvě banky) |
+| $8000 | 16 KB | assety |
+| $C000 | 4 KB | fronta příkazů |
+| $D000 | 12 KB | rezerva |
+
+Materiálů je 64, assetů 16. Po resetu je každý materiál plná barva 0.
+
+## 2. Registry
+
+| n | Čtení | Zápis |
+|---|---|---|
+| 0 | STATUS | nic |
+| 1 | – | DATA: bajt do fronty |
+| 2 | – | CONTROL |
+| 3 | PROFILE | PROFILE, jen když karta nic nedělá |
+| 4 | ID `$50` | nic |
+| 5 | ABI `2` | nic |
+| 6 | kód chyby | nic |
+| 7 | CAPS: bit 0 V1, bit 2 obraz v okně cartridge | nic |
+
+**STATUS:** 0 `READY`, 1 `BUSY`, 2 `DONE`, 3 `STAGED`, 7 `ERROR`.
+
+- `READY` znamená místo na **celý největší paket (257 B)**. Hostitel se ptá jednou za paket, ne před každým bajtem.
+- `STAGED`: obraz je převedený a čeká na COMMIT.
+- `DONE`: obraz je u hostitele (na Atari už když je připravený). Smaže ho ACK nebo další PRESENT.
+- `ERROR` drží do RESET. Fronta se vyprázdní a další příkazy se zahazují.
+
+**CONTROL:** 1 `RESET`, 2 `ACK`, 4 `COMMIT`, 8 `HOLD`, 16 `FREE`, 32 `MAP`, 64 `UNMAP`.
+
+- Bez HOLD začne přenos hned po PRESENT. S HOLD karta počká na COMMIT, který patří do přerušení na konci obrazu. FREE vrátí výchozí stav.
+- Na Atari se čeká na COMMIT vždycky. MAP a UNMAP připojí a odpojí okno `$A000–$BFFF`, po zapnutí je odpojené.
+- RESET nesahá na paměť hostitele ani na připojení okna.
+
+**Chyby:** 1 neznámý příkaz, 2 špatná délka, 3 špatný parametr, 4 asset chybí nebo zápis mimo něj, 5 plná paměť assetů, 6 přetečení fronty, 7 špatný profil nebo změna za běhu.
+
+| Hostitel | Registry | DATA navíc |
+|---|---|---|
+| ZX Spectrum | porty `$D0BF`, `$D1BF` … `$D7BF` | každý port se spodním bajtem `$7F` |
+| C64 | `$DE00–$DE07` (IO1) | |
+| Atari XL/XE | `$D500–$D507` (CCTL) | |
+
+DATA má na ZX vlastní spodní bajt, protože `OTIR` a `OUTI` mají v horním bajtu čítač.
+
+## 3. Profily
+
+| ID | Hostitel | Plátno | Obraz |
+|---|---|---|---|
+| 1 | ZX | 128×96 | 256×192, 6912 B od `$4000` |
+| 2 | C64 | 160×100 | multicolor bitmapa 8000 B od `$2000`, řádky dvakrát |
+| 5 | C64 | 160×200 | totéž 1:1 |
+| 3 | Atari | 80×96 | ANTIC E 160×192, pixely 2×2 |
+| 4 | Atari | 160×192 | ANTIC E 1:1 |
+
+- **ZX:** z každé buňky 8×8 zůstanou dvě nejčastější barvy (při shodě nižší index). Papír je ta častější. Ostatní pixely dostanou tu z nich, která se liší v méně složkách RGB, při shodě papír. Jas určuje papír, u černého papíru inkoust. Buňky se posílají po řadách shora, tedy před paprskem.
+- **C64 a Atari** použijí z barvy jen spodní dva bity. Barvy samotné nastavuje hostitel.
+- **Atari:** prvních 100 řádků je od `$A000`, zbylých 92 od `$B000`, protože ANTIC sám nepřejde přes 4 KB.
+
+## 4. Příkazy
+
+Paket je `kód, délka, data`. Dvoubajtové hodnoty mají první nižší bajt. Souřadnice jsou se znaménkem, šířky a výšky bez. Pravý a spodní okraj už do tvaru nepatří. Všechno se ořízne o plátno.
+
+| Kód | Název | Data | Délka |
+|---|---|---|---:|
+| 01 | CLEAR | barva | 1 |
+| 02 | MATERIAL | id, typ, c0, c1, měřítko 1–32, seed | 6 |
+| 03 | RECT | x, y, š, v, materiál | 9 |
+| 04 | VSPAN | x, y0, y1, materiál | 7 |
+| 05 | HSPAN | y, x0, x1, materiál | 7 |
+| 06 | TRI_FILL | x0, y0, x1, y1, x2, y2, materiál | 13 |
+| 07 | ASSET_DEFINE | id, š:u16, v:u16 | 5 |
+| 08 | ASSET_WRITE | id, posun:u16, data | 3+n |
+| 09 | BLIT | id, x, y, klíč | 6 |
+| 0A | SCALE | id, x, y, š, v, klíč | 10 |
+| 0B | LAYER | id, x, y, š, v, posun x, posun y, klíč | 14 |
+| 0C | ASSET_RESET | – | 0 |
+| 0D | WALL | x, y0, y1, šířka:u8, materiál, u:u8, dv:u16 | 11 |
+| 0F | PRESENT | – | 0 |
+
+- **Klíč** 0–15 je průhledná barva, 255 znamená bez průhlednosti.
+- **Asset** má 4 bity na pixel a řádek zaokrouhlený na celé bajty. Nová definice se stejnou velikostí v bajtech jen změní rozměry, jiná velikost je chyba 4. Celou paměť uvolní ASSET_RESET.
+- **SCALE** bere pixel `floor(i · zdroj / cíl)`. **LAYER** asset opakuje dokola, posun smí být záporný.
+- **WALL** je sloupec zdi. Vzor začíná na jeho horním okraji: `v = (y − y0) · dv / 256`. Pro zeď vysokou `h` pixelů a 64 dílků vzoru je `dv = 16384 / h`.
+- **PRESENT** nemaže plátno. Další kreslení může začít hned, čeká až druhý PRESENT, dokud první obraz neodejde.
+
+### Trojúhelník
+
+Vrcholy leží na rozích pixelů a rozhoduje střed pixelu. Na řádku `y` je kraj hrany z `(xa, ya)` do `(xb, yb)`, `yb > ya`:
+
+`x = xa + ceil(((xb − xa) · (2(y − ya) + 1) − d) / 2d)`, kde `d = yb − ya`.
+
+Kreslí se od menšího kraje včetně po větší bez něj. Sousední trojúhelníky se tak nepřekryjí ani mezi nimi nevznikne mezera. V hardwaru stačí jedno dělení na hranu a pak jen sčítání.
+
+### Materiály
+
+`X = floor(x / měřítko)`, `Y = floor(y / měřítko)`. Souřadnice se počítají od rohu obdélníku (RECT), od vršku sloupce (WALL), jinak od rohu plátna.
+
+| Typ | Kdy je c1 |
+|---|---|
+| 0 plná barva | nikdy |
+| 1 šachovnice | `X + Y` je liché |
+| 2 šum | `H(X, Y, seed) < 64` |
+| 3 pruhy | lichý pruh; seed 0 vodorovné, 1 svislé, 2 a 3 šikmé |
+| 4 mřížka | `x` nebo `y` je násobek měřítka |
+| 5 cihly | spára; cihla má dvě měřítka na šířku, liché řady jsou posunuté o jedno |
+
+Tabulka šumu je `P[i] = (i(i+1)/2 mod 256) xor $A5`, `H = P[P[P[seed xor Xlo] xor Ylo] xor (Xhi + Yhi)]`.
+
+## 5. Snímek
+
+1. HOLD jednou na začátku.
+2. Hlavní smyčka: počkat na `READY`, poslat příkazy, nakonec PRESENT, a hned kreslit další snímek.
+3. Přerušení na konci obrazu: když je `STAGED`, zapsat COMMIT.
+
+## 6. Čas v emulátoru
+
+Karta má vlastní hodiny, **předpoklad 25 MHz**. Příkaz se provede naráz a karta je pak zaneprázdněná tolik taktů, kolik by zhruba potřebovala: bajt paketu 1, pixel výplně 1, pixel assetu 1,5. Je to odhad, ne měření.
+
+- **C64:** jeden bajt za cyklus, procesor stojí, VIC-II má přednost.
+- **ZX:** jeden bajt za 3 T. Po 1536 bajtech karta sběrnici na 700 T pustí a nikdy ji nedrží přes přerušení. Během kreslení obrazu čeká na ULA.
+- **Atari:** nic se nekopíruje, ANTIC čte rovnou z karty.
+
+## 7. Změny proti návrhu 0.1
+
+Přísnější `READY`, bit `STAGED`, HOLD a společný COMMIT, MAP a UNMAP, ASSET_RESET, WALL, čísla chyb, počátky vzorů, přesné pravidlo trojúhelníku a jiné porty na ZX. Původní `$E7` patří microdrive v ZX Interface 1.
+
+## 8. Co je potřeba ověřit na skutečném stroji
+
+- **ZX:** cizí pán sběrnice není brzděný ULA jako Z80, kolizím musí předejít sám. Horní paměť potřebuje občerstvování, proto přestávky v přenosu. Porty zkontrolovat proti skutečným periferiím.
+- **C64:** časování `/DMA` proti BA a kolize s cartridge na IO1, například EasyFlash.
+- **Atari:** časování paměti karty při čtení ANTICem. Systém XL/XE hlídá změnu cartridge: při MAP a UNMAP je nutné zkopírovat TRIG3 (`$D013`) do GINTLK (`$03FA`) dřív, než přijde VBI.
+- Napájení, převod úrovní a chování při resetu.
