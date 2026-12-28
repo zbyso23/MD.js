@@ -27,6 +27,9 @@ test('DLI comes once per flagged zone, WSYNC ends at the line, MSTAT shows the b
  const m=scene(0x40,[],{flags:0x80}),z=0x840+0x40;const a=m.ram[z];run(m,5);assert.equal(m.ram[z]-a&255,5);
  const w=machine('*=$c000\nstart: sei\n cld\nl: sta $24\n inc $80\n jmp l\nnmi: rti');run(w,1);const b=w.ram[z];w.ram[z]=0;run(w,1);assert.ok(Math.abs((w.ram[z]||256)-262%256)<=1||w.ram[z]===5||w.ram[z]===6);void b;const v=machine('*=$c000\nstart: ldx #0\nv: bit $28\n bpl v\nn: bit $28\n bmi n\n inc $80\n jmp v\nnmi: rti');run(v,11);assert.ok(v.ram[z]>=10&&v.ram[z]<=11);
 });
+test('WSYNC right at the start of a line keeps the DMA of that line, zones do not drift',()=>{
+ const m=machine('*=$c000\nstart: sei\n cld\n ldx #$ff\n txs\nl: sta $24\n sta $24\n sta $24\n jmp l\nnmi: inc $80\n rti'),at=[];m.ram.set([15,0x18,0xf0,0x8f,0x18,0xf0,...Array(14).fill([15,0x18,0xf0]).flat()],0);m.mariaWrite(0x0c,0x18);m.mariaWrite(0x10,0);m.mariaWrite(0x1c,0x40);const n=m.nextZone.bind(m);m.nextZone=()=>{at.push(m.line);n();};run(m,2);at.length=0;run(m,1);assert.deepEqual(at.slice(0,6),[16,31,47,63,79,95]);
+});
 test('RIOT timer, joysticks, both fire buttons, console switches, RAM mirrors',()=>{
  const m=machine(LOOP);m.riotWrite(0x296,10);assert.equal(m.riotRead(0x284),10);m.clock+=6*64*3;assert.ok([7,8].includes(m.riotRead(0x284)));m.clock+=6*64*8+12;assert.equal(m.riotRead(0x285),0x80);m.joystick(1,1|8,false);assert.equal(m.riotRead(0x280)&0xf0,0x60);m.joystick(1,128,false);assert.equal(m.peek(0x0c),0);assert.equal(m.peek(0x09),0);m.riotWrite(0x283,4);m.riotWrite(0x282,0);assert.equal(m.peek(0x09),0x80);assert.equal(m.peek(0x08),0);m.joystick(1,0,true);assert.equal(m.peek(0x08),0x80);
  m.key('pause',true);assert.equal(m.riotRead(0x282)&11,3);m.poke(0x45,9);assert.equal(m.peek(0x2045),9);m.poke(0x150,8);assert.equal(m.peek(0x2150),8);m.poke(0x1900,7);assert.equal(m.peek(0x2900),7);
@@ -70,6 +73,17 @@ test('game TUNEL: title, flight, scoring, loss, pause and reset; a plain console
  m.joystick(1,0);m.key('pause',true);go(12);m.key('pause',false);go(6);assert.equal(news(),'PAUZA');const still=stats();go(100);assert.equal(stats(),still);m.key('pause',true);go(12);m.key('pause',false);let n=0;while(!news().startsWith('KONEC')&&n<20000){go(20);n+=20;}assert.match(stats(),/ENERGIE \.{6}/);m.key('reset',true);go(10);m.key('reset',false);go(20);assert.equal(d.crash,'');assert.ok(!m.cpu.halted);
  for(let i=0;i<40;i++){m.joystick(1,(rnd(3)?128:0)|rnd(16));if(!rnd(9))m.key('pause',!!rnd(2));go(60);assert.equal(d.crash,'');}
  const alone=new Atari7800({cart});alone.reset();for(let i=0;i<30;i++)alone.runFrame();assert.ok(new Set(alone.pixels).size>=4);assert.ok(!alone.cpu.halted);
+});
+test('game SOUMRAK: 60 pictures a second on both machines, start, loss, record, reset; the song loops in time',()=>{
+ const data=new Uint8Array(zlib.gunzipSync(Buffer.from(require(O+'a7800/A7800-Soumrak.js'),'base64'))),L=" ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.,!?-+:/'()*=";
+ for(const dream of [true,false]){
+  const m=new Atari7800({cart:new Cart7800(data)}),d=dream?new Dream(m):null;m.reset();const byte=i=>dream?d.ram[0xda00+i]:m.peek(0x1c80+i);let base=0;const hud=()=>{let s='';for(let i=0;i<40;i++)s+=L[byte(i)-base]||'~';return s;};
+  let flips=0;const poke=m.poke.bind(m);m.poke=(a,v)=>{if(a===0x2c)flips++;poke(a,v);};const run=n=>{flips=0;for(let i=0;i<n;i++){m.runFrame();for(const c of m.takeAudio())for(const v of c)if(!(v>=-1&&v<=1))throw new Error('sound');}return flips;};
+  run(200);base=byte(0)-16;assert.match(hud(),/^PALBA = START .*REKORD 000/);assert.ok(run(200)>=199,'title');m.joystick(1,128);run(8);m.joystick(1,0);run(10);assert.match(hud(),/^SVETLUSKY 000 +ZIVOTY .*\*\*/);
+  assert.ok(run(400)>=398,(dream?'Dream':'console')+' flips '+flips);assert.ok(m.maxDma<=422);assert.ok(new Set(m.pixels).size>=18);let n=0;while(!hud().startsWith('KONEC')&&n<12000){m.joystick(1,(n>>5&1?128:0)|8);run(20);n+=20;}assert.ok(hud().startsWith('KONEC'),hud());const got=+hud().slice(17,20);m.joystick(1,0);run(30);m.key('reset',true);run(5);m.key('reset',false);run(10);assert.equal(+/REKORD (\d+)/.exec(hud())[1],got);assert.ok(!m.cpu.halted);if(d)assert.equal(d.crash,'');
+  for(let i=0;i<60;i++){m.joystick(1,(rnd(2)?128:0)|rnd(16));run(60);if(d)assert.equal(d.crash,'');}
+ }
+ const at=[],m=new Atari7800({cart:new Cart7800(data)}),d=new Dream(m);m.reset();for(let i=0;i<100;i++)m.runFrame();const w=d.write.bind(d);let sum=0,cnt=0;for(let i=0;i<2400;i++){m.runFrame();const [l]=m.takeAudio();let e=0;for(const v of l)e+=v*v;at.push(Math.sqrt(e/l.length));}void w;sum=at.reduce((a,b)=>a+b,0)/at.length;cnt=at.filter(v=>v<sum/20).length;assert.ok(sum>0.05&&cnt<30,`mean ${sum}, silent frames ${cnt}`);
 });
 test('random display lists, registers and 68000 code never crash the emulator',()=>{
  for(let k=0;k<25;k++){const {m,d}=machine(LOOP,true,x=>{for(let i=0;i<0x7000;i++)x[i]=rnd(256);});for(let i=0;i<4096;i++)m.ram[i]=rnd(256);d.write(0x702,0x80);for(let i=0;i<131072;i++)d.ram[i]=rnd(256);d.ram.set([0,0,0x80,0,0,0,1,0],0);d.write(0x702,0x81);for(let i=0;i<120;i++){m.write(rnd(2)?0x20+rnd(32):rnd(0x800),rnd(256));if(!(i%10)){m.cpu.jammed=false;m.runFrame();for(const c of m.takeAudio())for(const v of c)assert.ok(v>=-1&&v<=1);}}}

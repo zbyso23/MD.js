@@ -111,7 +111,7 @@ class Atari7800{
   if(a>=0x480&&a<0x500)return this.riotRam[a&127];if(this.cart&&this.cart.pokey&&a>=this.cart.pokey&&a<this.cart.pokey+16){this.audioSync();return this.pokey.read(a);}return this.bus;
  }
  slow(a){return a<0x20||a>=0x100&&a<0x120||a>=0x200&&a<0x220||a>=0x280&&a<0x320||a>=0x480&&a<0x500?6:4;}
- before(){if(this.waitLine){this.waitLine=false;this.clock=this.lineStart+LINE;this.endLine();}if(this.dream)this.dream.sync();}
+ before(){if(this.waitLine){this.waitLine=false;if(!this.didDma){this.clock=this.lineStart+DMA_AT;this.pass(0);} /* the wait does not cancel the DMA of the line */this.clock=this.lineStart+LINE;this.endLine();}if(this.dream)this.dream.sync();}
  read(a){this.before();const v=this.dream?this.dream.read(a):-1;this.bus=v>=0?v:this.peek(a);this.pass(this.slow(a));return this.bus;}
  write(a,v){this.before();this.pass(this.slow(a));this.bus=v;if(this.dream&&this.dream.write(a,v))return;this.poke(a,v);}
  poke(a,v){

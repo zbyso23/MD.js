@@ -1,0 +1,1107 @@
+; SOUMRAK pro Atari 7800: start, cast 6502 pro Dream a cela hra pro samotnou konzoli. GPL-3.0-only.
+BACKGRND = $20
+WSYNC   = $24
+MSTAT   = $28
+DPPH    = $2c
+DPPL    = $30
+CHARBASE = $34
+CTRL    = $3c
+DREAM   = $0700
+BANK    = $8000
+from    = $40
+to      = $42
+pages   = $44
+dli     = $45
+page    = $46
+; --- hra pro konzoli
+state   = $50                   ; 0 titul, 1 beh, 2 konec
+time    = $51
+farlo   = $52                   ; draha: zlomek, bunky
+far     = $53
+farhi   = $54
+speed   = $55                   ; bunky za obraz, 1/16
+jump    = $56                   ; vyska nad zemi, zlomek a radky
+high    = $57
+vylo    = $58
+vyhi    = $59
+air     = $5a
+hurt    = $5b
+lives   = $5c
+wait    = $5d
+seed    = $5e
+fire    = $5f
+oldfire = $60
+anim    = $61
+ptr     = $62
+tmp     = $64
+tmp2    = $65
+zone    = $66
+index   = $67
+hi      = $68
+lo      = $69
+width   = $6a
+xpos    = $6b
+off     = $6c
+rest    = $6d
+segs    = $6e
+step    = $70
+tick    = $71
+vol0    = $72
+vol1    = $73
+fx      = $74
+fxtime  = $75
+stick   = $76
+loop    = $77
+fine    = $78
+odd     = $79
+buf     = $7a                   ; 0 nebo $0a: ktera sada seznamu se sklada
+length  = $80                   ; 13 delek seznamu
+seglo   = $90
+segw    = $94
+segx    = $98
+kind    = $a0                   ; 6 veci
+posx    = $a6
+posf    = $ac
+posy    = $b2
+age     = $b8
+score   = $c0                   ; 3 cislice
+path    = $c4                   ; 4 cislice
+record  = $c8
+part    = $cc
+DLL     = $1800                 ; druha sada je o $0a00 dal
+LISTS   = $1900                 ; 13 x 64 bajtu
+HUD     = $1c80
+HUDLIST = $1cc0
+EMPTY   = $1cf0
+*= $c000
+start:  sei
+        cld
+        ldx #$ff
+        txs
+        lda #$60
+        sta CTRL
+        ldx #0
+        stx dli
+        lda DREAM
+        cmp #68
+        bne @no
+        lda DREAM+1
+        cmp #82
+        beq dreamgo
+@no:    jmp console
+
+; ==== Dream: nahrat program a obrazky, pak malovat oblohu
+dreamgo: lda #$80
+        sta DREAM+2
+        stx from
+        stx page
+@page:  lda page
+        sta DREAM+6
+        lsr
+        lsr
+        lsr
+        tax
+        lda source,x
+        sta BANK
+        lda page
+        and #7
+        asl
+        asl
+        asl
+        ora #$80
+        sta from+1
+        lda #0
+        sta to
+        lda #$08
+        sta to+1
+        sta pages
+        ldy #0
+@copy:  lda (from),y
+        sta (to),y
+        iny
+        bne @copy
+        inc from+1
+        inc to+1
+        dec pages
+        bne @copy
+        inc page
+        lda page
+        cmp #40
+        bne @page
+        lda #$81
+        sta DREAM+2
+@wait:  lda DREAM+5
+        and #2
+        beq @wait
+        lda DREAM+4
+@vis:   bit MSTAT
+        bmi @vis
+@vbl:   bit MSTAT
+        bpl @vbl
+        lda #$40
+        sta CTRL
+sky:    lda dli
+        cmp #1
+        bne sky
+        ldy #96
+@line:  lda $0800-96,y
+        sta WSYNC
+        sta BACKGRND
+        iny
+        bne @line
+@next:  lda dli
+        cmp #1
+        beq @next
+        lda #0
+        sta BACKGRND
+        jmp sky
+source: .byte PROGBANK,PROGBANK+1,GFXBANK,GFXBANK+1,GFXBANK+2
+modes:  .byte $40,$40,$43
+; zacatek sceny, panel, konec panelu
+switch: pha
+        txa
+        pha
+        ldx dli
+        inx
+        cpx #3
+        bne @ok
+        ldx #0
+@ok:    stx dli
+        lda modes,x
+        sta WSYNC
+        sta CTRL
+        cpx #2                  ; pod panelem uz neni obloha
+        bne @sky
+        lda #0
+        sta BACKGRND
+@sky:
+        pla
+        tax
+        pla
+none:   rti
+
+; ==== samotna konzole: jedno pozadi, zem, liska a co ji stoji v ceste
+console: lda #0
+        tax
+@zero:  sta $40,x
+        inx
+        cpx #$c0
+        bne @zero
+        tax
+@ram:   sta $1800,x
+        sta $1900,x
+        sta $1a00,x
+        sta $1b00,x
+        sta $1c00,x
+        sta $2200,x
+        sta $2300,x
+        sta $2400,x
+        sta $2500,x
+        sta $2600,x
+        inx
+        bne @ram
+        lda #LEGACYBANK
+        sta BANK
+        ldx #0
+@dll:   lda dlldata,x
+        sta DLL,x
+        inx
+        cpx #dllend-dlldata
+        bne @dll
+        ldx #0                  ; druha sada: jen zony sceny vedou jinam
+@dll2:  lda dlldata,x
+        sta DLL+$0a00,x
+        inx
+        cpx #dllend-dlldata
+        bne @dll2
+        ldx #36
+@far:   lda DLL+4,x
+        clc
+        adc #$0a
+        sta DLL+$0a04,x
+        dex
+        dex
+        dex
+        bpl @far
+        ldy #3                  ; mesic stoji, staci jednou
+@moon:  lda moonlist,y
+        sta LISTS,y
+        sta LISTS+$0a00,y
+        lda moonlist+4,y
+        sta LISTS+64,y
+        sta LISTS+$0a40,y
+        lda moonlist+8,y
+        sta LISTS+128,y
+        sta LISTS+$0a80,y
+        dey
+        bpl @moon
+        ldx #9
+@hud:   lda huddata,x
+        sta HUDLIST,x
+        dex
+        bpl @hud
+        ldx #31
+@pal:   lda colours,x
+        sta $20,x
+        dex
+        bpl @pal
+        lda #>FONT
+        sta CHARBASE
+        lda #>DLL
+        sta DPPH
+        lda #<DLL
+        sta DPPL
+        lda #77
+        sta seed
+        lda #20
+        sta speed
+        lda #1
+        sta tick
+        jsr titletext
+@v:     bit MSTAT
+        bpl @v
+        lda #$40
+        sta CTRL
+        jmp enter
+
+main:   bit MSTAT               ; zatemneni: ukaz hotovou sadu, druhou skladej
+        bpl main
+        lda buf
+        clc
+        adc #>DLL
+        sta DPPH
+        lda buf
+        eor #$0a
+        sta buf
+enter:  jsr music
+        jsr logic
+@s:     lda dli
+        cmp #1
+        bne @s
+        ldy #128
+@line:  lda evening-128,y
+        sta WSYNC
+        sta BACKGRND
+        iny
+        bne @line
+        jsr build
+        jmp main
+
+; ---- seznamy pro MARII, vsechno behem zatemneni
+build:  ldx #12
+        lda #0
+@clr:   sta length,x
+        dex
+        bpl @clr
+        lda #4
+        sta length
+        sta length+1
+        sta length+2
+        lda state
+        bne @nologo
+        ldx #3
+@logo:  lda buf
+        bne @second
+        lda logolist,x
+        sta LISTS+192+12,x
+        lda logolist+4,x
+        sta LISTS+256+12,x
+        jmp @each
+@second: lda logolist,x
+        sta LISTS+$0a00+192+12,x
+        lda logolist+4,x
+        sta LISTS+$0a00+256+12,x
+@each:  dex
+        bpl @logo
+@nologo:
+        lda farhi               ; pozadi polovicni rychlosti
+        lsr
+        lda far
+        ror
+        sta tmp
+        lda #127
+        sta loop
+        jsr split
+        ldx #0
+@bg:    lda bgzone,x
+        jsr strip
+        inx
+        cpx #8
+        bne @bg
+        lda state
+        bne @nl
+        lda #16
+        sta length+3
+        sta length+4
+@nl:    lda far                 ; zem
+        sta tmp
+        lda #63
+        sta loop
+        jsr split
+        ldx #8
+@gr:    lda bgzone,x
+        jsr strip
+        inx
+        cpx #11
+        bne @gr
+        ldx #5                  ; veci
+@th:    stx index
+        ldy kind,x
+        beq @skip
+        lda posx,x
+        sta xpos
+        lda age,x
+        lsr
+        lsr
+        lsr
+        and #1
+        clc
+        adc thingat-1,y
+        tay
+        lda shapelo,y
+        sta lo
+        lda shapew,y
+        sta width
+        lda posy,x
+        jsr sprite
+@skip:  ldx index
+        dex
+        bpl @th
+        lda hurt
+        and #4
+        bne @end
+        ldy #6                  ; liska: ve vzduchu 6 a 7
+        lda air
+        beq @run
+        lda vyhi
+        bmi @got
+        iny
+        bne @got
+@run:   ldy anim
+@got:   sty index
+        lda #40
+        sta xpos
+        lda foxlo,y
+        sta lo
+        lda #(5<<5)+25
+        sta width
+        lda #145
+        sec
+        sbc high
+        pha
+        jsr sprite
+        ldy index
+        lda foxlo,y
+        clc
+        adc #7
+        sta lo
+        lda #40
+        sta xpos
+        pla
+        clc
+        adc #16
+        jsr sprite
+@end:   ldx #12                 ; konce seznamu
+@fin:   lda listlo,x
+        clc
+        adc length,x
+        sta ptr
+        lda listhi,x
+        clc
+        adc buf
+        sta ptr+1
+        ldy #1
+        lda #0
+        sta (ptr),y
+        dex
+        bpl @fin
+        rts
+
+; posun pasu na tri kusy: tmp = posun v bunkach, loop = delka - 1
+split:  lda tmp
+        and #3
+        sta fine
+        eor #$ff
+        clc
+        adc #1
+        sta xpos
+        lda tmp
+        lsr
+        lsr
+        and loop
+        sta off
+        lda #41
+        sta rest
+        ldx #0
+@next:  lda off
+        sta seglo,x
+        lda loop
+        sec
+        sbc off
+        clc
+        adc #1
+        cmp #31
+        bcc @a
+        lda #31
+@a:     cmp rest
+        bcc @b
+        lda rest
+@b:     sta tmp2
+        lda rest
+        beq @none
+        lda #32
+        sec
+        sbc tmp2
+        sta segw,x
+        lda xpos
+        sta segx,x
+        lda tmp2
+        asl
+        asl
+        clc
+        adc xpos
+        sta xpos
+        lda off
+        clc
+        adc tmp2
+        and loop
+        sta off
+        lda rest
+        sec
+        sbc tmp2
+        sta rest
+        jmp @more
+@none:  lda #31
+        sta segw,x
+        lda #200
+        sta segx,x
+@more:  inx
+        cpx #3
+        bne @next
+        rts
+
+; A = zona, X = poradi pasu
+strip:  sta zone
+        tay
+        lda listlo,y
+        clc
+        adc length,y
+        sta ptr
+        lda listhi,y
+        clc
+        adc buf
+        sta ptr+1
+        lda length,y
+        clc
+        adc #12
+        sta length,y
+        ldy #0
+        lda seglo
+        clc
+        adc bglo,x
+        sta (ptr),y
+        iny
+        lda segw
+        ora bgpal,x
+        sta (ptr),y
+        iny
+        lda bghi,x
+        sta (ptr),y
+        iny
+        lda segx
+        sta (ptr),y
+        iny
+        lda seglo+1
+        clc
+        adc bglo,x
+        sta (ptr),y
+        iny
+        lda segw+1
+        ora bgpal,x
+        sta (ptr),y
+        iny
+        lda bghi,x
+        sta (ptr),y
+        iny
+        lda segx+1
+        sta (ptr),y
+        iny
+        lda seglo+2
+        clc
+        adc bglo,x
+        sta (ptr),y
+        iny
+        lda segw+2
+        ora bgpal,x
+        sta (ptr),y
+        iny
+        lda bghi,x
+        sta (ptr),y
+        iny
+        lda segx+2
+        sta (ptr),y
+        rts
+
+; A = horni radek; lo, width, xpos; 16 radku pres jednu nebo dve zony
+sprite: sta tmp
+        lda xpos
+        cmp #160
+        bcc @in
+        cmp #228
+        bcs @in
+        rts
+@in:    lda tmp
+        and #15
+        sta tmp2
+        clc
+        adc #>SHAPES
+        sta hi
+        lda tmp
+        lsr
+        lsr
+        lsr
+        lsr
+        tax
+        jsr add
+        lda tmp2
+        beq nomore
+        inx
+        cpx #13
+        bcs nomore
+        lda hi
+        sec
+        sbc #16
+        sta hi
+add:    lda length,x
+        cmp #56
+        bcs nomore
+        clc
+        adc listlo,x
+        sta ptr
+        lda listhi,x
+        clc
+        adc buf
+        sta ptr+1
+        lda length,x
+        clc
+        adc #4
+        sta length,x
+        ldy #0
+        lda lo
+        sta (ptr),y
+        iny
+        lda width
+        sta (ptr),y
+        iny
+        lda hi
+        sta (ptr),y
+        iny
+        lda xpos
+        sta (ptr),y
+nomore: rts
+
+; ---- pravidla hry
+random: lda seed
+        asl
+        bcc @r
+        eor #$1d
+@r:     sta seed
+        rts
+
+logic:  inc time
+        lda $0280
+        sta stick
+        lda fire
+        sta oldfire
+        lda $0c
+        eor #$80
+        and #$80
+        sta fire
+        lda $0282               ; RESET
+        and #1
+        bne @noreset
+        lda state
+        beq @noreset
+        lda #0
+        sta state
+        jsr clearthings
+        jsr titletext
+@noreset:
+        lda state
+        cmp #1
+        beq playing
+        lda #16
+        sta speed
+        jsr travel
+        jsr move
+        lda state
+        beq @can
+        lda wait                ; po konci chvili pockej
+        beq @can
+        dec wait
+        rts
+@can:   lda fire
+        beq @no
+        lda oldfire
+        bne @no
+        jmp begin
+@no:    rts
+
+playing: lda #20                ; rychlost: vpravo rychleji, vlevo pomaleji
+        clc
+        adc farhi
+        bit stick
+        bmi @nr
+        adc #10
+@nr:    bvs @nl
+        sec
+        sbc #8
+@nl:    cmp #40
+        bcc @cap
+        lda #40
+@cap:   sta tmp
+        lda time
+        and #1
+        bne @sp
+        lda speed
+        cmp tmp
+        beq @sp
+        bcs @dn
+        inc speed
+        bne @sp
+@dn:    dec speed
+@sp:    jsr travel
+        lda air                 ; skok
+        bne @fly
+        lda fire
+        beq @land
+        lda oldfire
+        bne @land
+        lda #$60
+        sta vylo
+        lda #$04
+        sta vyhi
+        lda #1
+        sta air
+        lda #14
+        sta fxtime
+        lda #1
+        sta fx
+@fly:   ldx #$44                ; tiha; dokud drzis palbu, je pri stoupani mensi
+        lda vyhi
+        bmi @grav
+        ldx #$60
+        lda fire
+        beq @grav
+        ldx #$30
+@grav:  stx tmp
+        lda vylo
+        sec
+        sbc tmp
+        sta vylo
+        lda vyhi
+        sbc #0
+        sta vyhi
+        lda jump
+        clc
+        adc vylo
+        sta jump
+        lda high
+        adc vyhi
+        sta high
+        bpl @land
+        lda #0
+        sta high
+        sta jump
+        sta air
+@land:  lda hurt
+        beq @nh
+        dec hurt
+@nh:    jsr move
+        dec wait
+        bne @nospawn
+        jsr spawn
+@nospawn:
+        jmp hits
+
+; draha a kroky lisky
+travel: lda speed
+        asl
+        asl
+        asl
+        asl
+        sta tmp
+        lda speed
+        lsr
+        lsr
+        lsr
+        lsr
+        sta tmp2
+        lda farlo
+        clc
+        adc tmp
+        sta farlo
+        lda far
+        adc tmp2
+        sta far
+        bcc @f
+        inc farhi
+@f:     lda part
+        clc
+        adc speed
+        sta part
+        cmp #96
+        bcc @same
+        sbc #96
+        sta part
+        ldx anim
+        inx
+        cpx #6
+        bne @a
+        ldx #0
+@a:     stx anim
+        lda state
+        cmp #1
+        bne @same
+        inc odd                 ; kazdy druhy krok pricte cestu
+        lda odd
+        and #1
+        bne @same
+        ldx #3
+@digit: inc path,x
+        lda path,x
+        cmp #10
+        bne @same
+        lda #0
+        sta path,x
+        dex
+        bpl @digit
+@same:  rts
+
+move:   ldx #5
+@one:   lda kind,x
+        beq @next
+        inc age,x
+        tay
+        lda speed
+        clc
+        adc extra-1,y
+        sta tmp2
+        asl
+        asl
+        asl
+        asl
+        sta tmp
+        lda tmp2
+        lsr
+        lsr
+        lsr
+        lsr
+        sta tmp2
+        lda posf,x
+        sec
+        sbc tmp
+        sta posf,x
+        lda posx,x
+        sbc tmp2
+        sta posx,x
+        cmp #200
+        bcc @next
+        cmp #236
+        bcs @next
+        lda #0
+        sta kind,x
+@next:  dex
+        bpl @one
+        rts
+
+; A = druh, Y = radek; na pravy okraj, tmp = posun
+place:  sta tmp2
+        ldx #5
+@find:  lda kind,x
+        beq @here
+        dex
+        bpl @find
+        rts
+@here:  lda tmp2
+        sta kind,x
+        tya
+        sta posy,x
+        lda #164
+        clc
+        adc tmp
+        sta posx,x
+        rts
+spawn:  jsr random
+        and #31
+        clc
+        adc #70
+        sec
+        sbc farhi
+        sbc farhi
+        sta wait
+        lda #0
+        sta tmp
+        jsr random
+        and #7
+        tax
+        lda wavekind,x
+        ldy wavey,x
+        jsr place
+        jsr random
+        and #3
+        beq @no
+        lda #10                 ; svetlusky nad nebo za prekazkou
+        sta tmp
+        ldy #116
+        lda #4
+        jsr place
+        lda #24
+        sta tmp
+        ldy #128
+        lda #4
+        jsr place
+@no:    rts
+
+hits:   ldx #5
+@one:   stx index
+        ldy kind,x
+        bne @is
+@next:  ldx index
+        dex
+        bpl @one
+        rts
+@is:    lda posx,x              ; liska 47 az 64
+        cmp #64
+        bcs @next
+        clc
+        adc boxw-1,y
+        cmp #48
+        bcc @next
+        lda #173                ; nohy
+        sec
+        sbc high
+        sta tmp
+        lda posy,x
+        clc
+        adc #5
+        cmp tmp
+        bcs @next
+        adc boxh-1,y
+        sta tmp2
+        lda tmp
+        sec
+        sbc #19
+        cmp tmp2
+        bcs @next
+        cpy #4
+        beq @fly
+        lda hurt
+        bne @next
+        lda #100
+        sta hurt
+        lda #10
+        sta speed
+        lda #3
+        sta fx
+        lda #26
+        sta fxtime
+        dec lives
+        jsr runtext
+        lda lives
+        bne @next
+        jmp finish
+@fly:   lda #0
+        sta kind,x
+        lda #2
+        sta fx
+        lda #8
+        sta fxtime
+        ldx #2
+@digit: inc score,x
+        lda score,x
+        cmp #10
+        bne @shown
+        lda #0
+        sta score,x
+        dex
+        bpl @digit
+@shown: jsr runtext
+        jmp @next
+
+begin:  lda #0
+        ldx #7
+@z:     sta score,x
+        dex
+        bpl @z
+        sta far
+        sta farhi
+        sta high
+        sta air
+        jsr clearthings
+        lda #1
+        sta state
+        lda #3
+        sta lives
+        lda #60
+        sta hurt
+        sta wait
+        jmp runtext
+finish: lda #0
+        sta hurt
+        lda #2
+        sta state
+        lda #90
+        sta wait
+        ldx #0                  ; rekord?
+@cmp:   lda record,x
+        cmp score,x
+        bcc @new
+        bne @old
+        inx
+        cpx #3
+        bne @cmp
+@old:   ldx #39
+@t:     lda overtext,x
+        sta HUD,x
+        dex
+        bpl @t
+        ldx #2
+@s:     lda score,x
+        clc
+        adc #DIGIT
+        sta HUD+17,x
+        dex
+        bpl @s
+        jmp showpath
+@new:   ldx #2
+@copy:  lda score,x
+        sta record,x
+        dex
+        bpl @copy
+        bmi @old
+clearthings: ldx #5
+        lda #0
+        sta hurt
+@c:     sta kind,x
+        dex
+        bpl @c
+        rts
+titletext: ldx #39
+@t:     lda titletxt,x
+        sta HUD,x
+        dex
+        bpl @t
+        ldx #2
+@r:     lda record,x
+        clc
+        adc #DIGIT
+        sta HUD+37,x
+        dex
+        bpl @r
+        rts
+runtext: ldx #39
+@t:     lda runtxt,x
+        sta HUD,x
+        dex
+        bpl @t
+        ldx #2
+@s:     lda score,x
+        clc
+        adc #DIGIT
+        sta HUD+10,x
+        dex
+        bpl @s
+        ldx lives
+        beq showpath
+@l:     lda #STAR
+        sta HUD+24,x
+        dex
+        bne @l
+showpath: ldx #3
+@p:     lda path,x
+        clc
+        adc #DIGIT
+        sta HUD+36,x
+        dex
+        bpl @p
+        rts
+
+; ---- hudba: bas a melodie na dvou hlasech TIA, efekty si melodii pujci
+music:  lda time
+        and #1
+        bne @soft
+        lda vol0
+        beq @b
+        dec vol0
+@b:     lda time
+        and #3
+        bne @soft
+        lda vol1
+        cmp #4
+        bcc @soft
+        dec vol1
+@soft:  lda vol0
+        sta $19
+        dec tick
+        bne @fx
+        lda #9
+        sta tick
+        lda state
+        cmp #1
+        bne @seq
+        jsr showpath
+@seq:   ldx step
+        lda bassc,x
+        beq @mel
+        sta $15
+        lda bassf,x
+        sta $17
+        lda #11
+        sta vol0
+@mel:   lda melc,x
+        beq @next
+        cmp #1
+        bne @tone
+        lda #0
+        sta vol1
+        beq @next
+@tone:  sta tmp
+        lda #8
+        sta vol1
+@next:  inc step
+@fx:    lda fxtime
+        beq @melody
+        dec fxtime
+        ldx fx
+        lda fxc-1,x
+        sta $16
+        lda fxtime
+        and #7
+        clc
+        adc fxf-1,x
+        sta $18
+        lda fxtime
+        lsr
+        clc
+        adc #3
+        sta $1a
+        rts
+@melody: ldx step
+        dex
+@back:  lda melc,x              ; posledni ton pred timhle krokem
+        cmp #2
+        bcs @play
+        cmp #1
+        beq @quiet
+        dex
+        jmp @back
+@play:  sta $16
+        lda melf,x
+        sta $18
+        lda vol1
+        sta $1a
+        rts
+@quiet: lda #0
+        sta $1a
+        rts
