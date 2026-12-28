@@ -1,0 +1,246 @@
+; G3P ULTRA for the Commodore 64: registers, picture, interrupt, sound. GPL-3.0-only.
+STATUS  = $de00
+DATA    = $de01
+CONTROL = $de02
+PROFILE = $de03
+IDREG   = $de04
+PROFILE_ID = 2
+*= $0801
+        .word next,2026
+        .byte $9e,"2062",0
+next:   .word 0
+        .byte 0
+        lda IDREG
+        cmp #$50
+        beq @yes
+        ldx #0
+@say:   lda nocard,x
+        beq @halt
+        sta $0400+40*12+4,x
+        lda #1
+        sta $d800+40*12+4,x
+        inx
+        bne @say
+@halt:  rts
+@yes:   jmp start
+nocard: .screen "KARTA G3P NENI V KONEKTORU"
+        .byte 0
+*= $4000
+start:  sei
+        ldx #$ff
+        txs
+        lda #$7f
+        sta $dc0d
+        sta $dd0d
+        lda $dc0d
+        lda $dd0d
+        lda #$35                ; RAM under the ROMs, chips stay
+        sta $01
+        lda #0
+        sta $d020
+        sta $d021
+        sta $d015
+        lda #$3b                ; multicolour bitmap at $2000, colours at $0400
+        sta $d011
+        lda #$18
+        sta $d016
+        sta $d018
+        lda #3
+        sta $dd00
+        lda #0
+        tax
+@clear: sta $2000,x
+        inx
+        bne @clear
+        inc @clear+2
+        ldy @clear+2
+        cpy #$40
+        bne @clear
+        lda #$20
+        sta @clear+2
+        jsr quiet
+        jsr setup
+        lda #<irq
+        sta $fffe
+        lda #>irq
+        sta $ffff
+        lda #<none
+        sta $fffa
+        lda #>none
+        sta $fffb
+        lda #250
+        sta $d012
+        lda #1
+        sta $d01a
+        sta $d019
+        cli
+        jmp main
+none:   rti
+irq:    pha                     ; the picture has just ended: now the card may take the bus
+        txa
+        pha
+        tya
+        pha
+        lda #1
+        sta $d019
+        lda STATUS
+        and #8
+        beq @wait
+        lda #4
+        sta CONTROL
+        dec pend
+@wait:  inc tick
+        bne @t
+        inc tick+1
+@t:     jsr play
+        pla
+        tay
+        pla
+        tax
+        pla
+        rti
+input:  lda #$7f                ; joystick in port 2, space
+        sta $dc00
+        lda $dc01
+        and #$10
+        sta t
+        lda #$ff
+        sta $dc00
+        lda $dc00
+        and #$1f
+        and #$1f
+        ldx t
+        bne @j
+        and #$0f
+@j:     eor #$1f
+        tax
+        eor joy
+        and #$10
+        beq @same
+        txa
+        and #$10
+        beq @same
+        sta fired
+@same:  stx joy
+        rts
+palette: lda scene              ; colours of 25 rows
+        asl
+        tax
+        lda pals,x
+        sta ptr
+        lda pals+1,x
+        sta ptr+1
+        lda #$04
+        sta t+1
+        lda #$d8
+        sta t+3
+        lda #0
+        sta t
+        sta t+2
+        sta t+4
+@row:   ldy t+4
+        lda (ptr),y
+        sta t+5
+        iny
+        lda (ptr),y
+        sta t+6
+        iny
+        sty t+4
+        ldy #39
+@cell:  lda t+5
+        sta (t),y
+        lda t+6
+        sta (t+2),y
+        dey
+        bpl @cell
+        lda t
+        clc
+        adc #40
+        sta t
+        sta t+2
+        bcc @n
+        inc t+1
+        inc t+3
+@n:     lda t+4
+        cmp #50
+        bne @row
+        rts
+quiet:  ldx #24
+        lda #0
+@q:     sta $d400,x
+        dex
+        bpl @q
+        sta step
+        lda #1
+        sta beat
+        lda #$1f
+        sta $d418
+        lda #$f2
+        sta $d417
+        lda #$50
+        sta $d416
+        lda #$09
+        sta $d405
+        lda #$8a
+        sta $d406
+        lda #$08
+        sta $d40c
+        lda #$7a
+        sta $d40d
+        lda #$04
+        sta $d413
+        lda #$08
+        sta $d403
+        rts
+play:   inc $d402
+        dec beat
+        bne @end
+        lda #7
+        sta beat
+        ldx step
+        lda melody,x
+        beq @rest
+        tay
+        lda freqlo,y
+        sta $d400
+        lda freqhi,y
+        sta $d401
+        lda #$40
+        sta $d404
+        lda #$41
+        sta $d404
+@rest:  ldy bass,x
+        lda freqlo,y
+        sta $d407
+        lda freqhi,y
+        sta $d408
+        lda #$20
+        sta $d40b
+        lda #$21
+        sta $d40b
+        txa
+        and #3
+        cmp #2
+        lda #$90
+        bcc @hat
+        bne @hat
+        lda #$18
+@hat:   sta $d40f
+        lda #$80
+        sta $d412
+        lda #$81
+        sta $d412
+        inx
+        txa
+        and #63
+        sta step
+        rts
+@end:   lda beat
+        cmp #3
+        bne @r
+        lda #$80
+        sta $d412
+@r:     rts
+step:   .byte 0
+beat:   .byte 1
+pals:   .word pal0,pal1,pal2,pal3

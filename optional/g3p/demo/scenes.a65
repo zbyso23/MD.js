@@ -1,0 +1,1350 @@
+; G3P ULTRA: scenes shared by the C64 and the Atari XE. GPL-3.0-only.
+; HL logical lines (100 or 96), every one is VM lines of the canvas. "put a|b|c" sends bytes to the card, "zp name n" takes a place in page zero.
+        zp tick 2
+        zp pend 1
+        zp scene 1
+        zp timer 2
+        zp last 1
+        zp dt 1
+        zp frames 1
+        zp second 1
+        zp joy 1
+        zp fired 1
+        zp ma 1
+        zp mb 1
+        zp ptr 2
+        zp cnt 2
+        zp t 8
+        zp row 1
+        zp pos 1
+        zp run 1
+        zp cx 1
+        zp fps 1
+        zp p1 2
+        zp p2 2
+        zp p3 2
+        zp p4 2
+        zp ang 2
+        zp px 2
+        zp py 2
+        zp ra 2
+        zp sdx 2
+        zp sdy 2
+        zp ddx 2
+        zp ddy 2
+        zp stx 1
+        zp sty 1
+        zp sx 1
+        zp sy 1
+        zp col 1
+        zp dist 2
+        zp side 1
+        zp tile 1
+        zp height 1
+        zp steps 1
+        zp auto 1
+        zp order 1
+        zp ox 1
+        zp oy 1
+        zp shape 1
+        zp mats 1
+
+; ---- once
+setup:  lda #>sql
+        sta p1+1
+        lda #>sqh
+        sta p2+1
+        lda #>nql
+        sta p3+1
+        lda #>nqh
+        sta p4+1
+        lda #0
+        sta tick
+        sta tick+1
+        sta pend
+        sta scene
+        sta last
+        sta frames
+        sta second
+        sta fired
+        sta steer
+        lda #1                  ; reset, then wait for COMMIT
+        sta CONTROL
+        lda #PROFILE_ID
+        sta PROFILE
+        lda #8
+        sta CONTROL
+        lda #<blob
+        sta ptr
+        lda #>blob
+        sta ptr+1
+        lda #<(blobend-blob)
+        sta cnt
+        lda #>(blobend-blob)
+        sta cnt+1
+        jsr stream
+        jmp enter
+stream: ldy #0                  ; ptr, cnt: a block of commands of any length
+@page:  jsr ready
+@byte:  lda cnt
+        ora cnt+1
+        beq done1
+        lda (ptr),y
+        sta DATA
+        lda cnt
+        bne @low
+        dec cnt+1
+@low:   dec cnt
+        iny
+        bne @byte
+        inc ptr+1
+        bne @page
+done1:  rts
+ready:  lda STATUS
+        bmi dead
+        lsr
+        bcc ready
+        rts
+dead:   inc $d020               ; the card refused something: a mistake in the program
+        jmp dead
+
+; ---- the loop: at most one finished frame waits while the next one is made
+main:   lda pend
+        cmp #2
+        bcs main
+        jsr input
+        lda tick
+        tax
+        sec
+        sbc last
+        sta dt
+        stx last
+        lda timer
+        sec
+        sbc dt
+        sta timer
+        bcs @same
+        dec timer+1
+        bpl @same
+@next:  ldx scene
+        inx
+        txa
+        and #3
+        sta scene
+        jsr enter
+@same:  lda fired
+        beq @go
+        lda #0
+        sta fired
+        beq @next
+@go:    lda scene
+        asl
+        tax
+        lda scenes,x
+        sta ptr
+        lda scenes+1,x
+        sta ptr+1
+        jsr @call
+        jsr ready
+        clc                     ; name of the scene and frames per second
+        lda scene
+        adc #8
+        put #9|#6|a|#4|#0|#(2*VM)|#0|#15
+        put #9|#6|#7|#(W-52)|#0|#(2*VM)|#0|#15
+        put #15|#0
+        inc pend
+        inc frames
+        lda tick
+        sec
+        sbc second
+        cmp #50
+        bcs @count
+        jmp main
+@count: clc
+        lda second
+        adc #50
+        sta second
+        lda frames
+        ldx #0
+        stx frames
+        jsr digits
+        jmp main
+@call:  jmp (ptr)
+enter:  lda #<700               ; fourteen seconds each
+        sta timer
+        lda #>700
+        sta timer+1
+        lda scene
+        cmp #2
+        bne @no
+        lda #<1400
+        sta timer
+        lda #>1400
+        sta timer+1
+        jsr dungeon0
+@no:    jmp palette
+digits: ldx #0
+        stx t+2                 ; A as two digits, into the picture of the counter
+@ten:   cmp #10
+        bcc @one
+        sbc #10
+        inx
+        bne @ten
+@one:   pha
+        txa
+        ldx #0
+        jsr @digit
+        pla
+        ldx #4
+@digit: stx t+1                 ; byte in the line
+        asl
+        asl
+        asl
+        tax
+        lda #0
+        sta t
+        sta t+2
+        jsr ready
+@line:  ldy #VM
+@twice: put #8|#7|#7|t+1|t+2|glyph0,x|glyph1,x|glyph2,x|glyph3,x
+        lda t+1
+        clc
+        adc #24
+        sta t+1
+        bcc @sameh
+        inc t+2
+@sameh: dey
+        bne @twice
+        inx
+        inc t
+        lda t
+        cmp #8
+        bne @line
+        rts
+
+; ---- multiplication by quarters of squares
+mulset: sta p1                  ; A times Y: A high, X low
+        sta p2
+        eor #255
+        sta p3
+        sta p4
+        rts
+mul:    sec
+        lda (p1),y
+        sbc (p3),y
+        tax
+        lda (p2),y
+        sbc (p4),y
+        rts
+smul:   sta ma                  ; both signed
+        sty mb
+        jsr mulset
+        jsr mul
+        bit ma
+        bpl @a
+        sec
+        sbc mb
+@a:     bit mb
+        bpl @b
+        sec
+        sbc ma
+@b:     rts
+
+; ---- 1: layers
+parallax: jsr ready
+        put #1|#1|#1
+        lda tick+1              ; tick / 4, / 2, x 1, x 2
+        lsr
+        sta t+1
+        lda tick
+        ror
+        sta t
+        lda t+1
+        lsr
+        sta t+3
+        lda t
+        ror
+        sta t+2
+        lda tick
+        asl
+        sta t+4
+        lda tick+1
+        rol
+        sta t+5
+        put #11|#14|#4|#0|#0|#(12*VM)|#0|#W|#0|#(12*VM)|#0|t+2|t+3|#0|#0|#15
+        lda tick                ; the balloon breathes and drifts
+        lsr
+        tay
+        lda sine,y
+        jsr half
+        jsr half
+        clc
+        adc #60
+        sta t+6
+        lda sine,y
+        jsr half
+        jsr half
+        jsr half
+        jsr half
+        clc
+        adc #9
+        sta t+7
+        lda tick
+        tay
+        lda sine,y
+        jsr half
+        jsr half
+        jsr half
+        clc
+        adc #20
+        sta ma                  ; width, the height is one and a half of it
+        lsr
+        clc
+        adc ma
+        sta mb
+        put #10|#10|#6|t+6|#0
+        lda t+7
+        times
+        put a|#0|ma|#0
+        lda mb
+        times
+        put a|#0|#15
+        jsr ready
+        put #11|#14|#0|#0|#0|#(30*VM)|#0|#W|#0|#(32*VM)|#0|t|t+1|#0|#0|#15
+        put #11|#14|#1|#0|#0|#(54*VM)|#0|#W|#0|#(24*VM)|#0|tick|tick+1|#0|#0|#15
+        put #11|#14|#5|#0|#0|#(76*VM)|#0|#W|#0|#(24*VM)|#0|t+4|t+5|#0|#0|#255
+        lda tick                ; the car rocks a little
+        lsr
+        lsr
+        and #1
+        clc
+        adc #67
+        times
+        sta t+6
+        put #9|#6|#3|#(W/2-16)|#0|t+6|#0|#15
+        lda t+4                 ; big trees in front, four times as fast
+        asl
+        eor #255
+        sta t+6
+        jsr @tree
+        lda t+6
+        clc
+        adc #131
+        sta t+6
+@tree:  jsr ready
+        put #10|#10|#2
+        lda t+6                 ; 0 to 255 minus 60
+        sec
+        sbc #60
+        sta DATA
+        lda #0
+        sbc #0
+        sta DATA
+        put #(38*VM)|#0|#48|#0|#(64*VM)|#0|#15
+        rts
+half:   cmp #128
+        ror
+        rts
+
+; ---- 2: road
+road:   jsr ready
+        put #1|#1|#1
+        lda tick
+        asl
+        sta pos
+        lda tick+1              ; the curve: a slow sine of the way
+        sta t+1
+        lda tick
+        lsr t+1
+        ror
+        tay
+        lda sine,y
+        sta cx
+        bpl @plus
+        eor #255
+        clc
+        adc #1
+@plus:  jsr mulset
+        lda cx                  ; mountains turn with it
+        jsr half
+        sta t
+        ldx #0
+        cmp #128
+        bcc @hi
+        dex
+@hi:    stx t+1
+        put #11|#14|#0|#0|#0|#(HORIZON*VM-32*VM+1)|#0|#W|#0|#(32*VM)|#0|t|t+1|#0|#0|#15
+        put #3|#9|#0|#0|#(HORIZON*VM)|#0|#W|#0|#((HL-HORIZON)*VM)|#0|#4
+        ldx #0                  ; bright stripes of grass
+        stx run
+        stx row
+@grass: lda depth,x
+        clc
+        adc pos
+        and #32
+        cmp run
+        beq @on
+        sta run
+        cmp #0
+        beq @end
+        stx row
+        bne @on
+@end:   jsr @stripe
+@on:    inx
+        cpx #ROWS
+        bne @grass
+        lda run
+        beq @rows
+        jsr @stripe
+@rows:  ldx #0
+@line:  txa
+        and #3
+        bne @room
+        jsr ready
+@room:  ldy bend,x              ; middle of the road here
+        sec
+        lda (p1),y
+        sbc (p3),y
+        lda (p2),y
+        sbc (p4),y
+        bit cx
+        bpl @right
+        eor #255
+        sec
+        adc #(W/2)
+        jmp @mid
+@right: clc
+        adc #(W/2)
+@mid:   sta mid,x
+        sec
+        sbc kerb,x
+        put #3|#9|a
+        lda #0
+        sbc #0
+        sta DATA
+        put rowy,x|#0|kerb2,x|#0|#VM|#0
+        lda depth,x
+        clc
+        adc pos
+        and #16
+        sta t
+        beq @red
+        lda #3
+        bne @k
+@red:   lda #2
+@k:     sta DATA
+        lda mid,x
+        sec
+        sbc wide,x
+        put #3|#9|a
+        lda #0
+        sbc #0
+        sta DATA
+        put rowy,x|#0|wide2,x|#0|#VM|#0|#0
+        lda t
+        beq @no
+        lda mid,x
+        sec
+        sbc dash,x
+        put #3|#9|a|#0|rowy,x|#0|dash2,x|#0|#VM|#0|#3
+@no:    inx
+        cpx #ROWS
+        bne @line
+        lda pos                 ; trees, far to near, always eight of them
+        and #31
+        eor #31
+        clc
+        adc #224
+        sta t+4
+        lda tick
+        lsr
+        lsr
+        lsr
+        lsr
+        and #1
+        sta t+5
+        lda #8
+        sta steps
+@tree:  jsr ready
+        ldy t+4
+        ldx rowof,y
+        lda steps
+        eor t+5
+        lsr
+        lda mid,x
+        bcc @lefty
+        adc kerb,x              ; carry is set: one more point
+        sta t+6
+        lda #0
+        adc #0
+        jmp @plant
+@lefty: sec
+        sbc kerb,x
+        sta t+6
+        lda #0
+        sbc #0
+        sta t+7
+        lda t+6
+        sec
+        sbc treew,x
+        sta t+6
+        lda t+7
+        sbc #0
+@plant: sta t+7
+        put #10|#10|#12|t+6|t+7
+        lda rowy,x
+        sec
+        sbc treeh,x
+        sta DATA
+        lda #0
+        sbc #0
+        sta DATA
+        put treew,x|#0|treeh,x|#0|#15
+        lda t+4
+        sec
+        sbc #32
+        sta t+4
+        dec steps
+        bne @tree
+        jsr ready
+        lda cx                  ; the car leans into the curve, the joystick moves it
+        jsr half
+        jsr half
+        clc
+        adc #(W/2-24)
+        clc
+        adc steer
+        sta t
+        lda tick
+        lsr
+        and #1
+        clc
+        adc #(HL-26)
+        times
+        sta t+1
+        put #10|#10|#3|t|#0|t+1|#0|#48|#0|#(24*VM)|#0|#15
+        lda joy
+        and #4
+        beq @r
+        lda steer
+        cmp #(-40)
+        beq @r
+        sec
+        sbc #2
+        sta steer
+@r:     lda joy
+        and #8
+        beq @done
+        lda steer
+        cmp #40
+        beq @done
+        clc
+        adc #2
+        sta steer
+@done:  rts
+@stripe: stx t                  ; rows from row to X
+        jsr ready
+        ldy row
+        put #3|#9|#0|#0|rowy,y|#0|#W|#0
+        lda t
+        sec
+        sbc row
+        times
+        put a|#0|#1
+        rts
+
+; ---- 3: dungeon. Angles have 1024 steps, the map 16 x 16 fields, distances 8.8
+dungeon0: lda #0
+        sta ang
+        sta ang+1
+        sta steps
+        sta order
+        lda #128
+        sta px
+        sta py
+        lda #STARTX
+        sta px+1
+        lda #STARTY
+        sta py+1
+        lda #1
+        sta auto
+        rts
+dungeon: ldx dt                 ; as many steps as there were ticks
+        beq @look
+        cpx #12
+        bcc @step
+        ldx #12
+@step:  txa
+        pha
+        jsr walk
+        pla
+        tax
+        dex
+        bne @step
+@look:  jsr ready
+        put #1|#1|#0            ; ceiling and floor
+        put #3|#9|#0|#0|#0|#0|#W|#0|#((HL/2-9)*VM)|#0|#14
+        put #3|#9|#0|#0|#((HL/2+7)*VM)|#0|#W|#0|#((HL/2-7)*VM)|#0|#15
+        lda #0
+        sta col
+@ray:   jsr ray
+        inc col
+        lda col
+        cmp #COLUMNS
+        bne @ray
+        rts
+ray:    ldx col
+        txa
+        and #7
+        bne @some
+        jsr ready
+@some:  clc
+        lda ang
+        adc fanl,x
+        sta ra
+        tay                     ; Y: angle in the quarter
+        lda ang+1
+        adc fanh,x
+        and #3
+        sta ra+1
+        lsr
+        tya
+        eor #255
+        tax
+        bcc @even               ; X for the x axis, Y for the y axis
+        tya
+        pha
+        txa
+        tay
+        pla
+        tax
+@even:  lda invl,x
+        sta ddx
+        lda invh,x
+        sta ddx+1
+        lda sin8,x
+        sta sx
+        lda invl,y
+        sta ddy
+        lda invh,y
+        sta ddy+1
+        lda sin8,y
+        sta sy
+        ldx ra+1
+        lda dirx,x
+        sta stx
+        lda diry,x
+        sta sty
+        lda px                  ; way to the first line of the grid
+        bit stx
+        bmi @w1
+        eor #255
+@w1:    jsr mulset
+        ldy ddx
+        jsr mul
+        sta sdx
+        ldy ddx+1
+        jsr mul
+        tay
+        txa
+        clc
+        adc sdx
+        sta sdx
+        tya
+        adc #0
+        sta sdx+1
+        lda py
+        bit sty
+        bmi @w2
+        eor #255
+@w2:    jsr mulset
+        ldy ddy
+        jsr mul
+        sta sdy
+        ldy ddy+1
+        jsr mul
+        tay
+        txa
+        clc
+        adc sdy
+        sta sdy
+        tya
+        adc #0
+        sta sdy+1
+        lda py+1
+        asl
+        asl
+        asl
+        asl
+        ora px+1
+        tax
+@walk:  lda sdx
+        cmp sdy
+        lda sdx+1
+        sbc sdy+1
+        bcs @down
+        txa
+        clc
+        adc stx
+        tax
+        lda map,x
+        bne @hitx
+        clc
+        lda sdx
+        adc ddx
+        sta sdx
+        lda sdx+1
+        adc ddx+1
+        sta sdx+1
+        bcc @walk
+        lda #255
+        sta sdx+1
+        bne @walk
+@down:  txa
+        clc
+        adc sty
+        tax
+        lda map,x
+        bne @hity
+        clc
+        lda sdy
+        adc ddy
+        sta sdy
+        lda sdy+1
+        adc ddy+1
+        sta sdy+1
+        bcc @walk
+        lda #255
+        sta sdy+1
+        bne @walk
+@hitx:  sta tile
+        lda #0
+        sta side
+        lda sdx
+        sta dist
+        lda sdx+1
+        sta dist+1
+        lda sy                  ; place on the wall: the other axis at that distance
+        jsr along
+        bit sty
+        bmi @n1
+        clc
+        adc py
+        jmp @u
+@n1:    sta t
+        lda py
+        sec
+        sbc t
+        jmp @u
+@hity:  sta tile
+        lda #1
+        sta side
+        lda sdy
+        sta dist
+        lda sdy+1
+        sta dist+1
+        lda sx
+        jsr along
+        bit stx
+        bmi @n2
+        clc
+        adc px
+        jmp @u
+@n2:    sta t
+        lda px
+        sec
+        sbc t
+@u:     ldy dist+1              ; far away a joint must not fall between two columns
+        lsr
+        lsr
+        and umask,y
+        sta t+1
+        lda dist+1              ; logarithm of the distance, three tables by size
+        cmp #4
+        bcs @far
+        cmp #1
+        bcs @near
+        ldx dist
+        lda log1,x
+        jmp @log
+@near:  sta t
+        lda dist
+        lsr t
+        ror
+        lsr t
+        ror
+        tax
+        lda log2,x
+        jmp @log
+@far:   cmp #16
+        bcc @f1
+        ldx #255
+        bne @f2
+@f1:    sta t
+        lda dist
+        lsr t
+        ror
+        lsr t
+        ror
+        lsr t
+        ror
+        lsr t
+        ror
+        tax
+@f2:    lda log3,x
+@log:   ldx col
+        clc                     ; and of the cosine, so that walls stay straight
+        adc logcos,x
+        bcc @ok
+        lda #255
+@ok:    tax
+        lda expo,x
+        sta height
+        put #13|#11
+        ldx col
+        lda colx,x
+        ldx height
+        put a|#0|topl,x|toph,x|botl,x|both,x|#CW
+        lda tile
+        asl
+        adc side
+        tay
+        put wallmat,y|t+1|dvl,x|dvh,x
+        rts
+along:  jsr mulset              ; low byte of A * dist / 256
+        ldy dist
+        jsr mul
+        sta t
+        ldy dist+1
+        jsr mul
+        txa
+        clc
+        adc t
+        rts
+walk:   lda joy                 ; the joystick takes over
+        and #15
+        beq @who
+        lda #0
+        sta auto
+@who:   lda auto
+        beq @hand
+        lda steps
+        bne @go
+        ldx order
+        lda script,x
+        bne @get
+        jmp dungeon0
+@get:   sta cx
+        lda script+1,x
+        sta steps
+        inx
+        inx
+        stx order
+@go:    dec steps
+        lda cx
+        cmp #1
+        beq forward
+        cmp #2
+        beq turnr
+        bne turnl
+@hand:  lda joy
+        and #4
+        beq @a
+        jsr turnl
+@a:     lda joy
+        and #8
+        beq @b
+        jsr turnr
+@b:     lda joy
+        and #1
+        beq @c
+        jmp forward
+@c:     lda joy
+        and #2
+        beq @d
+        jsr about
+        jsr forward
+        jmp about
+@d:     rts
+turnr:  clc
+        lda ang
+        adc #8
+        sta ang
+        bcc about1
+        inc ang+1
+about1: rts
+turnl:  sec
+        lda ang
+        sbc #8
+        sta ang
+        bcs @x
+        dec ang+1
+@x:     rts
+about:  lda ang+1
+        eor #2
+        sta ang+1
+        rts
+forward: lda ang+1              ; one 16th of a field; a wall stops only its own axis
+        and #3
+        tax
+        lsr
+        ldy ang
+        tya
+        eor #255
+        bcc @e
+        sty t+1
+        tay
+        lda t+1
+@e:     sta t                   ; t: index for x, Y: for y
+        sty t+1
+        lda dirx,x
+        sta stx
+        lda diry,x
+        sta sty
+        ldy t
+        lda move,y
+        beq @y
+        bit stx
+        bmi @left
+        clc
+        adc px
+        sta t+2
+        lda px+1
+        adc #0
+        sta t+3
+        lda t+2
+        clc
+        adc #70
+        lda t+3
+        adc #0
+        jmp @tryx
+@left:  sta t+4
+        lda px
+        sec
+        sbc t+4
+        sta t+2
+        lda px+1
+        sbc #0
+        sta t+3
+        lda t+2
+        sec
+        sbc #70
+        lda t+3
+        sbc #0
+@tryx:  sta t+5
+        lda py+1
+        asl
+        asl
+        asl
+        asl
+        ora t+5
+        tax
+        lda map,x
+        bne @y
+        lda t+2
+        sta px
+        lda t+3
+        sta px+1
+@y:     ldy t+1
+        lda move,y
+        beq @done
+        bit sty
+        bmi @up
+        clc
+        adc py
+        sta t+2
+        lda py+1
+        adc #0
+        sta t+3
+        lda t+2
+        clc
+        adc #70
+        lda t+3
+        adc #0
+        jmp @tryy
+@up:    sta t+4
+        lda py
+        sec
+        sbc t+4
+        sta t+2
+        lda py+1
+        sbc #0
+        sta t+3
+        lda t+2
+        sec
+        sbc #70
+        lda t+3
+        sbc #0
+@tryy:  asl
+        asl
+        asl
+        asl
+        ora px+1
+        tax
+        lda map,x
+        bne @done
+        lda t+2
+        sta py
+        lda t+3
+        sta py+1
+@done:  rts
+
+; ---- 4: solids. The axes of a body are columns of one matrix, corners are their sums
+solids: lda tick+1
+        lsr
+        sta t+3
+        lda tick
+        ror
+        sta t+2
+        jsr ready
+        put #1|#1|#0
+        put #11|#14|#14|#0|#0|#0|#0|#W|#0|#((HL-28)*VM)|#0|t+2|t+3|#0|#0|#255
+        put #11|#14|#13|#0|#0|#((HL-28)*VM)|#0|#W|#0|#(28*VM)|#0|tick|tick+1|#0|#0|#255
+        lda tick
+        jsr matrix              ; two small bodies circle around the big one
+        ldy tick
+        lda sine,y              ; which of them is behind
+        bpl @other
+        lda #0
+        jsr moon
+        jsr cube
+        lda #128
+        jmp moon
+@other: lda #128
+        jsr moon
+        jsr cube
+        lda #0
+        jmp moon
+matrix: sta t                   ; a = tick around y, b = 0.75 tick around x
+        lsr
+        sta t+1
+        lsr
+        clc
+        adc t+1
+        sta t+1
+        lda tick+1              ; keep the slower angle continuous
+        and #3
+        tax
+        lda t+1
+        clc
+        adc quarter,x
+        sta t+1
+        ldx t
+        ldy t+1
+        lda cosr,x
+        sta m0                  ; X = ca, sa sb, sa cb
+        lda sinr,x
+        sta t+2
+        eor #255
+        clc
+        adc #1
+        sta m0+2                ; Z = -sa, ca sb, ca cb
+        lda cosr,y
+        sta m1+1                ; Y = 0, cb, -sb
+        lda sinr,y
+        eor #255
+        clc
+        adc #1
+        sta m2+1
+        lda #0
+        sta m0+1
+        ldy t+1
+        lda sine,y
+        sta t+3
+        tya
+        clc
+        adc #64
+        tay
+        lda sine,y
+        sta t+4
+        lda cosr,x
+        sta t+5
+        ldy t+3
+        lda t+2
+        jsr smul2
+        sta m1
+        ldy t+4
+        lda t+2
+        jsr smul2
+        sta m2
+        ldy t+3
+        lda t+5
+        jsr smul2
+        sta m1+2
+        ldy t+4
+        lda t+5
+        jsr smul2
+        sta m2+2
+        rts
+smul2:  jsr smul                ; A * Y / 128
+        stx ma
+        asl ma
+        rol
+        rts
+moon:   sta t                   ; phase; a small octahedron
+        lda tick
+        clc
+        adc t
+        clc
+        adc #64
+        tay
+        lda sine,y
+        jsr half
+        clc
+        adc #(W/2)
+        sta ox
+        tya
+        sec
+        sbc #64
+        tay
+        lda sine,y
+        jsr half
+        jsr half
+        jsr half
+        clc
+        adc #(HL/2-4)
+        sta oy
+        ldx #5                  ; corners: plus and minus every axis, half size
+@c:     ldy octa,x
+        lda m0,y
+        jsr half
+        sta vx,x
+        lda m1,y
+        jsr half
+        sta vy,x
+        lda m2,y
+        jsr half
+        sta vz,x
+        cpx #3
+        bcc @p
+        lda vx,x
+        jsr minus
+        sta vx,x
+        lda vy,x
+        jsr minus
+        sta vy,x
+        lda vz,x
+        jsr minus
+        sta vz,x
+@p:     dex
+        bpl @c
+        lda #5
+        jsr project
+        lda #12
+        sta mats
+        ldx #0
+@f:     lda octaf,x
+        cmp #255
+        beq @end
+        sta t+4
+        lda octaf+1,x
+        sta t+5
+        lda octaf+2,x
+        sta t+6
+        inx
+        inx
+        inx
+        stx shape
+        lda #6
+        jsr facet
+        ldx shape
+        jmp @f
+@end:   rts
+minus:  eor #255
+        clc
+        adc #1
+        rts
+cube:   lda #(W/2)
+        sta ox
+        lda #(HL/2-6)
+        sta oy
+        ldx #7
+@v:     stx t
+        ldy #0
+        jsr corner
+        lda t+1
+        sta vx,x
+        ldy #3
+        jsr corner
+        lda t+1
+        sta vy,x
+        ldy #6
+        jsr corner
+        lda t+1
+        sta vz,x
+        dex
+        bpl @v
+        lda #7
+        jsr project
+        lda #0
+        sta mats
+        tax
+@f:     lda cubef,x
+        cmp #255
+        beq @end
+        sta t+4
+        lda cubef+1,x
+        sta t+5
+        lda cubef+2,x
+        sta t+6
+        lda cubef+3,x
+        sta t+7
+        txa
+        clc
+        adc #4
+        sta shape
+        lda #9
+        jsr facet
+        bcs @hid                ; second half of the side, same light
+        lda t+6
+        sta t+5
+        lda t+7
+        sta t+6
+        lda #9
+        jsr again
+@hid:   ldx shape
+        jmp @f
+@end:   rts
+corner: lda #0                  ; X: bits say which axes count with plus; Y: row of the matrix
+        sta t+1
+        lda t
+        sta t+2
+        lda #3
+        sta t+3
+@a:     lsr t+2
+        bcs @plus
+        lda t+1
+        sec
+        sbc m0,y
+        jmp @s
+@plus:  lda t+1
+        clc
+        adc m0,y
+@s:     sta t+1
+        iny
+        dec t+3
+        bne @a
+        rts
+project: tax                    ; corners 0 to A
+@v:     stx t
+        lda vz,x
+        clc
+        adc #64
+        tay
+        lda persp,y
+        sta t+1
+        lda vx,x
+        jsr scale
+        clc
+        adc ox
+        ldx t
+        sta qx,x
+        lda vy,x
+        jsr scale
+        clc
+        adc oy
+        ldx t
+        sta qy,x
+        dex
+        bpl @v
+        rts
+scale:  sta ma                  ; signed A * t+1 / 128
+        jsr mulset
+        ldy t+1
+        jsr mul
+        bit ma
+        bpl @p
+        sec
+        sbc t+1
+@p:     stx ma
+        asl ma
+        rol
+        rts
+; corners t+4, t+5, t+6, A = shift of light. Carry set: turned away
+facet:  sta run
+        ldx t+4
+        ldy t+5
+        sec
+        lda qx,y
+        sbc qx,x
+        sta px0
+        sec
+        lda qy,y
+        sbc qy,x
+        sta py0
+        ldy t+6
+        sec
+        lda qx,y
+        sbc qx,x
+        sta px1
+        sec
+        lda qy,y
+        sbc qy,x
+        sta py1
+        lda px0
+        ldy py1
+        jsr smul
+        stx t
+        sta t+1
+        lda px1
+        ldy py0
+        jsr smul
+        sta t+2
+        stx t+3
+        sec
+        lda t
+        sbc t+3
+        sta t
+        lda t+1
+        sbc t+2
+        bmi away
+        sta t+1
+        ora t
+        beq away
+        lda run                 ; the area seen is the light: 6 for the small body, 9 for the big one
+        cmp #6
+        beq @small
+        lda t+1
+        cmp #12
+        bcc @l
+        lda #11
+        bne @l
+@small: lda t+1
+        beq @s2
+        lda #7
+        bne @l
+@s2:    lda t
+        lsr
+        lsr
+        lsr
+        lsr
+        lsr
+@l:     ora mats
+        tay
+        lda shade,y
+        sta run
+        clc
+again:  jsr ready
+        put #6|#13
+        ldy t+4
+        jsr point
+        ldy t+5
+        jsr point
+        ldy t+6
+        jsr point
+        lda run
+        sta DATA
+        clc
+        rts
+away:   sec
+        rts
+point:  put qx,y|#0
+        lda qy,y
+        times
+        put a|#0
+        rts
+scenes: .word parallax,road,dungeon,solids
+quarter: .byte 0,192,128,64
+dirx:   .byte 1,-1,-1,1
+diry:   .byte 16,16,-16,-16
+octa:   .byte 0,1,2,0,1,2

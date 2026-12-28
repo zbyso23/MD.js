@@ -1,7 +1,7 @@
 /* MD.js Ultra: Commodore 64 (PAL): 6510, VIC-II, SID, two CIAs, cartridges and disk or program files. Original code, GPL-3.0-only.
  * The disk drive answers at the level of the serial bus calls of the KERNAL; a real 1541 with its own processor is not emulated. */
 (function(root){'use strict';
-const node=typeof module!=='undefined'&&module.exports,{M6502}=node?require('../m6502/M6502-Core.js'):root.MDM6502,{VIC,WIDTH,HEIGHT}=node?require('./VIC-II.js'):root.MDVIC,{CIA}=node?require('./CIA-6526.js'):root.MDCIA,{SID}=node?require('./SID.js'):root.MDSID;
+const node=typeof module!=='undefined'&&module.exports,{M6502}=node?require('../m6502/M6502-Core.js'):root.MDM6502,{VIC,WIDTH,HEIGHT}=node?require('./VIC-II.js'):root.MDVIC,{CIA}=node?require('./CIA-6526.js'):root.MDCIA,{SID}=node?require('./SID.js'):root.MDSID,{G3P}=node?require('../g3p/G3P-Core.js'):root.MDG3P||{};
 const CLOCK=985248;
 const pet=c=>c>=97&&c<=122?c-32:c;
 /* cartridges: plain 8K/16K/Ultimax, Ocean, Magic Desk, C64GS, Dinamic, EasyFlash (without writing to flash) */
@@ -46,13 +46,13 @@ class Drive{
  }
 }
 class C64{
- constructor({basic,kernal,chars,sampleRate=44100,sid=6581}={}){
+ constructor({basic,kernal,chars,sampleRate=44100,sid=6581,g3p=false}={}){
   if(!basic||!kernal||!chars)throw new Error('C64 potřebuje BASIC, KERNAL a znaky');Object.assign(this,{basic,kernal,chars});this.width=WIDTH;this.height=HEIGHT;this.ram=new Uint8Array(65536);this.inkRam=new Uint8Array(1024);this.matrix=new Uint8Array(8);this.joy=[0,0];this.cart=null;this.disk=[null,null];this.onFloppy=null;this.sid=new SID({clock:CLOCK,sampleRate,model:sid});
   this.lines={vic:false,cia1:false,cia2:false,restore:false};this.vicBank=0;
   this.vic=new VIC({read:a=>this.vicRead(a),colour:a=>this.inkRam[a],irq:l=>{this.lines.vic=l;this.updateIrq();}});this.pixels=this.vic.pixels;this.vic.openBus=()=>this.bus;
   this.cia1=new CIA({irq:l=>{this.lines.cia1=l;this.updateIrq();},readA:c=>this.keysA(c),readB:c=>this.keysB(c),write:()=>{}});
   this.cia2=new CIA({irq:l=>{this.lines.cia2=l;this.updateIrq();},readA:c=>c.portA()&0x3f|0xc0&(this.serialIn()|~0),readB:c=>c.portB(),write:c=>{this.vicBank=(~c.portA()&3)<<14;}});
-  this.cpu=new M6502({read:a=>this.read(a),write:(a,v)=>this.write(a,v)});this.findTraps();
+  this.cpu=new M6502({read:a=>this.read(a),write:(a,v)=>this.write(a,v)});this.g3p=g3p?new G3P({host:'c64',hostClock:CLOCK}):null;this.findTraps();
   this.reset();
  }
  /* Commodore's KERNAL and its replacements go through the public calls. Open ROMs use a few inner routines, found through those calls. */
@@ -65,7 +65,7 @@ class C64{
  serialIn(){return 0xc0;}
  updateIrq(){if(!this.cpu)return;this.cpu.irq=this.lines.vic||this.lines.cia1;this.cpu.setNmi(this.lines.cia2||this.lines.restore);}
  reset(){
-  for(let i=0;i<65536;i++)this.ram[i]=i&64?255:0;this.ddr=0;this.port=0;this.cycles=0;this.sidAt=0;this.bus=0;this.cia1.reset();this.cia2.reset();this.vic.reset();this.sid.reset();this.serial={listen:false,talk:false,channel:0,name:null,buffer:[]};this.pending=null;this.typed=[];if(this.cart)this.cart.reset();this.setBanks();this.cpu.reset();
+  for(let i=0;i<65536;i++)this.ram[i]=i&64?255:0;this.ddr=0;this.port=0;this.cycles=0;this.sidAt=0;this.bus=0;this.cia1.reset();this.cia2.reset();this.vic.reset();this.sid.reset();if(this.g3p)this.g3p.power();this.serial={listen:false,talk:false,channel:0,name:null,buffer:[]};this.pending=null;this.typed=[];if(this.cart)this.cart.reset();this.setBanks();this.cpu.reset();
  }
  setBanks(){const p=this.port|~this.ddr&255;this.loram=!!(p&1);this.hiram=!!(p&2);this.charen=!!(p&4);const c=this.cart;this.game=c?c.game:true;this.exrom=c?c.exrom:true;this.ultimax=!this.game&&this.exrom;}
  vicRead(a){
@@ -75,7 +75,9 @@ class C64{
  }
  // one clock: video first, then timers
  cycle(){this.cycles++;this.vic.step();this.cia1.step();this.cia2.step();}
- read(a){do this.cycle();while(this.vic.ba&&(!this.lineLoad||++this.lineLoad[this.vic.line]));return this.bus=this.peek(a);}
+ read(a){if(this.g3p)this.g3pBus();do this.cycle();while(this.vic.ba&&(!this.lineLoad||++this.lineLoad[this.vic.line]));return this.bus=this.peek(a);}
+ /* G3P holds /DMA: the processor stands, one byte goes in every cycle the VIC leaves free */
+ g3pBus(){const g=this.g3p;if(g.active)g.sync(this.cycles);if(!g.dmaLeft)return;while(g.dmaLeft){do this.cycle();while(this.vic.ba);const v=g.dmaByte();this.ram[g.dmaTo]=this.bus=v;}g.sync(this.cycles);}
  peek(a){
   if(a<0xa000||a>=0xc000&&a<0xd000){
    if(a<2)return a?this.port&this.ddr|~this.ddr&(this.portIn()):this.ddr;
@@ -93,13 +95,13 @@ class C64{
   switch(a>>8&15){
    case 0:case 1:case 2:case 3:return this.vic.read(a);case 4:case 5:case 6:case 7:this.sidSync();return this.sid.read(a&31);
    case 8:case 9:case 10:case 11:return this.inkRam[a&1023]|this.bus&0xf0;case 12:return this.cia1.read(a);case 13:return this.cia2.read(a);
-   default:{const v=this.cart&&this.cart.read?this.cart.read(a):undefined;return v===undefined?this.bus:v;}
+   default:{if(this.g3p){if(a>=0xde08)return this.bus;this.g3p.sync(this.cycles);return this.g3p.read(a);}const v=this.cart&&this.cart.read?this.cart.read(a):undefined;return v===undefined?this.bus:v;}
   }
  }
  write(a,v){
   this.cycle();this.bus=v;if(a<2){if(a)this.port=v;else this.ddr=v;this.setBanks();this.ram[a]=v;return;}
   if(a>=0xd000&&a<0xe000&&(this.ultimax||this.charen&&(this.loram||this.hiram))){
-   switch(a>>8&15){case 0:case 1:case 2:case 3:this.vic.write(a,v);return;case 4:case 5:case 6:case 7:this.sidSync();this.sid.write(a&31,v);return;case 8:case 9:case 10:case 11:this.inkRam[a&1023]=v&15;return;case 12:this.cia1.write(a,v);return;case 13:this.cia2.write(a,v);return;default:if(this.cart&&this.cart.write){this.cart.write(a,v);this.setBanks();}return;}
+   switch(a>>8&15){case 0:case 1:case 2:case 3:this.vic.write(a,v);return;case 4:case 5:case 6:case 7:this.sidSync();this.sid.write(a&31,v);return;case 8:case 9:case 10:case 11:this.inkRam[a&1023]=v&15;return;case 12:this.cia1.write(a,v);return;case 13:this.cia2.write(a,v);return;default:if(this.g3p){if(a<0xde08){this.g3p.sync(this.cycles);this.g3p.write(a,v);}return;}if(this.cart&&this.cart.write){this.cart.write(a,v);this.setBanks();}return;}
   }
   if(this.ultimax&&a>=0x1000&&(a<0xd000||a>=0xe000)&&a<0x8000)return;this.ram[a]=v;
  }
@@ -154,8 +156,9 @@ class C64{
  takeAudio(){const b=this.sid.take();return [b,b];}
  /* one slot for everything: program, disk image or cartridge */
  media(data,name=''){
+  const crt=data&&(/\.(crt|bin)$/i.test(name)||data[0]===0x43&&data[1]===0x36&&data[2]===0x34&&data[3]===0x20);if(crt&&this.g3p)throw new Error('V konektoru sedí karta G3P. Pro cartridge ji nejdřív vyndej.');
   const had=!!this.cart;this.cart=null;this.disk[0]=null;if(!data){if(had)this.reset();return;}
-  if(/\.(crt|bin)$/i.test(name)||data[0]===0x43&&data[1]===0x36&&data[2]===0x34&&data[3]===0x20){this.plug(data);return;}
+  if(crt){this.plug(data);return;}
   this.reset();if(/\.d64$/i.test(name)||data.length>=174848){this.mount(0,data,name);this.pending={disk:true,wait:0};}else{if(data.length<3)throw new Error('Program je prázdný');this.mount(0,data,name);this.autostart(data);}
  }
 }
