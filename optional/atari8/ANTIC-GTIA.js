@@ -36,6 +36,7 @@ class Video{
   }
   // memory refresh: nine requests four cycles apart; a request waits for a free cycle, the next one replaces it
   let due=false;for(let c=25;c<107;c++){if(c<58&&!(c-25&3))due=true;if(due&&(!s[c]||c===106)){s[c]=1;due=false;}}
+  if(this.lineLoad){let n=0;for(let c=0;c<CYCLES;c++)n+=s[c];this.lineLoad[l]=n;}
  }
  instructionFetch(s){
   const next=()=>{const v=this.fetch(this.dlist);this.dlist=this.dlist&0xfc00|this.dlist+1&0x3ff;return v;};s[1]=1;const i=this.instruction=next(),mode=i&15;this.mode=mode;let first=0;

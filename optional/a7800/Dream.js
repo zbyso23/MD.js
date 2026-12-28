@@ -23,7 +23,7 @@ class Dream{
   this.m=machine;machine.dream=this;const rate=machine.sampleRate;this.ram=new Uint8Array(131072);this.left=new POKEY({sampleRate:rate,clock:CLOCK/4,irq:l=>this.pokeyIrq(0,l)});this.right=new POKEY({sampleRate:rate,clock:CLOCK/4,irq:l=>this.pokeyIrq(1,l)});this.voice=new Voice(rate,()=>this.request(8));
   this.cpu=new M68000(this);this.reset();
  }
- reset(){this.on=false;this.running=false;this.lock=false;this.to68=0;this.to65=0;this.full=0;this.page=0;this.windows=[0,0,0];this.views=[0,0,0];this.lineAt=0;this.enable=0;this.pending=0;this.pokeyLevel=0;this.idle=0;this.taken=0;this.left.reset();this.right.reset();this.voice.reset();this.ram.fill(0);this.m.cpu.irq=false;this.crash='';}
+ reset(){this.on=false;this.running=false;this.lock=false;this.to68=0;this.to65=0;this.full=0;this.page=0;this.windows=[0,0,0];this.views=[0,0,0];this.lineAt=0;this.enable=0;this.pending=0;this.pokeyLevel=0;this.idle=0;this.taken=0;this.left.reset();this.right.reset();this.voice.reset();this.ram.fill(0);this.m.cpu.irq=false;this.crash='';this.held=false;}
  // --- interrupts of the 68000: 1 mailbox, 2 line, 4 vblank, 8 voice, 16 POKEY
  request(bit){this.pending|=bit;this.level();}
  level(){const p=this.pending&this.enable;this.cpu.irq=p&4?6:p&8?5:p&2?4:p&16?3:p&1?2:0;}
@@ -32,7 +32,7 @@ class Dream{
  // --- the 68000 follows the clock of the console
  sync(){
   if(!this.running)return;const c=this.cpu,m=this.m;
-  while(c.cycles<m.clock*SPEED||this.lock){
+  while(!this.held&&(c.cycles<m.clock*SPEED||this.lock)){ // held: a debugger stopped the 68000
    if(c.stopped&&c.irq<=c.mask){const n=Math.max(8,m.clock*SPEED-c.cycles);c.cycles+=n;this.idle+=n;if(this.lock)m.pass(n/SPEED);continue;}
    if(c.halted){this.running=false;this.lock=false;this.crash='68000 se zastavil po dvojité chybě';return;}
    c.step();if(this.lock&&c.cycles>m.clock*SPEED)m.pass(Math.ceil((c.cycles/SPEED-m.clock)/4)*4);

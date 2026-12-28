@@ -23,6 +23,6 @@ Vlastní rozšíření na dvířkách v boku konzole: 68000, 128 KB, dva POKEY, 
 
 ## Společné studio pro osmibity
 
-Jedno vývojové prostředí pro 7800, Dream, Atari XE, C64 a později ZX: editor, assembler 6502/Z80/68000, céčko, debugger obou procesorů naráz, projekt v JSON a export do běžných formátů (`.a78`, `.bin`, `.prg`, `.xex`, `.tap`).
+Hotovo v `optional/studio/`: ZX, C64, Atari 130XE, 7800 a Dream. Editor, assembler 6502 a Z80, C pro 68000 v Dreamu, debugger obou procesorů, sprity a palety, paměť, čas řádků, seznam pásů MARIE, projekty v JSON a export `.tap`, `.prg`, `.xex`, `.a78`, `.bin`.
 
-Záložka MARIA: editor spritů v režimech 160 a 320, palety s náhledem skutečných barev, skládání zón a display listů a ukazatel, kolik času DMA na každém řádku zbývá. Pro C64 a Atari XE stejná záložka s jejich sprity a znaky.
+Dál: céčko i pro 6502 a Z80, assembler 68000, znakové sady a mapy, režimy 160B a 320B až D, editor zvuků, digitální podpis cartridge pro skutečnou 7800, cizí volné hry k vyzkoušení emulátorů.

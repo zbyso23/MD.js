@@ -1,0 +1,170 @@
+; CHYTEJ HVĚZDY · Commodore 64
+; Hráč a hvězdy jsou hardwarové sprity VIC-II,
+; oblohu barví přerušení po osmi řádcích, tón hraje SID.
+;VARS
+frame   = $8e
+high    = $8f
+*= $0810
+start:  sei
+        lda #$35                ; ROM pryč, čipy nechat
+        sta $01
+        lda #$7f                ; časovače nám přerušovat nebudou
+        sta $dc0d
+        lda $dc0d
+        ldx #0
+@clear: lda #32
+        sta $0400,x
+        sta $0500,x
+        sta $0600,x
+        sta $06e8,x
+        lda #1
+        sta $d800,x
+        inx
+        bne @clear
+        ldx #4
+@text:  lda title,x
+        sta $0400,x
+        dex
+        bpl @text
+        lda #hrac/64            ; adresa spritu dělená 64
+        sta $07f8
+        lda #hvezda/64
+        sta $07f9
+        sta $07fa
+        sta $07fb
+        lda #%00001111          ; čtyři sprity
+        sta $d015
+        lda #%00000001          ; hráč má tři barvy
+        sta $d01c
+        lda #hrac_c1
+        sta $d025
+        lda #hrac_c2
+        sta $d027
+        lda #hrac_c3
+        sta $d026
+        lda #hvezda_c1
+        sta $d028
+        sta $d029
+        sta $d02a
+        lda #15                 ; SID naplno
+        sta $d418
+        lda #$09
+        sta $d405
+        lda #$1b
+        sta $d011
+        lda #42
+        sta $d012
+        lda #<irq
+        sta $fffe
+        lda #>irq
+        sta $ffff
+        lda #<none
+        sta $fffa
+        lda #>none
+        sta $fffb
+        lda #0
+        sta band
+        lda #1
+        sta $d01a
+        sta seed
+        jsr init
+        cli
+main:   lda frame               ; počkat na konec obrazu
+@wait:  cmp frame
+        beq @wait
+        jsr game
+        jsr draw
+        jsr beep
+        jmp main
+
+irq:    pha
+        txa
+        pha
+        ldx band
+        lda sky,x
+        tax
+        lda $d012               ; počkat na začátek dalšího řádku, ať barva neskočí uprostřed
+@edge:  cmp $d012
+        beq @edge
+        stx $d020
+        stx $d021
+        ldx band
+        inx
+        cpx #25
+        bcc @same
+        ldx #0
+        inc frame
+@same:  stx band
+        txa
+        asl
+        asl
+        asl
+        clc
+        adc #42
+        sta $d012
+        asl $d019               ; přerušení vyřízeno
+        pla
+        tax
+        pla
+none:   rti
+
+read_joy: lda $dc00             ; port 2: jen je třeba bity otočit
+        eor #$ff
+        and #15
+        rts
+
+draw:   lda #0
+        sta high
+        ldx #3
+@one:   lda px,x                ; px, sx, sx+1, sx+2 leží za sebou
+        asl                     ; obraz má 320 bodů, hra počítá se 160
+        rol high
+        clc
+        adc #24
+        pha
+        lda high
+        adc #0
+        sta high
+        txa
+        asl
+        tay
+        pla
+        sta $d000,y
+        lda #PLAYER_Y+50
+        cpx #0
+        beq @y
+        lda sy-1,x
+        clc
+        adc #50
+@y:     sta $d001,y
+        dex
+        bpl @one
+        lda high
+        sta $d010
+        lda tens
+        ora #48
+        sta $0406
+        lda ones
+        ora #48
+        sta $0407
+        rts
+
+beep:   lda sound
+        beq @quiet
+        dec sound
+        ldx pitch
+        lda tones,x
+        sta $d401
+        lda #$11                ; trojúhelník
+        sta $d404
+        rts
+@quiet: lda #$10
+        sta $d404
+        rts
+tones:  .byte 60,12
+title:  .screen "SKORE"
+sky:    .byte 0,0,6,0,6,6,6,6,4,6,4,4,4,4,4,2,4,2,2,2,8,2,8,8,0
+;CORE
+        .align 64
+hrac:   .sprite hrac
+hvezda: .sprite hvezda

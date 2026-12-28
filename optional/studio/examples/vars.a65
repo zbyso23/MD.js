@@ -1,0 +1,13 @@
+; proměnné v nulté stránce
+px      = $80                   ; hráč, 0 až 143
+sx      = $81                   ; tři hvězdy
+sy      = $84
+tens    = $87                   ; skóre
+ones    = $88
+joy     = $89
+seed    = $8a
+sound   = $8b                   ; kolik obrazů ještě zní tón
+pitch   = $8c                   ; 0 chycená, 1 spadlá
+band    = $8d                   ; pruh oblohy
+PLAYER_Y = 160
+BOTTOM  = 176

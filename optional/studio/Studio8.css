@@ -1,0 +1,17 @@
+/* Studio of the 8-bit machines, on top of ../m68k/Machine.css. GPL-3.0-only. */
+.m68-page.s8{max-width:1700px}
+.s8-main{display:grid;grid-template-columns:minmax(0,1fr);gap:20px}
+@media(min-width:1150px){.s8-main{grid-template-columns:minmax(0,1.15fr) minmax(0,1fr)}.s8-machine{position:sticky;top:10px;align-self:start}}
+.c68.s8-work{margin-top:0;border-top:0;padding-top:0}
+.m68-page .s8-machines button.on,.m68-page .s8-tabs button[aria-selected=true]{background:#ffd166;color:#20170a;border-color:#ffd166}
+.s8-tabs{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
+.s8-work [hidden]{display:none}
+.s8-sprites{display:grid;grid-template-columns:150px minmax(0,1fr);gap:16px;border:1px solid #2b465a;border-radius:11px;padding:12px;background:#0a1622}
+.s8-list{display:flex;flex-direction:column;gap:8px}.m68-page .s8-list button{display:flex;gap:9px;align-items:center;padding:6px 9px;overflow:hidden}.m68-page .s8-list button.on{border-color:#ffd166}.s8-list canvas{max-width:56px;max-height:44px;image-rendering:pixelated;flex:none}
+.s8-canvas{display:flex;flex-wrap:wrap;gap:18px;align-items:flex-start}.s8-grid{cursor:crosshair;touch-action:none;max-width:100%}.s8-preview{border:6px solid #000;image-rendering:pixelated}
+.m68-page .s8-ink{width:38px;height:38px;padding:0}.m68-page .s8-ink.on{outline:3px solid #ffd166;outline-offset:2px}
+.s8-palette{display:grid;gap:3px;max-width:420px;margin:8px 0}.m68-page .s8-palette button{height:22px;padding:0;border-radius:4px;border-color:#0a1622}.m68-page .s8-palette button.on{outline:3px solid #ffd166}
+.s8-usage{color:#9ec3cc;font:13px/20px ui-monospace,Menlo,Consolas,monospace;overflow-wrap:anywhere}
+.s8-dump,.s8-regs{font:12.5px/19px ui-monospace,Menlo,Consolas,monospace;margin:6px 0;overflow:auto;color:#d9eef0;white-space:pre}.s8-regs{color:#ffd166}.s8-chart{width:100%;height:130px;border:1px solid #2b465a;border-radius:8px}
+.s8-mem{border:1px solid #2b465a;border-radius:11px;padding:10px 14px;background:#0a1622}
+@media(max-width:640px){.s8-sprites{grid-template-columns:minmax(0,1fr)}.s8-list{flex-direction:row;flex-wrap:wrap}}

@@ -1,0 +1,199 @@
+; CHYTEJ HVĚZDY · Atari 7800
+; Obraz skládá MARIA: pro každý pás 16 řádků má seznam, co v něm leží.
+; Nekreslí se žádné body, jen se přepisují seznamy.
+;VARS
+count   = $8e                   ; kolik bajtů už má který pás, 12 pásů
+ptr     = $9a
+zone    = $9c
+page    = $9d
+BACKGRND = $20
+WSYNC   = $24
+MSTAT   = $28
+CTRL    = $3c
+LISTS   = $1800                 ; 12 pásů po 32 bajtech
+TEXT    = $1a00
+*= $c000
+start:  sei
+        cld
+        ldx #$ff
+        txs
+        lda #7                  ; zůstat v režimu 7800
+        sta $01
+        lda #$60                ; obraz zatím vypnout
+        sta CTRL
+        ldx #7
+@text:  lda title,x
+        sta TEXT,x
+        dex
+        bpl @text
+        lda #$0f                ; paleta 0 text, 1 hráč, 2 hvězdy
+        sta $21
+        sta $22
+        sta $23
+        lda #hrac_c1
+        sta $25
+        lda #hrac_c2
+        sta $26
+        lda #hrac_c3
+        sta $27
+        lda #hvezda_c1
+        sta $29
+        lda #hvezda_c2
+        sta $2a
+        lda #hvezda_c3
+        sta $2b
+        lda #>zones             ; seznam pásů
+        sta $2c
+        lda #<zones
+        sta $30
+        lda #>font
+        sta $34
+        lda #1
+        sta seed
+        jsr init
+        jsr wait
+        jsr draw
+        lda #$50                ; zapnout, znaky po dvou bajtech
+        sta CTRL
+main:   jsr wait
+        jsr draw                ; v zatemnění rychle přepsat seznamy
+        jsr game
+        jsr beep
+        jmp main
+
+wait:   bit MSTAT
+        bmi wait
+@down:  bit MSTAT
+        bpl @down
+        lda #0
+        sta band
+        sta BACKGRND
+        rts
+
+nmi:    pha                     ; MARIA začíná další pás: nová barva oblohy
+        txa
+        pha
+        ldx band
+        lda sky,x
+        sta WSYNC               ; barvu měnit až na konci řádku
+        sta BACKGRND
+        inc band
+        pla
+        tax
+        pla
+irq:    rti
+
+read_joy: lda $0280
+        eor #$ff
+        lsr
+        lsr
+        lsr
+        lsr
+        rts
+
+draw:   ldx #11
+        lda #0
+@empty: sta count,x
+        dex
+        bpl @empty
+        ldx #3
+@one:   lda #PLAYER_Y
+        cpx #0
+        beq @y
+        lda sy-1,x
+@y:     pha
+        and #15
+        clc
+        adc #>hrac              ; o kolik řádků níž, o tolik stránek výš
+        sta page
+        pla
+        lsr
+        lsr
+        lsr
+        lsr
+        sta zone
+        jsr put                 ; horní část
+        lda page
+        sec
+        sbc #16
+        sta page
+        inc zone
+        jsr put                 ; dolní část v dalším pásu
+        dex
+        bpl @one
+        ldx #11                 ; konce seznamů
+@end:   jsr where
+        iny
+        lda #0
+        sta (ptr),y
+        dex
+        bpl @end
+        lda tens
+        asl
+        adc #32                 ; číslice jsou v písmu od znaku 16, po dvou bajtech
+        sta TEXT+6
+        lda ones
+        asl
+        adc #32
+        sta TEXT+7
+        rts
+
+put:    stx joy
+        ldx zone
+        cpx #12
+        bcs @out
+        jsr where
+        ldx joy
+        lda lows,x
+        sta (ptr),y
+        iny
+        lda kinds,x
+        sta (ptr),y
+        iny
+        lda page
+        sta (ptr),y
+        iny
+        lda px,x                ; px, sx, sx+1, sx+2 leží za sebou
+        sta (ptr),y
+        iny
+        tya
+        ldx zone
+        sta count,x
+@out:   ldx joy
+        rts
+where:  lda lowof,x
+        sta ptr
+        lda highof,x
+        sta ptr+1
+        ldy count,x
+        rts
+lows:   .byte <hrac,<hvezda,<hvezda,<hvezda
+kinds:  .byte 1<<5|(32-hrac_bytes),2<<5|(32-hvezda_bytes),2<<5|(32-hvezda_bytes),2<<5|(32-hvezda_bytes)
+lowof:  .byte 0,32,64,96,128,160,192,224,0,32,64,96
+highof: .byte >LISTS,>LISTS,>LISTS,>LISTS,>LISTS,>LISTS,>LISTS,>LISTS,>LISTS+1,>LISTS+1,>LISTS+1,>LISTS+1
+
+beep:   lda sound
+        beq @quiet
+        dec sound
+        ldx pitch
+        lda tones,x
+        sta $17
+        lda #4
+        sta $15
+        lda sound
+@quiet: sta $19
+        rts
+tones:  .byte 12,31
+title:  .tiles "SKORE 00"
+sky:    .byte $50,$52,$54,$56,$48,$4a,$3a,$3c,$2c,$1e,$b6,$b2,0
+; seznam pásů: výška-1 a příznaky ($80 přerušení, $40 díry po 16 řádcích), adresa seznamu
+zones:  .byte 8,>none,<none
+        .byte 15,>score,<score
+        .byte $cf,$18,0,$cf,$18,32,$cf,$18,64,$cf,$18,96,$cf,$18,128,$cf,$18,160
+        .byte $cf,$18,192,$cf,$18,224,$cf,$19,0,$cf,$19,32,$cf,$19,64,$cf,$19,96
+        .byte $8f,>none,<none,8,>none,<none
+score:  .byte <TEXT,$60,>TEXT,32-8,4
+none:   .byte 0,0
+;CORE
+*= $e000                        ; písmo a sprity, 16 stránek vzhůru nohama
+        .maria font,hrac,hvezda

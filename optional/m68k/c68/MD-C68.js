@@ -3,8 +3,8 @@
  * the debugger. int is 32 bits, short 16, char 8 (signed). Not supported: float, bit fields, unions, goto, struct by value.
  */
 (function(root){'use strict';
-const RUNTIME=['start_','finish_','mul_','div_','mod_','udiv_','umod_','cls','plot','point','line','box','circle','disc','print','big','number','color','raster','vsync','flip','key','joy','mousex','mousey','mouseb','sound','drum','rnd','sinus','ticks'];
-const LIBRARY=`void cls(int c);void plot(int x,int y,int c);int point(int x,int y);void line(int x1,int y1,int x2,int y2,int c);void box(int x,int y,int w,int h,int c);
+const RUNTIME_ST=['start_','finish_','mul_','div_','mod_','udiv_','umod_','cls','plot','point','line','box','circle','disc','print','big','number','color','raster','vsync','flip','key','joy','mousex','mousey','mouseb','sound','drum','rnd','sinus','ticks'];
+const LIBRARY_ST=`void cls(int c);void plot(int x,int y,int c);int point(int x,int y);void line(int x1,int y1,int x2,int y2,int c);void box(int x,int y,int w,int h,int c);
 void circle(int x,int y,int r,int c);void disc(int x,int y,int r,int c);void print(int x,int y,char*t,int c);void big(int x,int y,char*t,int c,int size);void number(int x,int y,int n,int c);
 void color(int i,int rgb);void raster(int i,short*table);void vsync(void);void flip(void);int key(void);int joy(void);int mousex(void);int mousey(void);int mouseb(void);
 void sound(int ch,int hz,int vol);void drum(void);int rnd(int n);int sinus(int a);int ticks(void);
@@ -41,8 +41,10 @@ function tokenize(text,line0=1,macros=new Map(),depth=0){
  return out;
 }
 
-function compile(source,{target='st'}={}){
- const macros=new Map([[target==='amiga'?'AMIGA':'ATARI',[{t:'num',v:1,line:0}]],['NULL',[{t:'num',v:0,line:0}]]]);
+/* platform: another machine with its own library {macro, names (jump table), library (prototypes), code (base64), end (words after main)} */
+function compile(source,{target='st',platform=null}={}){
+ const RUNTIME=platform?platform.names:RUNTIME_ST,LIBRARY=platform?platform.library:LIBRARY_ST;
+ const macros=new Map([[platform?platform.macro:target==='amiga'?'AMIGA':'ATARI',[{t:'num',v:1,line:0}]],['NULL',[{t:'num',v:0,line:0}]]]);
  const tokens=[...tokenize(LIBRARY,0).map(t=>({...t,line:0})),...tokenize(source,1,macros),{t:'end',line:source.split('\n').length}];let p=0;
  const tok=()=>tokens[p],fail=(m,line=tok().line)=>{throw new CError(m,line);};
  const is=v=>tok().t!=='str'&&tok().t!=='num'&&tok().v===v,accept=v=>is(v)?(p++,true):false,expect=v=>{if(v===';'&&!is(v)&&p)fail('chybí středník',tokens[p-1].line);if(!accept(v))fail(`čekám „${v}“${tok().t==='end'?', ale zdroják skončil':', ale je tu „'+(tok().t==='str'?'text':tok().v)+'“'}`);};
@@ -318,12 +320,12 @@ function compile(source,{target='st'}={}){
   }
  }
  // --- program: start code, functions, library, data. A5 = data+32766, so 64 KB of globals are reachable
- const runtime64=root.MDC68Runtime||(typeof require==='function'&&require('./C68-Runtime.js')),library=bytes64(runtime64[target]);
+ const runtime64=platform?null:root.MDC68Runtime||(typeof require==='function'&&require('./C68-Runtime.js')),library=bytes64(platform?platform.code:runtime64[target]);
  w(0x4e71,0x4e71,0x6008,0x4d44,0x4336,0x3821,0x0000); // NOP NOP BRA.S over "MDC68!" and padding: the debugger looks for this
  w(0x4bfa,0);const leaA5=code.length-1;w(0xdbfc);const addA5=code.length;w(0,0); // LEA code(PC),A5; ADDA.L #data,A5
  w(0x200d,0x0680);const memAt=code.length;w(0,0);push();w(BSR,0);fixes.push([code.length-1,'r',0]);w(0x588f);
  const mainCall=code.length;w(BSR,0);w(BSR,0);fixes.push([code.length-1,'r',1]);
- if(target==='st')w(0x4267,0x4e41);else w(0x60fe); // Pterm0
+ if(target==='st'&&!platform)w(0x4267,0x4e41);else w(0x60fe); // Pterm0
  while(tok().t!=='end')top();
  const main=funcs.get('main');if(!main||!main.done)fail('chybí funkce main',1);for(const f of funcs.values())if(f.label!==undefined&&!f.done)fail('funkce '+f.name+' nemá tělo',f.line);
  fixes.push([mainCall+1,main.label]);
@@ -336,8 +338,8 @@ function compile(source,{target='st'}={}){
  code[leaA5]=-(leaA5*2)&0xffff;const a5=dataAt+32766;code[addA5]=a5>>>16;code[addA5+1]=a5&0xffff;const mem=bssAt+bss-32766;code[memAt]=mem>>>16&0xffff;code[memAt+1]=mem&0xffff;
  const image=new Uint8Array(dataAt+data.length);code.forEach((v,i)=>{image[i*2]=v>>8;image[i*2+1]=v;});image.set(library,libraryAt);image.set(data,dataAt);
  const variables=[];for(const [n,g] of globals)if(g.at!==undefined&&g.line)variables.push({name:n,type:g.type,at:where(g.at)});
- return {image,bss:bss+(target==='st'?65600:68800)+(bss&1),lines,functions:debugFunctions,globals:variables,dataAt,size:userBytes+data.length,target};
+ return {image,bss:bss+(platform?0:target==='st'?65600:68800)+(bss&1),lines,functions:debugFunctions,globals:variables,dataAt,size:userBytes+data.length,target};
 }
 function bytes64(s){const t=root.atob?root.atob(s):Buffer.from(s,'base64').toString('latin1'),b=new Uint8Array(t.length);for(let i=0;i<t.length;i++)b[i]=t.charCodeAt(i);return b;}
-const api={compile,CError,typeName,LIBRARY,RUNTIME};if(typeof module!=='undefined'&&module.exports)module.exports=api;root.MDC68=api;
+const api={compile,CError,typeName,LIBRARY:LIBRARY_ST,RUNTIME:RUNTIME_ST};if(typeof module!=='undefined'&&module.exports)module.exports=api;root.MDC68=api;
 })(typeof window!=='undefined'?window:globalThis);

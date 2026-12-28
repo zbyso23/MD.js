@@ -1,0 +1,172 @@
+; CHYTEJ HVĚZDY · Atari 130XE
+; Hráč jsou dva hráči P/M vedle sebe, hvězdy zbylí dva a čtyři střely spojené v pátého.
+; Oblohu barví přerušení display listu, tón hraje POKEY.
+;VARS
+old     = $8e                   ; kde byly hvězdy minule
+ptr     = $92
+PM      = $3000
+*= $2000
+start:  lda #0
+        sta $d40e               ; přerušení zatím ne
+        sta $022f
+        tax
+@clear: sta PM+$300,x           ; střely a čtyři hráči
+        sta PM+$400,x
+        sta PM+$500,x
+        sta PM+$600,x
+        sta PM+$700,x
+        inx
+        bne @clear
+        ldx #15                 ; hráč se svisle nehýbe, stačí ho nakreslit jednou
+@hero:  lda hrac,x
+        sta PM+$400+PLAYER_Y+40,x
+        lda hrac+16,x
+        sta PM+$500+PLAYER_Y+40,x
+        dex
+        bpl @hero
+        lda #>PM
+        sta $d407
+        lda #3
+        sta $d01d
+        lda #$11                ; hráči vpředu, střely jako pátý hráč
+        sta $026f
+        lda #hrac_c1
+        sta $02c0
+        sta $02c1
+        lda #hvezda_c1
+        sta $02c2
+        sta $02c3
+        sta $02c7
+        lda #$0e                ; text bíle na černé
+        sta $02c5
+        lda #0
+        sta $02c6
+        sta $02c8
+        sta band
+        lda #<list
+        sta $0230
+        lda #>list
+        sta $0231
+        lda #<dli
+        sta $0200
+        lda #>dli
+        sta $0201
+        lda #1
+        sta seed
+        jsr init
+        lda #$3e                ; obraz a hráči po jednom řádku
+        sta $022f
+        lda #$c0
+        sta $d40e
+main:   lda 20                  ; hodiny systému tikají s každým obrazem
+@wait:  cmp 20
+        beq @wait
+        jsr game
+        jsr draw
+        jsr beep
+        jmp main
+
+dli:    pha
+        txa
+        pha
+        ldx band
+        lda sky,x
+        sta $d40a               ; počkat na konec řádku
+        sta $d01a
+        inx
+        cpx #23
+        bcc @same
+        ldx #0
+@same:  stx band
+        pla
+        tax
+        pla
+        rti
+
+read_joy: lda $0278
+        eor #15
+        rts
+
+draw:   lda px                  ; vodorovně stačí jeden zápis
+        clc
+        adc #48
+        sta $d000
+        adc #8
+        sta $d001
+        lda sx
+        clc
+        adc #52
+        sta $d002
+        lda sx+1
+        clc
+        adc #52
+        sta $d003
+        lda sx+2                ; střely po dvou bodech
+        clc
+        adc #52
+        sta $d007
+        adc #2
+        sta $d006
+        adc #2
+        sta $d005
+        adc #2
+        sta $d004
+        ldx #2                  ; svisle se tvar přepisuje v paměti
+@one:   lda pages,x
+        sta ptr+1
+        lda #0
+        sta ptr
+        ldy old,x
+        jsr erase
+        lda sy,x
+        clc
+        adc #40
+        sta old,x
+        tay
+        stx joy
+        ldx #0
+@copy:  lda hvezda,x
+        sta (ptr),y
+        iny
+        inx
+        cpx #16
+        bne @copy
+        ldx joy
+        dex
+        bpl @one
+        lda tens
+        ora #16
+        sta text+6
+        lda ones
+        ora #16
+        sta text+7
+        rts
+erase:  lda #16
+        sta joy
+        lda #0
+@z:     sta (ptr),y
+        iny
+        dec joy
+        bne @z
+        rts
+pages:  .byte >PM+6,>PM+7,>PM+3
+
+beep:   lda sound
+        beq @quiet
+        dec sound
+        ldx pitch
+        lda tones,x
+        sta $d200
+        lda sound
+        ora #$a0                ; čistý tón, hlasitost klesá
+@quiet: sta $d201
+        rts
+tones:  .byte 40,200
+text:   .antic "SKORE 00                                "
+list:   .byte $70,$70,$70,$42,<text,>text
+        .byte $f0,$f0,$f0,$f0,$f0,$f0,$f0,$f0,$f0,$f0,$f0,$f0,$f0,$f0,$f0,$f0,$f0,$f0,$f0,$f0,$f0,$f0,$f0
+        .byte $41,<list,>list
+sky:    .byte $50,$50,$52,$52,$54,$54,$56,$56,$48,$48,$48,$3a,$3a,$3a,$2c,$2c,$2c,$1e,$b6,$b4,$b4,$b2,0
+;CORE
+hrac:   .sprite hrac
+hvezda: .sprite hvezda

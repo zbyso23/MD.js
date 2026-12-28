@@ -60,7 +60,7 @@ class Atari7800{
  insert(n,data,name){this.load(data?new Cart7800(data,name):null);}
  // --- time
  pass(n){this.clock+=n;let x=this.clock-this.lineStart;
-  if(!this.didDma&&x>=DMA_AT){this.didDma=true;const c=this.buildLine();this.dma=c;this.dmaEnd=this.lineStart+DMA_AT+c;if(c>this.maxDma)this.maxDma=c;this.clock+=c+3&~3;x=this.clock-this.lineStart;}
+  if(!this.didDma&&x>=DMA_AT){this.didDma=true;const c=this.buildLine();this.dma=c;if(this.lineLoad)this.lineLoad[this.line]=c;this.dmaEnd=this.lineStart+DMA_AT+c;if(c>this.maxDma)this.maxDma=c;this.clock+=c+3&~3;x=this.clock-this.lineStart;}
   if(x>=LINE)this.endLine();}
  endLine(){this.draw(LINE);this.lineStart+=LINE;this.didDma=false;this.drawn=0;if(++this.line===LINES){this.line=0;this.frames++;this.audioSync();}
   if(this.line===FIRST){if((this.control&0x60)===0x40){this.active=true;this.dll=this.maria[0x0c]<<8|this.maria[0x10];this.zone=0;this.nextZone();}else this.active=false;}

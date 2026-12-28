@@ -1,0 +1,12 @@
+'use strict';
+/* Compiles the C library for Dream into ../Dream-C.js. Needs gcc-m68k-linux-gnu; not needed to run MD.js. node build.cjs. GPL-3.0-only. */
+const fs=require('fs'),os=require('os'),path=require('path'),{execFileSync}=require('child_process'),t=fs.mkdtempSync(os.tmpdir()+'/dc');
+const run=(...a)=>execFileSync(a[0],a.slice(1),{stdio:['ignore','pipe','inherit']}).toString(),rom=fs.readFileSync(path.join(__dirname,'../../../zx/roms/zx48.rom'));
+fs.writeFileSync(t+'/tables.h',`static const s16 sine[]={${Array.from({length:256},(_,i)=>Math.round(256*Math.sin(i/128*Math.PI)))}};\nstatic const u8 font[]={${[...rom.subarray(0x3d00,0x3f00)]}};\n`);
+const cc=['m68k-linux-gnu-gcc','-m68000','-O2','-ffreestanding','-fomit-frame-pointer','-fno-builtin','-fno-tree-loop-distribute-patterns','-mstrict-align','-fno-store-merging','-mpcrel','-w','-I',t];
+run(...cc,'-c',__dirname+'/runtime.c','-o',t+'/r.o');run('m68k-linux-gnu-as','-m68000',__dirname+'/table.s','-o',t+'/t.o');
+fs.writeFileSync(t+'/l.ld','SECTIONS{.text 0:{*(.text*)*(.rodata*)*(.data*)*(.bss*)}}');run('m68k-linux-gnu-ld','--emit-relocs','-T',t+'/l.ld','-o',t+'/e',t+'/t.o',t+'/r.o');
+if(/R_68K_(32|16|8)\b/.test(run('m68k-linux-gnu-objdump','-r',t+'/e')))throw new Error('absolute address in the library');run('m68k-linux-gnu-objcopy','-O','binary',t+'/e',t+'/b');const code=fs.readFileSync(t+'/b');fs.rmSync(t,{recursive:true});
+const NAMES=['start_','finish_','mul_','div_','mod_','udiv_','umod_','vsync','shape','sprite','print','number','color','joy','rnd','sinus','ticks','sound','tell'];
+const LIBRARY='void vsync(void);int shape(char*data,int bytes,int lines);void sprite(int shape,int x,int y,int palette);void print(int x,int y,char*text,int palette);void number(int x,int y,int n,int palette);void color(int i,int v);int joy(void);int rnd(int n);int sinus(int a);int ticks(void);void sound(int channel,int hz,int volume);void tell(int v);enum{JOY_UP=1,JOY_DOWN=2,JOY_LEFT=4,JOY_RIGHT=8,JOY_FIRE=128,WIDTH=160,HEIGHT=224};';
+fs.writeFileSync(path.join(__dirname,'../Dream-C.js'),`/* C library for Atari 7800 Dream, GPL-3.0-only; the font comes from OpenSE BASIC, see zx/roms/opense-basic. Source: dream/ */\n(function(r){r.MDDreamC=${JSON.stringify({macro:'DREAM',names:NAMES,library:LIBRARY,code:code.toString('base64')})};if(typeof module!=='undefined'&&module.exports)module.exports=r.MDDreamC;})(typeof window!=='undefined'?window:globalThis);\n`);console.log('library',code.length);

@@ -1,0 +1,110 @@
+; ==== hra: tahle část je na všech strojích s 6502 písmeno po písmenu stejná
+init:   lda #72                 ; hráč doprostřed
+        sta px
+        lda #0
+        sta tens
+        sta ones
+        sta sound
+        ldx #2
+@star:  jsr new_star
+        lda first,x             ; na začátku každá hvězda jinde
+        sta sy,x
+        dex
+        bpl @star
+        rts
+first:  .byte 0,60,110
+speed:  .byte 1,2,2
+
+game:   jsr read_joy            ; 4 doleva, 8 doprava
+        sta joy
+        and #4
+        beq @right
+        lda px
+        cmp #2
+        bcc @right
+        sbc #2
+        sta px
+@right: lda joy
+        and #8
+        beq @stars
+        lda px
+        cmp #142
+        bcs @stars
+        adc #2
+        sta px
+@stars: ldx #2
+@one:   lda sy,x                ; hvězda padá
+        clc
+        adc speed,x
+        sta sy,x
+        cmp #PLAYER_Y-12
+        bcc @next
+        lda sx,x                ; je dost blízko hráče?
+        sec
+        sbc px
+        clc
+        adc #11
+        cmp #23
+        bcs @miss
+        jsr point
+        jmp @again
+@miss:  lda sy,x
+        cmp #BOTTOM
+        bcc @next
+        jsr lose
+@again: jsr new_star
+@next:  dex
+        bpl @one
+        rts
+
+new_star: jsr random            ; nahoru a na náhodné místo 8 až 128
+        and #15
+        asl
+        asl
+        asl
+        clc
+        adc #8
+        sta sx,x
+        lda #0
+        sta sy,x
+        rts
+
+point:  lda #14                 ; vyšší tón a bod navíc
+        sta sound
+        lda #0
+        sta pitch
+        inc ones
+        lda ones
+        cmp #10
+        bcc @ok
+        lda #0
+        sta ones
+        inc tens
+        lda tens
+        cmp #10
+        bcc @ok
+        lda #0
+        sta tens
+@ok:    rts
+
+lose:   lda #14                 ; nižší tón a o bod míň
+        sta sound
+        lda #1
+        sta pitch
+        lda ones
+        ora tens
+        beq @zero
+        dec ones
+        bpl @zero
+        lda #9
+        sta ones
+        dec tens
+@zero:  rts
+
+random: lda seed                ; posuvný registr, nikdy nesmí být nula
+        beq @fix
+        asl
+        bcc @ok
+@fix:   eor #$1d
+@ok:    sta seed
+        rts

@@ -75,7 +75,7 @@ class C64{
  }
  // one clock: video first, then timers
  cycle(){this.cycles++;this.vic.step();this.cia1.step();this.cia2.step();}
- read(a){do this.cycle();while(this.vic.ba);return this.bus=this.peek(a);}
+ read(a){do this.cycle();while(this.vic.ba&&(!this.lineLoad||++this.lineLoad[this.vic.line]));return this.bus=this.peek(a);}
  peek(a){
   if(a<0xa000||a>=0xc000&&a<0xd000){
    if(a<2)return a?this.port&this.ddr|~this.ddr&(this.portIn()):this.ddr;
@@ -146,7 +146,7 @@ class C64{
  load(prg){const at=prg[0]|prg[1]<<8,end=Math.min(65536,at+prg.length-2);this.ram.set(prg.subarray(2,2+end-at),at);for(const z of [0x2d,0x2f,0x31,0xae]){this.ram[z]=end&255;this.ram[z+1]=end>>8;}return at;}
  type(codes){this.typed.push(...codes);}
  runFrame(){
-  const cpu=this.cpu,f=this.vic.frames;while(this.vic.frames===f){const t=this.trapAt.get(cpu.pc);if(t&&this.hiram&&!this.ultimax)this.trap(t);else cpu.step();}
+  if(this.lineLoad)this.lineLoad.fill(0);const cpu=this.cpu,f=this.vic.frames;while(this.vic.frames===f){const t=this.trapAt.get(cpu.pc);if(t&&this.hiram&&!this.ultimax)this.trap(t);else cpu.step();}
   this.cia1.mains();this.cia2.mains();this.sidSync();if(this.spinning&&this.vic.frames>this.spinning[1]){if(this.onFloppy)this.onFloppy('motor-off',this.spinning[0]);this.spinning=null;}
   const p=this.pending;if(p&&this.ready()&&++p.wait>10){this.pending=null;if(p.disk){this.type([...'LOAD"*",8,1\rRUN\r'].map(c=>c.charCodeAt(0)));return;}const at=this.load(p.prg);if(at===0x801)this.type([82,85,78,13]);else this.type([...`SYS${at}\r`].map(c=>c.charCodeAt(0)));}
   if(this.typed.length&&!this.ram[0xc6]){this.ram[0x277]=this.typed.shift();this.ram[0xc6]=1;}
