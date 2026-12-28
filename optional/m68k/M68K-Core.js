@@ -1,6 +1,6 @@
 /* MD.js Ultra: Motorola 68000 core shared by 68000 machines. Original code, GPL-3.0-only.
  * Two-word prefetch, bus access order and T-states follow the real chip; address errors build the full 14-byte frame.
- * bus: read8(a,fc) read16(a,fc) write8(a,v,fc) write16(a,v,fc), addresses are 24-bit. Optional: reset(), ack(level).
+ * bus: read8(a,fc) read16(a,fc) write8(a,v,fc) write16(a,v,fc), addresses are 24-bit. Optional: resetLine(), ack(level).
  */
 (function(root){'use strict';
 const C=1,V=2,Z=4,N=8,X=16;
@@ -323,7 +323,7 @@ class M68000{
    case 4:this.privileged();this.usp=this.a[reg];return this.next();
    case 5:this.privileged();this.a[reg]=this.usp;return this.next();
    case 6:switch(reg){
-    case 0:this.privileged();this.cycles+=128;if(this.bus.reset)this.bus.reset();return this.next();
+    case 0:this.privileged();this.cycles+=128;if(this.bus.resetLine)this.bus.resetLine();return this.next();
     case 1:return this.next();
     case 2:this.privileged();this.sr=this.irc&0xa71f;this.pc=this.pc+2|0;this.ir=this.irc;this.jump(this.pc+2|0);this.cycles-=4;this.stopped=true;return;
     case 3:{this.privileged();const sp=this.a[7],h=this.r16(sp+2),sr=this.r16(sp),pc=h<<16|this.r16(sp+4);this.a[7]+=6;this.sr=sr&0xa71f;return this.jump(pc);}
