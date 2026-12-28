@@ -1,5 +1,5 @@
 ; HONZA Z BEROUNA · hra pro Apple IIe se 128 KB, GPL-3.0-only
-; Zlý čert odnesl Katku na hrad. Honza má sekeru, buchty od mámy a žádný plán.
+; Zlý čert odnesl Barču na hrad. Honza má sekeru, buchty od mámy a žádný plán.
 ;
 ; Jak to běží: pozadí místnosti leží hotové v přídavné paměti. Patnáctkrát za sekundu se do skryté stránky hi-res
 ; vrátí pozadí tam, kde minule něco stálo, nakreslí se postavy a při zatemnění se stránka ukáže.
@@ -3194,9 +3194,9 @@ load:   lda room                ; mapa: každá má 220 znaků
         bcc @inside
         iny
 @inside: sty outside
-        lda room                ; Katka v cele
+        lda room                ; Barča v cele
         bne @nocell
-        lda #P_KATKAANGRY+1
+        lda #P_BARCAANGRY+1
         sta actor
         lda #11
         sta actorx
@@ -3443,7 +3443,7 @@ title:  lda #0
         jsr village
         lda #30
         sta px
-        lda #P_KATKA+1
+        lda #P_BARCA+1
         sta actor
         lda #52
         sta actorx
@@ -3460,10 +3460,10 @@ title:  lda #0
         beq @press
         lda clk
         and #63
-        ldx #P_KATKA+1
+        ldx #P_BARCA+1
         cmp #48
         bcc @calm
-        ldx #P_KATKAWAVE+1
+        ldx #P_BARCAWAVE+1
 @calm:  stx actor
         inc seed
         lda #0
@@ -3486,12 +3486,12 @@ title:  lda #0
         jsr village
         lda #30
         sta px
-        lda #P_KATKA+1
+        lda #P_BARCA+1
         sta actor
         lda #<m_i1
         ldx #>m_i1
         jsr talk
-        lda #P_KATKAWAVE+1
+        lda #P_BARCAWAVE+1
         sta actor
         lda #<m_i2
         ldx #>m_i2
@@ -3517,7 +3517,7 @@ title:  lda #0
         bne @fly
 @landed: lda #P_CERTTHROW+1
         sta actor+1
-        lda #P_KATKAANGRY+1
+        lda #P_BARCAANGRY+1
         sta actor
         lda #0
         sta actorf
@@ -3582,7 +3582,7 @@ sign:   lda #<logo              ; nápis rovnou do pozadí
         sta $c004
         rts
 
-; ---- konec: čert uklízí a Katka vyjde z cely
+; ---- konec: čert uklízí a Barča vyjde z cely
 ending: lda #1
         sta forced
         lda #0
@@ -3620,7 +3620,7 @@ ending: lda #1
         jsr opened
         lda #4
         jsr effect
-        lda #P_KATKAANGRY+1
+        lda #P_BARCAANGRY+1
         sta actor
         lda #14
         sta actorx
@@ -3663,7 +3663,7 @@ ending: lda #1
         lda #0
         sta run
         jsr music
-        lda #P_KATKA+1
+        lda #P_BARCA+1
         sta actor
         lda #<m_e3
         ldx #>m_e3
@@ -3675,7 +3675,7 @@ ending: lda #1
         sta actorx
         lda #51
         sta px
-        lda #P_KATKAKISS+1
+        lda #P_BARCAKISS+1
         sta actor
         lda #P_HEART+1
         sta actor+2

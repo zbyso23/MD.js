@@ -53,7 +53,7 @@ function devil(o={}){
  c.oval(X+z(6),Y+z(1.5),z(3),z(2),OR);if(mood==='sad')c.dot(X+1,Y+z(4),WH,4);else{c.dot(X-1,Y+z(3.6),OR,z(6)|0);c.dot(X+3,Y+z(3.6)+1,OR,3,z(2)|0);}
  return c;
 }
-function katka(o={}){
+function barca(o={}){
  const {arm=[30,60],back=[-30,-60],mood='smile',lift=0,tool=null,eyes='open'}=o,c=new Canvas(),b=-lift;
  c.oval(-3,-2+b,4,2.2,WH);c.oval(5,-2+b,4,2.2,WH);const A=(a,dx)=>{const e=at(dx,-23+b,a[0],5),h=at(e[0],e[1],a[1],5);c.stick(dx,-23+b,e[0],e[1],2.8,2.2,WH);c.stick(e[0],e[1],h[0],h[1],2,1.7,WH);c.oval(h[0],h[1],2.4,2.2,WH);return h;};
  A(back,-4);c.poly([[-5,-18+b],[5,-18+b],[11,-4+b],[-10,-4+b]],OR);c.oval(0,-20+b,5.6,6,BL);c.poly([[1,-16+b],[6,-16+b],[9,-6+b],[2,-6+b]],WH);
@@ -74,7 +74,7 @@ const SPRITES={
  goose0:goose(0),goose1:goose(1),gooseko:goose(2),board:plain(c=>{c.shape((X,Y)=>X>AX-7&&X<AX+7&&Y>GY-6&&Y<GY,OR);c.dot(-7,-6,WH,14);c.dot(-3,-3,K,3);c.dot(4,-4,K,2);}),bits:plain(c=>{c.stick(-8,-3,-3,-8,1.4,1.4,OR);c.stick(2,-9,8,-4,1.4,1.4,OR);c.stick(-1,-2,4,-2,1.2,1.2,WH);}),
  imp0:devil({size:.75,walk:1,arm:[60,100]}),imp1:devil({size:.75,walk:-.4,arm:[40,80]}),impko:devil({size:.75,mood:'hit',squash:1,arm:[90,60],back:[-90,-60]}),
  cert0:devil({size:1.3,walk:.7}),cert1:devil({size:1.3,walk:-.5}),certthrow:devil({size:1.3,walk:.6,arm:[120,140],back:[-60,-90]}),certko:devil({size:1.3,mood:'hit',walk:.8,arm:[130,150],back:[-130,-150]}),certsweep0:devil({size:1.3,mood:'sad',tool:'broom',arm:[40,70]}),certsweep1:devil({size:1.3,mood:'sad',tool:'broom',arm:[15,40]}),
- katka:katka(),katkawave:katka({arm:[105,165]}),katkaangry:katka({mood:'shout',arm:[100,140],back:[-60,30],tool:'pan'}),katkakiss:katka({eyes:'shut',mood:'flat',arm:[80,100]}),
+ barca:barca(),barcawave:barca({arm:[105,165]}),barcaangry:barca({mood:'shout',arm:[100,140],back:[-60,30],tool:'pan'}),barcakiss:barca({eyes:'shut',mood:'flat',arm:[80,100]}),
  fireball0:plain(c=>{c.oval(0,-5,5,4.4,OR);c.oval(1,-5,2.6,2.2,WH,0);c.stick(-5,-6,-10,-8,1.6,.6,OR);}),fireball1:plain(c=>{c.oval(0,-5,4.4,5,OR);c.oval(1,-5,2.2,2.6,WH,0);c.stick(-5,-4,-10,-2,1.6,.6,OR);}),
  flame0:plain(c=>{c.poly([[-6,0],[-7,-10],[-3,-16],[-2,-24],[2,-31],[3,-20],[7,-12],[6,0]],OR);c.poly([[-3,0],[-3,-8],[0,-17],[3,-8],[3,0]],WH,0);}),flame1:plain(c=>{c.poly([[-6,0],[-6,-12],[-3,-20],[-4,-30],[1,-22],[4,-26],[7,-9],[6,0]],OR);c.poly([[-3,0],[-4,-10],[-1,-14],[2,-19],[3,-7],[3,0]],WH,0);}),puff:plain(c=>{c.oval(-2,-3,2.4,2,WH);c.oval(3,-6,2,1.6,WH);}),
  kettle:plain(c=>{c.oval(0,-8,9,7.5,BL);c.stick(-9,-14,9,-14,1.6,1.6,WH);c.dot(-5,-9,WH,2,4);}),link:plain(c=>{c.oval(0,-2,1.6,1.8,WH);}),
