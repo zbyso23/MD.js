@@ -16,7 +16,11 @@ test('ST: MFP timer C at 200 Hz, vertical blank 50 Hz',()=>{
  const m=new STMachine({rom:rom([0x60fe])});m.mfp.write(4,0x20);m.mfp.write(10,0x20);m.mfp.write(17,192);m.mfp.write(14,0x50);let n=0;const p=m.mfp.pulse.bind(m.mfp);m.mfp.pulse=t=>{const c=m.mfp.ip;m.mfp.ip=0;p(t);if(m.mfp.ip&32)n++;m.mfp.ip=0;void c;};
  for(let i=0;i<50;i++)m.runFrame();assert.ok(Math.abs(n-200)<=1,String(n));
 });
-test('ST: EmuTOS reaches the desktop',{skip:!process.env.EMUTOS&&'set EMUTOS=/path/to/etos192xx.img'},()=>{
- const r=new Uint8Array(fs.readFileSync(process.env.EMUTOS)),m=new STMachine({rom:r,ste:r.length===262144});for(let i=0;i<700;i++)m.runFrame();
- assert.ok(!m.cpu.halted);assert.deepEqual([...m.ram.subarray(0x42e,0x432)],[0,0x10,0,0]);assert.ok(new Set(m.pixels.subarray(0,128000)).size>=3);
+const zlib=require('node:zlib'),path=require('node:path'),unpack=f=>new Uint8Array(zlib.gunzipSync(Buffer.from(fs.readFileSync(path.join(__dirname,'../../optional',f),'utf8').match(/='([^']+)'/)[1],'base64')));
+test('ST and STE: EmuTOS reaches the desktop with every RAM size, our boot disk runs with sound',()=>{
+ for(const [file,ste] of [['atari/EmuTOS-192.js',false],['atari/EmuTOS-256.js',true]]){
+  const r=unpack(file);for(const ram of [512,1024,4096]){const m=new STMachine({rom:r,ste,ram});for(let i=0;i<700;i++)m.runFrame();assert.ok(!m.cpu.halted);assert.equal((m.ram[0x42e]<<24|m.ram[0x42f]<<16|m.ram[0x430]<<8|m.ram[0x431])/1024,ram);assert.ok(new Set(m.pixels.subarray(0,128000)).size>=3);}
+  const m=new STMachine({rom:r,ste,ram:1024}),ev=new Set();m.insert(0,unpack('atari/ST-Demo-Disk.js'),'demo');m.onFloppy=e=>ev.add(e);let peak=0,dma=false;for(let i=0;i<900;i++){m.runFrame();dma=dma||m.snd.on;for(const v of m.takeAudio()[0])peak=Math.max(peak,v);}
+  assert.ok(peak>0.1);assert.equal(dma,ste,'DMA drums only on the STE');assert.ok(new Set(m.pixels.subarray(0,128000)).size>30,'rasters');assert.ok(ev.has('step')&&ev.has('motor-off'));
+ }
 });

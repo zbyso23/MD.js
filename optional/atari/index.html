@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="cs"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>MD.js Ultra · Atari ST / STE</title>
+<link rel="stylesheet" href="../m68k/Machine.css"><link rel="stylesheet" href="../../MD-Encyclopedia.css"></head>
+<body class="m68"><main class="m68-page"><a href="../../index.html">← MD.js Ultra</a><h1>Atari ST / STE</h1><p>68000 na 8 MHz, YM2149, na STE i blitter a DMA zvuk. Systém je svobodný EmuTOS 1.4 v češtině.</p><div id="machine"></div>
+<details><summary>Jak na to</summary><ul><li>Klikni do obrazu. Myš se zamkne do stroje, <b>Esc</b> ji pustí.</li><li>Diskety jdou vložit tlačítkem i přetažením, i zabalené v ZIP nebo GZ. Změny zůstanou jen v paměti, dokud je neuložíš tlačítkem <b>↓ Uložit</b>.</li><li>Gamepad se připojí sám, jakmile na něm něco zmáčkneš. První patří do portu pro joystick. Bez gamepadu přepni klávesnici na joystick.</li><li>Zvuk disketovky má vlastní hlasitost, nula ho vypne.</li><li>Diskety: ST a MSA.</li><li>F11 a F12 zůstávají prohlížeči. Help je Page Up, Undo je End.</li><li>MIDI funguje přes WebMIDI, prohlížeč si řekne o povolení.</li><li>Zatím chybí pevný disk a triky v okrajích obrazu, takže některá dema nepojedou správně.</li></ul></details></main>
+<script src="../m68k/M68K-Core.js"></script><script src="../../zx/ZX-AY.js"></script><script src="ST-Machine.js"></script><script src="../m68k/Machine-IO.js"></script><script src="../m68k/Machine-Page.js"></script><script src="EmuTOS-192.js"></script><script src="EmuTOS-256.js"></script><script src="ST-Demo-Disk.js"></script>
+<script>
+const IO=MDMachineIO;
+window.__atari=MDMachinePage(document.getElementById('machine'),{
+ id:'atari',title:'Atari ST',keys:IO.ATARI_KEYS,models:[{id:'ste',label:'Atari STE',rom:()=>MDEmuTOS256},{id:'st',label:'Atari ST',rom:()=>MDEmuTOS192}],
+ ram:[{value:512,label:'512 KB'},{value:1024,label:'1 MB'},{value:2048,label:'2 MB'},{value:4096,label:'4 MB'}],defaultRam:'1024',
+ create:o=>new MDAtariST.STMachine({rom:o.rom,ste:o.model==='ste',ram:o.ram,sampleRate:o.rate}),size:m=>m.mono?400:200,
+ accept:'.st,.msa,.zip,.gz,.stz',wanted:/\.(st|msa)$/i,driveNames:['A:','B:'],portNames:['0 (myš)','1'],insertHint:'V okně disku zmáčkni Esc, nebo dej Reset pro start z diskety.',
+ demo:typeof MDAtariDemo==='string'?MDAtariDemo:null,demoName:'MDJS-ULTRA.ST',midi:true,romLabel:'↑ Vlastní TOS',romSizes:[196608,262144],
+ mouse:(m,x,y,b)=>m.mouse(x,y,(b&1)<<1|b>>1),buttons:(m,b)=>m&&m.mouse(0,0,(b&1)<<1|b>>1),light:m=>m.motor[0]||m.motor[1]?'💡 disk':''
+});
+</script>
+<script src="../../MD-Encyclopedia-Data.js"></script><script src="../../MD-Encyclopedia.js"></script>
+</body></html>

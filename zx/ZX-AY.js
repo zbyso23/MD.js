@@ -6,7 +6,7 @@ const CLOCK=1773400,FRAME_T=69888;
 const MASKS=[255,15,255,15,255,15,31,255,31,31,31,255,255,15,255,255];
 const LEVEL=Array.from({length:16},(_,i)=>i?Math.pow(2,(i-15)/2):0); // about 3 dB per step
 class ZXAY {
- constructor(sampleRate=44100){this.rate=sampleRate;this.reset();}
+ constructor(sampleRate=44100,clock=CLOCK){this.rate=sampleRate;this.chipClock=clock;this.reset();}
  reset(){this.reg=new Uint8Array(16);this.reg[7]=255;this.selected=0;this.count=[0,0,0];this.out=[1,1,1];
   this.noiseCount=0;this.rng=1;this.envCount=0;this.envStep=0;this.envHold=false;this.envUp=false;this.clock=0;}
  select(n){this.selected=n&15;}
@@ -35,7 +35,7 @@ class ZXAY {
   return mix/3;
  }
  render(samples){
-  const pcm=new Float32Array(samples),step=CLOCK/8/this.rate;
+  const pcm=new Float32Array(samples),step=this.chipClock/8/this.rate;
   for(let i=0;i<samples;i++){this.clock+=step;let n=0,sum=0;while(this.clock>=1){this.clock-=1;sum+=this.tick();n++;}pcm[i]=n?sum/n:0;}
   return pcm;
  }

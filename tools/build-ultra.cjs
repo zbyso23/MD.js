@@ -3,7 +3,7 @@
    Sdílené soubory jsou uvnitř jednou; stránka se z nich složí až při otevření. Bez závislostí. */
 const fs=require('fs'),path=require('path').posix;
 const ROOT=require('path').resolve(__dirname,'..');
-const PAGES=['index.html','examples/index.html','examples/reader.html','examples/charts.html','optional/blockly/index.html','optional/math/edu.html','optional/micror/index.html','optional/pc/index.html','zx-ultra.html','zx-screen-demo.html','zx-in-markdown.html'];
+const PAGES=['index.html','examples/index.html','examples/reader.html','examples/charts.html','optional/blockly/index.html','optional/math/edu.html','optional/micror/index.html','optional/pc/index.html','optional/atari/index.html','optional/amiga/index.html','zx-ultra.html','zx-screen-demo.html','zx-in-markdown.html'];
 const DATA=['zx/demos/CHECKER.SCR'];
 const IMAGES=['arctic.svg','hospital.svg','spectrum.svg'];
 const read=(f,enc='utf8')=>fs.readFileSync(ROOT+'/'+f,enc);
@@ -125,6 +125,12 @@ Soubor jako celek: GPL-3.0 (PC-BIOS.js vychází z DOSBox-X). Vlastní kód MD.j
 
 Hry ROGUE (bootRogue) a BRICKS (bricks):
 ${license('optional/pc/phase4/games/LICENSE-nanochess.txt')}
+
+EmuTOS 1.4 (ROM pro Atari ST a STE, beze změn): GPL-2.0-or-later. Zdroják a licence:
+https://github.com/zbyso23/MD.js/tree/ultra/optional/atari/licenses
+
+AROS Universal Kickstart r6 (ROM pro Amigu, beze změn): AROS Public License 1.1. Licence, oznámení a odkaz na zdroják:
+https://github.com/zbyso23/MD.js/tree/ultra/optional/amiga/licenses
 
 FreeDOS 1.4 na vložených disketách: jádro 2043, FreeCOM 0.86 a pomocné programy, GPL.
 Zdrojáky, text GPL a soupis souborů: https://github.com/zbyso23/MD.js/tree/ultra/optional/pc/licenses

@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="cs"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>MD.js Ultra · Amiga 500</title>
+<link rel="stylesheet" href="../m68k/Machine.css"><link rel="stylesheet" href="../../MD-Encyclopedia.css"></head>
+<body class="m68"><main class="m68-page"><a href="../../index.html">← MD.js Ultra</a><h1>Amiga 500</h1><p>68000, čipy Agnus, Denise a Paula (OCS, PAL). Systém je svobodná ROM AROS.</p><div id="machine"></div>
+<details><summary>Jak na to</summary><ul><li>Klikni do obrazu. Myš se zamkne do stroje, <b>Esc</b> ji pustí.</li><li>Diskety jdou vložit tlačítkem i přetažením, i zabalené v ZIP nebo GZ. Změny zůstanou jen v paměti, dokud je neuložíš tlačítkem <b>↓ Uložit</b>.</li><li>Gamepad se připojí sám, jakmile na něm něco zmáčkneš. První patří do portu pro joystick. Bez gamepadu přepni klávesnici na joystick.</li><li>Zvuk disketovky má vlastní hlasitost, nula ho vypne.</li><li>Diskety: ADF se 880 KB. Bootuje se z DF0:.</li><li>Levá a pravá Amiga jsou klávesy Windows/Command, pravou Amigu má i pravý Ctrl. F11 a F12 zůstávají prohlížeči.</li><li>AROS není původní Kickstart. Některé hry a dema s ním nenaběhnou. Vlastní Kickstart můžeš načíst ze svého počítače.</li><li>Zatím chybí pevný disk.</li></ul></details></main>
+<script src="../m68k/M68K-Core.js"></script><script src="Amiga-Machine.js"></script><script src="../m68k/Machine-IO.js"></script><script src="../m68k/Machine-Page.js"></script><script src="AROS-ROM.js"></script><script src="Amiga-Demo-Disk.js"></script>
+<script>
+const IO=MDMachineIO;
+window.__amiga=MDMachinePage(document.getElementById('machine'),{
+ id:'amiga',title:'Amiga 500',keys:IO.AMIGA_KEYS,models:[{id:'a500',label:'Amiga 500',rom:()=>MDAmigaRom}],
+ ram:[{value:512,label:'512 KB'},{value:1024,label:'1 MB (512 + 512)'}],defaultRam:'1024',
+ create:o=>new MDAmiga.AmigaMachine({rom:o.rom,ram:o.ram,sampleRate:o.rate}),
+ accept:'.adf,.zip,.gz,.adz',wanted:/\.adf$/i,driveNames:['DF0:','DF1:'],portNames:['1 (myš)','2'],insertHint:'AROS si jí všimne sám.',
+ demo:typeof MDAmigaDemo==='string'?MDAmigaDemo:null,demoName:'MDJS-ULTRA.ADF',midi:false,romLabel:'↑ Vlastní Kickstart',romSizes:[262144,524288,1048576],
+ mouse:(m,x,y)=>m.mouseMove(x,y),buttons:(m,b)=>{if(m){m.fire[0]=!!(b&1);m.right[0]=!!(b&2);}},light:m=>(m.led?'🔴 power ':'')+(m.drives[0].motor||m.drives[1].motor?'💡 disk':'')
+});
+</script>
+<script src="../../MD-Encyclopedia-Data.js"></script><script src="../../MD-Encyclopedia.js"></script>
+</body></html>

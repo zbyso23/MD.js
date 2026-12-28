@@ -1,0 +1,17 @@
+# Plán emulátorů
+
+| Stroj | Stav | ROM |
+|---|---|---|
+| ZX Spectrum 48K | hotovo; chybí contended memory a časování uvnitř instrukce | OpenSE BASIC |
+| PC XT / 286 AT | hotovo | FreeDOS |
+| Atari ST / STE | první verze | EmuTOS |
+| Amiga 500 | první verze | AROS |
+| Commodore 64 | čeká | MEGA65 Open ROMs (LGPL-3.0-or-later) |
+| Atari 130XE | čeká | AltirraOS XL a Altirra BASIC (před vložením ověřit přesný text licence) |
+| Atari 7800 | čeká | ROM nepotřebuje; místo loga vlastní úvod „MD.js ULTRA“ s duhou po řádcích |
+
+## Další kroky
+
+1. **Doladění ST/STE a Amigy:** triky v okrajích obrazu, pevné disky, víc otestovaných her a dem, STE hlasitost a tóny.
+2. **8 bitů:** jedno jádro 6502/6510 pro C64, 130XE i 7800, ověřené proti SingleStepTests. Potom čipy VIC-II a SID, ANTIC, GTIA a POKEY, nakonec MARIA a TIA.
+3. **Céčko jako na ST a Amize i pro ZX, 130XE a C64:** stejný editor, debugger, projekt v JSON a zápis na kazetu nebo disketu. Potřebuje generátor kódu pro Z80 a 6502.

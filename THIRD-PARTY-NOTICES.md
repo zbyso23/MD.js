@@ -16,6 +16,10 @@
 
 **ROGUE.COM and BRICKS.COM** (boot floppy): bootRogue and bricks, copyright 2019 Oscar Toledo G., BSD-2-Clause; source, change note and licence in `optional/pc/phase4/games/`.
 
+**EmuTOS 1.4** (Atari ST/STE ROMs): GPL-2.0-or-later, unchanged; source and licence in `optional/atari/licenses/`.
+
+**AROS Universal Kickstart r6** (Amiga ROM): AROS Public License 1.1, unchanged; licence, notices, patches and source links in `optional/amiga/licenses/`.
+
 **Developer disk:** Small-C 2.5, Small Assembler, YLink and CLIB: public domain notice by James E. Hendrix and Zane Wagner, see `optional/pc/devtools/upstream/SMALL-C-LICENSE.txt`.
 
 **SingleStepTests samples** (`test/hw/*.json.gz`, tests only): MIT, see `test/hw/README.md`.

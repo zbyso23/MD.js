@@ -1,10 +1,12 @@
 /* MD.js Ultra: Atari ST / STE machine around the shared 68000 core. Original code, GPL-3.0-only.
  * First iteration: memory controller, shifter (drawn line by line), MFP 68901, keyboard/mouse/joystick ACIA,
  * MIDI ACIA, WD1772 floppies with DMA, YM2149 registers; STE palette, scrolling registers and blitter.
- * Not here yet: STE DMA sound, hard disk, border tricks inside a line.
+ * The YM2149 is the chip emulation from zx/ZX-AY.js at 2 MHz; the STE adds DMA sound.
+ * Not here yet: hard disk, border tricks inside a line, STE volume and tone controls.
  */
 (function(root){'use strict';
 const {M68000}=typeof module!=='undefined'&&module.exports?require('../m68k/M68K-Core.js'):root.MDM68K;
+const {ZXAY}=typeof module!=='undefined'&&module.exports?require('../../zx/ZX-AY.js'):root.ZXAY;
 const CPU_HZ=8021248,LINE=512,LINES=313,FIRST=63,MFP_HZ=2457600,PRESCALE=[0,4,10,16,50,64,100,200];
 
 class MFP{
@@ -72,7 +74,7 @@ class STMachine{
   this.banks=(options.ram||1024)===512?[512,0]:options.ram===2048?[2048,0]:options.ram===4096?[2048,2048]:[512,512];
   this.ram=new Uint8Array((this.banks[0]+this.banks[1])*1024);this.mono=!!options.mono;
   this.width=this.mono?640:640;this.height=this.mono?400:200;this.pixels=new Uint32Array(640*400);
-  this.drives=[null,null];this.mfp=new MFP();this.kbd=new ACIA();this.midi=new ACIA();this.midiOut=null;this.psgWrite=null;this.unknown=new Map();
+  this.drives=[null,null];this.mfp=new MFP();this.kbd=new ACIA();this.midi=new ACIA();this.midiOut=null;this.psgWrite=null;this.unknown=new Map();this.sampleRate=options.sampleRate||44100;this.audioL=new Float32Array(4096);this.audioR=new Float32Array(4096);this.onFloppy=null;
   this.cpu=new M68000(this);this.reset();
  }
  reset(){
@@ -80,6 +82,7 @@ class STMachine{
   this.psg=new Uint8Array(16);this.psgSelect=0;this.line=0;this.lineStart=0;this.hbl=false;this.vbl=false;this.frames=0;
   this.fdc={status:0,track:0,sector:1,data:0,head:[0,0],irqAt:0,irq:false,mode:0,count:0,address:0,direction:1,ok:true};
   this.joy=[0,0];this.buttons=0;this.mouseX=this.mouseY=0;this.joystickMode=false;this.ikbdBuffer=[];this.blit=new Uint16Array(32);this.ste8=new Uint8Array(256);this.wireStart=-1e6;
+  this.ym=new ZXAY(this.sampleRate,2000000);this.audioAt=0;this.audioLen=0;this.snd={on:false,pos:0,end:0,phase:0,l:0,r:0};this.motor=[false,false];
   this.mfp.reset();this.kbd.rx=[];this.kbd.full=false;this.kbd.control=0;this.midi.rx=[];this.midi.full=false;this.midi.control=0;
   this.mfp.gpip=this.mono?0x7f:0xff;if(this.ste)this.mfp.gpip=this.mono?0xff:0x7f;this.mfp.gpip=this.mono?this.mfp.gpip&0x7f:this.mfp.gpip|0x80;
   this.cpu.cycles=0;this.lastSync=0;this.overlay=true;this.cpu.reset();this.overlay=false;
@@ -154,6 +157,8 @@ class STMachine{
     const n=Math.min(16,(this.cpu.cycles-this.wireStart)>>3),mask=a>0xff8923,v=this.ste8[a&0xfe]<<8|this.ste8[a&0xfe|1],r=(v<<n|(mask?v>>>16-n:0))&0xffff;
     return a&1?r&255:r>>8;
    }
+   if(a===0xff8909||a===0xff890b||a===0xff890d){this.audioSync();return this.snd.pos>>(a===0xff8909?16:a===0xff890b?8:0)&255;}
+   if(a===0xff8901)return this.ste8[1]&2|(this.snd.on?1:0);
    if(a>=0xff8900&&a<0xff8940)return this.ste8[a&255];
    if(a>=0xff8a00&&a<0xff8a40){const v=this.blit[(a-0xff8a00)>>1];return a&1?v&255:v>>8;}
    if(a>=0xff9200&&a<0xff9224)return a===0xff9201||a===0xff9200?0xff:a<0xff9204?0xff:0;
@@ -177,9 +182,9 @@ class STMachine{
  out8(a,v,fc){
   if(a>=0xfffa00&&a<0xfffa40){if(a&1)this.mfp.write((a-0xfffa00)>>1,v);return;}
   if(a>=0xff8240&&a<0xff8260)return this.setPalette((a-0xff8240)>>1,v<<8|v);
-  if(a>=0xff8800&&a<0xff8900){if(a&2){if(!(a&1)){this.psg[this.psgSelect]=v;if(this.psgWrite)this.psgWrite(this.psgSelect,v);}}else if(!(a&1))this.psgSelect=v&15;return;}
+  if(a>=0xff8800&&a<0xff8900){if(a&2){if(!(a&1)){this.audioSync();this.psg[this.psgSelect]=v;if(this.psgSelect<14){this.ym.select(this.psgSelect);this.ym.write(v);}if(this.psgWrite)this.psgWrite(this.psgSelect,v);}}else if(!(a&1))this.psgSelect=v&15;return;}
   if(this.ste){
-   if(a>=0xff8900&&a<0xff8940){this.ste8[a&255]=v;if(a===0xff8923)this.wireStart=this.cpu.cycles;return;}
+   if(a>=0xff8900&&a<0xff8940){this.ste8[a&255]=v;if(a===0xff8923)this.wireStart=this.cpu.cycles;else if(a===0xff8901){this.audioSync();const on=!!(v&1);if(on&&!this.snd.on)this.soundStart();this.snd.on=on;this.soundLine(on);}return;}
    if(a>=0xff8a00&&a<0xff8a40){const i=(a-0xff8a00)>>1;this.blit[i]=a&1?this.blit[i]&0xff00|v:this.blit[i]&255|v<<8;if(a===0xff8a3c&&v&0x80)this.blitter();return;}
    if(a>=0xff9200&&a<0xff9224)return;
   }
@@ -203,6 +208,25 @@ class STMachine{
   v&=this.ste?0xfff:0x777;this.palette[i]=v;const c=n=>{const x=v>>n&15;return this.ste?((x&7)<<1|x>>3)*17:Math.round((x&7)*255/7);};
   this.colours[i]=0xff000000|c(0)<<16|c(4)<<8|c(8);
  }
+ // --- sound: rendered up to the current cycle before every register change
+ soundStart(){const b=this.ste8,s=this.snd;s.pos=(b[3]&63)<<16|b[5]<<8|b[7]&254;s.end=(b[15]&63)<<16|b[17]<<8|b[19]&254;s.phase=1;}
+ soundLine(on){if(on){this.mfp.setInput(7,!this.mono);}else{this.mfp.setInput(7,this.mono);if(this.mfp.ctl[0]===8)this.mfp.pulse(0);this.mfp.setInput(7,!this.mono);}}
+ audioSync(){
+  const want=Math.floor(this.cpu.cycles*this.sampleRate/CPU_HZ),n=Math.min(want-this.audioAt,this.audioL.length-this.audioLen);if(want<=this.audioAt)return;this.audioAt=want;if(n<=0)return;
+  const pcm=this.ym.render(n),s=this.snd,mode=this.ste8[0x21],rate=6258*(1<<(mode&3))/this.sampleRate;
+  for(let i=0;i<n;i++){
+   const v=(pcm[i]-0.0)*0.55;let l=v,r=v;
+   if(s.on){
+    s.phase+=rate;while(s.phase>=1&&s.on){
+     s.phase-=1;const ram=this.ram,m=ram.length-1,a=s.pos;if(mode&0x80){s.l=s.r=ram[a&m]<<24>>24;s.pos++;}else{s.l=ram[a&m]<<24>>24;s.r=ram[a+1&m]<<24>>24;s.pos+=2;}
+     if(s.pos>=s.end){this.soundLine(false);if(this.ste8[1]&2)this.soundStart(),s.phase=0;else{s.on=false;this.ste8[1]&=~1;s.l=s.r=0;}}
+    }
+    l+=s.l/290;r+=s.r/290;
+   }
+   this.audioL[this.audioLen]=l;this.audioR[this.audioLen++]=r;
+  }
+ }
+ takeAudio(){const n=this.audioLen;this.audioLen=0;return [this.audioL.slice(0,n),this.audioR.slice(0,n)];}
  // --- keyboard processor
  send(...bytes){this.kbd.rx.push(...bytes);}
  ikbd(v){
@@ -221,7 +245,7 @@ class STMachine{
  joystick(port,state){if(this.joy[port]===state)return;this.joy[port]=state;if(port===1||this.joystickMode)this.send(0xfe+port,state);}
  acia(){this.mfp.setInput(4,!(this.kbd.irq||this.midi.irq));}
  // --- WD1772 and DMA
- insert(drive,image,name){this.drives[drive]=image?new Floppy(image,name):null;}
+ insert(drive,image,name){this.drives[drive]=image?new Floppy(image,name):null;if(this.onFloppy)this.onFloppy(image?'insert':'eject',drive);}
  drive(){const p=this.psg[14];return !(p&2)?0:!(p&4)?1:-1;}
  fdcRead(){
   const f=this.fdc;if(f.mode&0x10)return f.count;if(f.mode&8)return 0;
@@ -233,11 +257,13 @@ class STMachine{
   switch(f.mode>>1&3){case 0:this.fdcCommand(v);break;case 1:f.track=v;break;case 2:f.sector=v;break;default:f.data=v;}
  }
  fdcDone(status,cycles,type1=false){const f=this.fdc;f.result=status;f.status=1;f.type1=type1;f.irqAt=this.cpu.cycles+cycles;this.mfp.setInput(5,true);}
+ spin(){const n=this.drive();this.spinUntil=this.cpu.cycles+CPU_HZ*2;if(n>=0&&!this.motor[n]){this.motor[n]=true;if(this.onFloppy)this.onFloppy('motor-on',n);}}
  fdcCommand(c){
+  if((c&0xf0)!==0xd0)this.spin();
   const f=this.fdc,n=this.drive(),d=n>=0?this.drives[n]:null,side=this.psg[14]&1?0:1,rate=[6,12,2,3][c&3]*8000;
   if((c&0xf0)===0xd0){f.irqAt=0;f.status=f.type1===false?f.status&~1:0;f.type1=true;if(c&8){f.irq=true;this.mfp.setInput(5,false);}return;}
   if(!(c&0x80)){
-   let steps=0;const move=to=>{if(n>=0){steps=Math.abs(f.head[n]-to);f.head[n]=Math.max(0,Math.min(84,to));}};
+   let steps=0;const move=to=>{if(n>=0){steps=Math.abs(f.head[n]-to);if(this.onFloppy)for(let i=1;i<=Math.min(steps,85);i++)this.onFloppy('step',n,to,false,i*rate/CPU_HZ);f.head[n]=Math.max(0,Math.min(84,to));}};
    if(c<0x10){move(0);f.track=0;}else if(c<0x20){const delta=f.data-f.track;f.direction=delta<0?-1:1;if(n>=0)move(f.head[n]+delta);f.track=f.data;}
    else{if((c&0x60)===0x40)f.direction=1;else if((c&0x60)===0x60)f.direction=-1;if(n>=0)move(f.head[n]+f.direction);if(c&0x10)f.track=f.track+f.direction&255;}
    return this.fdcDone(c&4&&!d?0x10:0x20,4000+steps*rate,true);
@@ -300,7 +326,8 @@ class STMachine{
   const l=this.line-FIRST;this.hbl=true;
   if(this.mono){if(l>=0&&l<200){this.drawLine(l*2);this.drawLine(l*2+1);}}else if(l>=0&&l<200)this.drawLine(l);
   if(l>=0&&l<200&&this.mfp.ctl[1]===8)this.mfp.pulse(1);
-  this.lineStart+=LINE;
+  this.lineStart+=LINE;this.audioSync();
+  if(this.motor[0]||this.motor[1])if(this.cpu.cycles>this.spinUntil)for(const n of [0,1])if(this.motor[n]){this.motor[n]=false;if(this.onFloppy)this.onFloppy('motor-off',n);}
   if(++this.line===LINES){this.line=0;this.frames++;this.vbl=true;this.counter=this.video;}
  }
  catchUp(){
