@@ -51,7 +51,7 @@ Rozpočet na snímek NTSC (262 řádků po 454 taktech): 237 896 taktů 68k (118
 | $200100–$20011F | POKEY vlevo, na lichých adresách |
 | $200120–$20013F | POKEY vpravo, na lichých adresách |
 
-68k tedy přímo zapisuje palety MARIE (`$100020` a dál), čte joysticky, pracuje s hlavní RAM i s daty v cartridgi. Ostatní adresy končí chybou sběrnice.
+68k tedy přímo zapisuje palety MARIE (`$100020` a dál), čte joysticky, pracuje s hlavní RAM i s daty v cartridgi. S kartou **G3P V2 Lite** přibudou proudy slov na `$200040–$20007F`, popisuje je [`docs/TECH_SPEC.md`](../../docs/TECH_SPEC.md), kapitola 15. Ostatní adresy končí chybou sběrnice.
 
 ## 4. Paměť očima 6502 a MARIE
 
@@ -80,7 +80,7 @@ POKEY na $0450 a $0460 odpovídají zvyklostem existujících rozšíření, tak
 | 5 | FLAGS | bit 0 schránka 68k plná, 1 schránka 6502 plná, čekající přerušení: 2 VBLANK, 3 DAC, 4 POKEY, 5 řádek; 6 teď je zatemnění, 7 MARIA má sběrnici | jednička v bitech 2–5 přerušení potvrdí |
 | 6 | WINPAGE | stránka 2 KB (0–63) | totéž |
 | 7, 8, 9 | CPU0–CPU2 | okna 6502 | bit 7 RAM Dream, bity 0–2 číslo 16KB bloku |
-| 10, 11, 12 | MAR0–MAR2 | okna MARIE | stejně |
+| 10, 11, 12 | MAR0–MAR2 | okna MARIE | stejně, navíc bit 6 obraz z karty G3P |
 | 13 | LINE | číslo řádku / 2 | řádek / 2 pro přerušení |
 | 14 | IRQEN | povolená přerušení | bit 0 schránka, 1 řádek, 2 VBLANK, 3 DAC, 4 POKEY |
 | 16 | DACCTRL | stav | bit 0 běh, 1 smyčka, 2 přerušení v půlce a na konci, 3 při návratu na začátek vynulovat dekodér |
@@ -88,6 +88,7 @@ POKEY na $0450 a $0460 odpovídají zvyklostem existujících rozšíření, tak
 | 18, 19 | DACLEN | délka v bajtech ADPCM, 1 až 4096 | vyšší, nižší bajt |
 | 20, 21 | DACPOS | kde dekodér čte | nic |
 | 22 | DACVOL | hlasitost 0–63 | totéž |
+| 24–31 | G3P | registry karty, je-li zasunutá | totéž |
 
 Po zapnutí je Dream **vypnutý a neviditelný**, 68k stojí v resetu a konzole se chová jako obyčejná 7800. Odpovídají jen registry ID a CONTROL. Zapne ho až zápis $80 do CONTROL.
 

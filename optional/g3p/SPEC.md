@@ -223,6 +223,10 @@ Hra pro V2 je v `demo/amiga/`, sestaví ji `node build.cjs` a potřebuje 1 MB RA
 
 V emulátoru běží souboj kolem 33 obrázků za sekundu, v nejhorších chvílích kolem 25. Rychlost počítá s kartou na 25 MHz a s odhadem jejích taktů, není to měření hardwaru.
 
+### V2 Lite v Atari 7800 Dream
+
+Všechny příkazy V2 a 128 KB, z toho 72 KB na assety. Má jediný profil 6: 160×192, 12 barev a pozadí. Obraz čte MARIA rovnou z karty, SET_TARGET nemá účinek. Registry jsou na `$200031–$20003F`, proudy slov na `$200040` a `$200060`, podrobnosti v [`docs/TECH_SPEC.md`](../../docs/TECH_SPEC.md), kapitola 15. V `demo/dream/` je zkouška postav ze STINY, sestaví a změří ji `node trial.cjs`.
+
 ### Ověřit na skutečné Amize
 
 AUTOCONFIG a časování sběrnice podle A500/A2000 Technical Reference Manual, předávání sběrnice mezi 68000 a kartou, skutečná propustnost do chip RAM při zapnutém obrazu, chování vedle jiných zařízení na bočním konektoru a napájení.

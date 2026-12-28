@@ -1,6 +1,6 @@
 # G3P: technická specifikace pro hardware
 
-**PICO V1** pro ZX Spectrum, Commodore 64 a Atari XL/XE, **V2** pro Amigu 500. ABI 0.2.
+**PICO V1** pro ZX Spectrum, Commodore 64 a Atari XL/XE, **V2** pro Amigu 500, **V2 Lite** pro Atari 7800 Dream. ABI 0.2.
 
 Tenhle dokument má stačit k napsání čipu pro FPGA. Kratší popis pro programátory je v [`optional/g3p/SPEC.md`](../optional/g3p/SPEC.md).
 
@@ -12,7 +12,7 @@ Tenhle dokument má stačit k napsání čipu pro FPGA. Kratší popis pro progr
 | Doba příkazů (kapitola 10) | Závazná jako **horní mez**. Čip smí být rychlejší, ne pomalejší. |
 | Zapojení a časování sběrnic (kapitola 11) | **Návrh.** Funguje v emulátoru, na železe ho nikdo nezkusil. |
 | Dělení na bloky, výběr FPGA (kapitola 12) | Doporučení. |
-| Karta uvnitř Atari 7800 Dream (kapitola 15) | Nápad, není implementovaný. |
+| V2 Lite v Atari 7800 Dream (kapitola 15) | Příkazy a převod závazné na bit. Dream sám je smyšlený. |
 
 Když se text a kód liší, platí `optional/g3p/G3P-Core.js` a rozdíl je chyba dokumentu.
 
@@ -91,7 +91,7 @@ Plátno i assety mají 4 bity na pixel, levý pixel je v horní polovině bajtu.
 | 4 | `$50` | bez účinku |
 | 5 | `$02` | bez účinku |
 | 6 | kód chyby, 0 = žádná | bez účinku |
-| 7 | CAPS: bit 0 vždy 1, bit 1 V2, bit 2 obraz v okně (Atari) | bez účinku |
+| 7 | CAPS: bit 0 vždy 1, bit 1 V2, bit 2 obraz v okně (Atari, Dream), bit 3 V2 Lite | bez účinku |
 
 Čtení registru nikdy nic nezmění.
 
@@ -140,6 +140,7 @@ Bity se vyhodnotí v tomto pořadí, všechny v jednom zápisu:
 | 16 (výchozí) | Amiga | 320×256 | 40 960 B |
 | 17 | Amiga | 640×256 | 81 920 B |
 | 18 | Amiga | 320×200 | 32 000 B |
+| 6 (výchozí) | Dream | 160×192 | 16 384 B |
 
 Zápis do PROFILE je chyba 7, když profil hostiteli nepatří, když je BUSY, nebo když je STAGED. Při chybě se zápis ignoruje. Plátno se nemaže. Změna mezi šířkou 320 a 640 uvolní assety.
 
@@ -724,9 +725,9 @@ V `optional/g3p/model/` jsou dvě pomůcky:
 - `node vectors.cjs složka` zapíše pro každý vektor proud příkazů, očekávané plátno a všechny hotové obrazy. Soubory `.hex` jdou načíst přes `$readmemh`. Přidá i tabulku šumu.
 - `model.c` je druhý model, napsaný podle tohoto dokumentu s celými čísly a krokováním místo dělení. Hodí se do Verilatoru.
 
-Oba modely daly stejné bajty na 1815 náhodných proudech ze všech profilů, včetně souřadnic přes celý rozsah 16 bitů. Vektory neobsahují čas ani chybové stavy, ty zkouší `test/hw/g3p-core.test.cjs`.
+Oba modely daly stejné bajty na 2015 náhodných proudech ze všech profilů, včetně souřadnic přes celý rozsah 16 bitů. Vektory neobsahují čas ani chybové stavy, ty zkouší `test/hw/g3p-core.test.cjs`.
 
-Sloupce jsou prvních 16 znaků SHA-256 z plátna a ze všech obrazů za sebou. Obraz pro Atari se bere bez mezery.
+Sloupce jsou prvních 16 znaků SHA-256 z plátna a ze všech obrazů za sebou. Obraz pro Atari se bere bez mezery, pro Dream i s nepoužitými nulami.
 
 | Vektor | Hostitel | Profil | Bajtů | Obrazů | Plátno | Obrazy |
 |---|---|---:|---:|---:|---|---|
@@ -745,6 +746,8 @@ Sloupce jsou prvních 16 znaků SHA-256 z plátna a ze všech obrazů za sebou. 
 | v2-texture | a500 | 16 | 6124 | 66 | `c09c2f0de47eaeb5` | `341767b4f6e3c57a` |
 | v2-all | a500 | 16 | 6486 | 38 | `609d92540e7545f0` | `686ca53b1a486caa` |
 | v2-high | a500 | 17 | 6437 | 39 | `70ead91ee08275ca` | `630a45eb902366b6` |
+| lite-space | dream | 6 | 8298 | 32 | `1797f5a2405f1d42` | `f76c9978144a1a3d` |
+| lite-all | dream | 6 | 6536 | 36 | `87fe7e3c5e54d5bb` | `8cfd9a934037ce67` |
 
 **Pořadí oživování:**
 
@@ -754,28 +757,44 @@ Sloupce jsou prvních 16 znaků SHA-256 z plátna a ze všech obrazů za sebou. 
 4. Atari jako první stroj, protože nepotřebuje DMA.
 5. C64, potom ZX, nakonec Amiga. Přenos nejdřív s jedním bajtem a s osciloskopem na všech řídicích vodičích.
 
-## 15. Návrh: V1 uvnitř Atari 7800 Dream
+## 15. V2 Lite v Atari 7800 Dream
 
-**Není implementováno.** Dream už má 68000, 128 KB a MARII, která čte přímo z jeho paměti. Změřeno v emulátoru, kolik času 68000 dnes zabere hledání hran, výplň a mazání:
+Dream je smyšlené rozšíření ([`DREAM.md`](../optional/a7800/DREAM.md)) s 68000 na 14,318 MHz. Karta v něm sedí na stejné sběrnici. Umí **všechny příkazy V2**, má 128 KB a její obraz čte MARIA přímo, nic se nekopíruje. SET_TARGET se přijme, ale nemá účinek, a PRESENT ho nepotřebuje.
 
-| Program | Obrázků za sekundu | Kreslení |
-|---|---:|---:|
-| 3D scéna v demu Dream | 22,0 | 61 % |
-| hra TUNEL | 19,3 | 77 % |
+| Adresa v kartě | Velikost | Obsah |
+|---|---:|---|
+| `$00000` | 16 KB | plátno |
+| `$04000` | 2× 16 KB | STAGE, dvě banky |
+| `$0C000` | 72 KB | assety, nejvýš 64 |
+| `$1E000` | 8 KB | FIFO |
 
-Tuhle práci převezme G3P. Kdyby odpadla celá, vyjde 56 obrázků u dema a strop 60 u hry. Je to horní odhad: posílání paketů, čekání na kartu a vysoká DMA MARIE z něj uberou. SOUMRAK už 60 má a kreslí ho objekty MARIE, ten nezíská nic.
-
-| Věc | Návrh |
+| Věc | Popis |
 |---|---|
-| Registry | volné registry Dream 24–31: 68000 `$200031–$20003F` (lichá), 6502 `$0718–$071F` |
-| Proud slov | `$200040–$20005F` přímo, `$200060–$20007F` s prohozenými bajty, jako u V2 |
-| Profil 6 | 160×192, 4 bity na pixel, MARIA v režimu 160B, 12 barev a pozadí |
-| Bajt obrazu | levý pixel `a`, pravý `b`: `(a & 3)·64 + (b & 3)·16 + (a >> 2)·4 + (b >> 2)` |
-| Adresa | `(z div 3)·4096 + (15 − (y & 15))·256 + (z mod 3)·80 + c`, `z = y >> 4`; stejné rozložení používají dnešní programy |
-| Obraz | bit 6 registrů MAR0–MAR2 připojí místo RAM zobrazenou banku karty, nic se nekopíruje |
-| Paměť 64 KB | plátno 16, obraz 2×16, FIFO 4, assety 12 |
+| Registry | registry Dream 24–31: 68000 `$200031–$20003F` (lichá), 6502 `$0718–$071F` (jen když je Dream zapnutý) |
+| Proud slov | jen 68000: `$200040–$20005F` jako v paměti, `$200060–$20007F` s prohozenými bajty |
+| CAPS | `$0F`: V1, V2, obraz v okně, bit 3 = Lite |
+| Profil 6 (jediný) | 160×192, 4 bity na pixel, MARIA v režimu 160B |
+| Okno | bit 6 v registrech MAR0–MAR2 připojí místo RAM zobrazenou banku; procesory ji nevidí |
+| COMMIT | vymění banky okamžitě, patří do VBLANK |
 
-Zůstane jen dvojitý obraz místo dnešního trojitého. Barva s `(p & 3) = 0` je vždycky pozadí, ze 16 čísel tedy zbývá 12 barev.
+**Převod**, `W·H` = 30 720 taktů. Levý pixel `a`, pravý `b`:
+
+`bajt = (a & 3)·64 + (b & 3)·16 + (a >> 2)·4 + (b >> 2)`
+
+`adresa = (z div 3)·4096 + (15 − (y & 15))·256 + (z mod 3)·80 + c`, `z = y >> 4`, `c` = 0–79. Posledních 16 bajtů každé stránky je nepoužitých.
+
+Barva `p` je registr MARIE `$20 + p`. Barvy 0, 4, 8 a 12 ukážou pozadí, zbývá tedy **12 barev** a 4, 8 a 12 se hodí jako klíč. Pixel je dvakrát širší než vysoký a SET_CAMERA má jen jedno ohnisko. Program proto násobí první řádek VIEW poměrem stran a složku x světla dělí stejným číslem.
+
+**Změřeno** na zkoušce `optional/g3p/demo/dream/`: tři pozadí 160×144, masky nábytku a obě postavy ze STINY s 950 trojúhelníky.
+
+| | |
+|---|---:|
+| Obrázků za sekundu | 60 |
+| Zaneprázdněná karta (25 MHz) | 62 % |
+| 68000 čeká | 68 % |
+| Paměť assetů pro jednu místnost | nejvýš 68 ze 72 KB |
+
+Je to jedna místnost bez pravidel hry a zvuku, v emulátoru. **Na čip** stačí 128 KB, tedy 64 bloků ECP5 a typ LFE5U-45 bez vnější paměti.
 
 ## 16. Co není rozhodnuté
 

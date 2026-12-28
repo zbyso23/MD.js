@@ -11,7 +11,7 @@ test('the model in C, written from the document, gives the same bytes for vector
  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'g3p-')),exe=path.join(dir,'model');try{
   try{execFileSync('gcc',['--version'],{stdio:'ignore'});}catch{t.skip('gcc není k dispozici');return;}execFileSync('gcc',['-O2','-w','-o',exe,O+'g3p/model/model.c']);
   const same=(name,h,p,b)=>{const q=V.play(h,p,b),o=execFileSync(exe,{input:V.input(h,p,b),maxBuffer:1<<28}),want=Buffer.concat([Buffer.from([0]),q.frames,Buffer.from(q.canvas),Buffer.from([q.code])]);assert.ok(!Buffer.compare(o,want),name);};
-  for(const v of V.VECTORS)same(...v);for(let s=0;s<40;s++)for(const [h,p,o] of [['zx',1,V.ALL],['c64',[2,5][s&1],V.ALL],['xe',[3,4][s&1],V.ALL],['a500',16+s%3,V.SPACE],['a500',16+s%3,V.TEXTURE]])same(h+p+' '+s,h,p,V.stream(s*31+7,60,h,p,o,2+s%5));
+  for(const v of V.VECTORS)same(...v);for(let s=0;s<40;s++)for(const [h,p,o] of [['zx',1,V.ALL],['c64',[2,5][s&1],V.ALL],['xe',[3,4][s&1],V.ALL],['a500',16+s%3,V.SPACE],['a500',16+s%3,V.TEXTURE],['dream',6,[...V.ALL,...V.SPACE,...V.TEXTURE]]])same(h+p+' '+s,h,p,V.stream(s*31+7,60,h,p,o,2+s%5));
  }finally{fs.rmSync(dir,{recursive:true,force:true});}
 });
 test('the 6502 program of the document draws on the C64',()=>{

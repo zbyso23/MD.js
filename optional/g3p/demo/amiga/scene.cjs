@@ -85,7 +85,7 @@ function render(R,cam,spp){
  for(let y=0;y<H;y++)for(let x=0;x<W;x++){rs=(y*W+x+1)*2654435761|1;const votes=new Uint16Array(16),i=y*W+x;const side=Math.sqrt(spp)|0;for(let s=0;s<side*side;s++){const X=(x+((s%side)+rand())/side-W/2)/FOCAL,Y=(y+(Math.floor(s/side)+rand())/side-H/2)/FOCAL,v=unit(add(add(f,r,X),d,Y)),[c,id]=radiance(R,cam.eye,v,0);votes[id]++;for(let k=0;k<3;k++)rgb[i*3+k]+=Math.min(c[k],6)/(side*side);}let b=0;for(let k=1;k<16;k++)if(votes[k]>votes[b])b=k;ids[i]=b;}
  return {rgb,ids};
 }
-module.exports={ROOMS,W,H,FOCAL,basis,render,unit,dot,add,cross};
+module.exports={ROOMS,W,H,FOCAL,basis,render,unit,dot,add,cross,trace,blocked,M};
 if(require.main===module){
  const {Worker,isMainThread,workerData,parentPort}=require('worker_threads');const spp=+process.argv[2]||64,only=process.argv[3];const jobs=ROOMS.flatMap((R,a)=>R.cameras.map((_,b)=>[a,b])).filter(([a,b])=>!only||only===a+''+b);
  const out=[];let run=0;const next=()=>{if(!jobs.length){if(!run)done();return;}const [a,b]=jobs.shift();run++;const w=new Worker(`const {parentPort,workerData}=require('worker_threads'),S=require(${JSON.stringify(__filename)});const q=S.render(S.ROOMS[workerData[0]],S.ROOMS[workerData[0]].cameras[workerData[1]],workerData[2]);parentPort.postMessage(q);`,{eval:true,workerData:[a,b,spp]});w.on('message',q=>{out.push([a,b,q]);run--;console.log('hotovo',a,b);next();});w.on('error',e=>{throw e;});};

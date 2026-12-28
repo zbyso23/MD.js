@@ -6,7 +6,7 @@
 #include <string.h>
 #include <stdlib.h>
 typedef uint8_t u8;typedef uint16_t u16;typedef int16_t s16;typedef int32_t s32;typedef uint32_t u32;typedef int64_t s64;
-enum{ZX,C64,XE,A500};
+enum{ZX,C64,XE,A500,DREAM};
 static u8 ram[0x40000],mat[256][5],noise[256],out[0x20000];static int host,W,H,stride,v2,code;
 static u32 POOL,POOLSIZE,pool_at;static struct{u32 at,size;u16 w,h;u8 used;}as[64];static int ASSETS,MATS;
 static s16 view[12],matrix[12],cx,cy;static u16 focal,near_;static int8_t light[3];static u8 ambient;static u32 target;
@@ -57,6 +57,7 @@ static void picture(void){                                                      
    for(int i=1;i<16;i++)if(count[i]>count[paper])paper=i;for(int i=0;i<16;i++)if(i!=paper&&count[i]&&(ink<0||count[i]>count[ink]))ink=i;if(ink<0)ink=paper;int p=paper&7,k=ink&7;out[6144+r*32+c]=((p?paper:ink)&8)<<3|p<<3|k;
    for(int y=0;y<8;y++){int v=0;for(int x=0;x<4;x++){int q=nibble((r*4+y/2)*64,c*4+x)&7;v=v<<2|(p!=k&&ones[q^k]<ones[q^p]?3:0);}out[(r&24)<<8|y<<8|(r&7)<<5|c]=v;}}}
  else if(host==A500){n=W*H/2;for(int y=0;y<H;y++)for(int x=0;x<W;x++)for(int b=0;b<4;b++)if(nibble(y*stride,x)>>b&1)out[b*(W/8)*H+y*(W/8)+x/8]|=0x80>>(x&7);}
+ else if(host==DREAM){n=16384;for(int y=0;y<192;y++)for(int x=0;x<160;x+=2){int z=y/16,a=nibble(y*stride,x),b=nibble(y*stride,x+1);out[z/3*4096+(15-y%16)*256+z%3*80+x/2]=(a&3)*64+(b&3)*16+(a>>2)*4+(b>>2);}}
  else{n=host==C64?8000:7680;int lines=host==C64?200:192;for(int y=0;y<lines;y++)for(int c=0;c<40;c++){int v=0;for(int k=0;k<4;k++)v=v<<2|(nibble((y*H/lines)*stride,(c*4+k)*W/160)&3);out[host==C64?(y>>3)*320+c*8+(y&7):y*40+c]=v;}}
  fwrite(out,1,n,stdout);
 }
@@ -78,7 +79,7 @@ static int run(int op,int n,const u8*b,int inside){
   case 9:ASSET(0);KEY(5);copy(b[0],S(1),S(3),as[b[0]].w,as[b[0]].h,b[5],0,0,0);break;case 10:ASSET(0);KEY(9);copy(b[0],S(1),S(3),U(5),U(7),b[9],1,0,0);break;case 11:ASSET(0);KEY(13);copy(b[0],S(1),S(3),U(5),U(7),b[13],2,S(9),S(11));break;
   case 12:memset(as,0,sizeof as);pool_at=0;break;
   case 13:{MATERIAL(7);s32 y0=S(2);int l=max(0,S(0)),r=min(W,S(0)+b[6]),t=max(0,y0),e=min(H,S(4));if(l>=r)break;s32 v=(s32)((u32)(t-y0)*U(9));for(int y=t;y<e;y++){int c=colour(b[7],b[8],v>>8);for(int x=l;x<r;x++)put(x,y,c);v=(s32)((u32)v+U(9));}break;}
-  case 15:if(v2&&!target)return fail(3);picture();break;
+  case 15:if(host==A500&&!target)return fail(3);picture();break;
   case 0x20:{u32 a=U(0)|(u32)U(2)<<16;if(a&1||!a||a>>24)return fail(3);target=a;break;}
   case 0x21:if(!U(6))return fail(3);cx=S(0);cy=S(2);focal=U(4);near_=U(6);break;
   case 0x22:case 0x28:{if(op==0x28&&b[18]>248)return fail(3);s16 p[9];for(int i=0;i<9;i++)p[i]=S(i*2);space(p,b[18],op==0x28?(const int8_t*)b+19:0);break;}
@@ -92,9 +93,9 @@ static int run(int op,int n,const u8*b,int inside){
  }return 0;
 }
 int main(void){
- static u8 in[1<<20];int n=fread(in,1,sizeof in,stdin),p=2;if(n<2)return 1;host=in[0];v2=host==A500;for(int i=0;i<256;i++)noise[i]=(i*(i+1)/2&255)^0xa5;
- static const s16 size[19][2]={{0},{128,96},{160,100},{80,96},{160,192},{160,200},[16]={320,256},[17]={640,256},[18]={320,200}};W=size[in[1]][0];H=size[in[1]][1];stride=W/2;
- POOL=v2?W>320?0x28000:0x14000:0x8000;POOLSIZE=v2?W>320?0x10000:0x24000:0x4000;ASSETS=v2?64:16;MATS=v2?256:64;cx=160;cy=128;focal=256;near_=128;ambient=7;view[0]=view[5]=view[10]=matrix[0]=matrix[5]=matrix[10]=256;
+ static u8 in[1<<20];int n=fread(in,1,sizeof in,stdin),p=2;if(n<2)return 1;host=in[0];v2=host>=A500;for(int i=0;i<256;i++)noise[i]=(i*(i+1)/2&255)^0xa5;
+ static const s16 size[19][2]={{0},{128,96},{160,100},{80,96},{160,192},{160,200},{160,192},[16]={320,256},[17]={640,256},[18]={320,200}};W=size[in[1]][0];H=size[in[1]][1];stride=W/2;
+ POOL=host==DREAM?0xc000:v2?W>320?0x28000:0x14000:0x8000;POOLSIZE=host==DREAM?0x12000:v2?W>320?0x10000:0x24000:0x4000;ASSETS=v2?64:16;MATS=v2?256:64;cx=160;cy=128;focal=256;near_=128;ambient=7;view[0]=view[5]=view[10]=matrix[0]=matrix[5]=matrix[10]=256;
  putchar(0);while(p+1<n&&!code){int op=in[p],l=in[p+1],q=len(op);if(q==-2){fail(1);break;}if(q>=0?l!=q:l<4){fail(2);break;}if(p+2+l>n)break;run(op,l,in+p+2,0);p+=2+l;}
  fwrite(ram,1,stride*H,stdout);putchar(code);return 0;
 }

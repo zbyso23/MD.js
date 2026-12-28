@@ -20,7 +20,10 @@ function packXElow(m,from,to){for(let y=0;y<192;y++)for(let c=0;c<40;c++){const 
 /* Amiga: four bitplanes one after another, the highest bit of a byte is the left pixel */
 function packPlanes(m,from,to,p){const row=p.width>>3,plane=row*p.height;for(let y=0;y<p.height;y++)for(let c=0;c<row;c++){let a=from+(y*row+c)*4,p0=0,p1=0,p2=0,p3=0;for(let k=0;k<4;k++){const v=m[a++],h=v>>4,l=v&15;p0=p0<<2|(h&1)<<1|l&1;p1=p1<<2|h&2|l>>1&1;p2=p2<<2|h>>1&2|l>>2&1;p3=p3<<2|h>>2&2|l>>3;}const o=to+y*row+c;m[o]=p0;m[o+plane]=p1;m[o+plane*2]=p2;m[o+plane*3]=p3;}return p.width*p.height;}
 const planar=(width,height)=>({width,height,bytes:width*height>>1,pack:packPlanes});
+/* Atari 7800 Dream: MARIA in 160B, zones of 16 lines from the last one up, three zones side by side in 4 KB. A colour is its register, 4, 8 and 12 show the background */
+function packMaria(m,from,to){for(let y=0;y<192;y++){const z=y>>4,o=to+Math.floor(z/3)*4096+(15-(y&15))*256+z%3*80;for(let c=0;c<80;c++){const v=m[from+y*80+c],a=v>>4,b=v&15;m[o+c]=(a&3)<<6|(b&3)<<4|a>>2<<2|b>>2;}}return 160*192;}
 const HOSTS={
+ dream:{v2:true,lite:true,scanout:true,profiles:{6:{width:160,height:192,bytes:16384,pack:packMaria}}},
  a500:{v2:true,order:i=>i,profiles:{16:planar(320,256),17:planar(640,256),18:planar(320,200)}},
  zx:{base:0x4000,order:zxOrder,profiles:{1:{width:128,height:96,bytes:6912,pack:packZX}}},
  c64:{base:0x2000,order:i=>i,profiles:{2:{width:160,height:100,bytes:8000,pack:packC64(true)},5:{width:160,height:200,bytes:8000,pack:packC64(false)}}},

@@ -3,11 +3,11 @@
  * name.stream.hex (the stream for $readmemh), name.canvas.hex and name.frames.hex (all finished pictures one after another in the format of the host).
  * node vectors.cjs alone prints the table of docs/TECH_SPEC.md. GPL-3.0-only. */
 const fs=require('fs'),path=require('path'),{createHash}=require('crypto'),{G3P}=require('../G3P-Core.js'),{HOSTS}=require('../G3P-Hosts.js');
-const NAMES=['zx','c64','xe','a500'],w=(...v)=>v.flatMap(x=>[x&255,x>>8&255]),k=(op,...d)=>[op,d.length,...d],SCENE=[1,1,0, 2,6,1,1,1,2,4,42, 2,6,2,0,3,3,1,0, 3,9,...w(12,12,100,60),1, 4,7,...w(64,18,70),2, 6,13,...w(34,72,64,26,96,72),2, 15,0];
+const NAMES=['zx','c64','xe','a500','dream'],w=(...v)=>v.flatMap(x=>[x&255,x>>8&255]),k=(op,...d)=>[op,d.length,...d],SCENE=[1,1,0, 2,6,1,1,1,2,4,42, 2,6,2,0,3,3,1,0, 3,9,...w(12,12,100,60),1, 4,7,...w(64,18,70),2, 6,13,...w(34,72,64,26,96,72),2, 15,0];
 const random=seed=>n=>{seed=Math.imul(seed,1103515245)+12345&0x7fffffff;return (seed>>>8)%n;};
 /* a stream of n commands; wild: numbers from the whole range, not only around the picture */
 function stream(seed,n,host,profile,ops,wild=6){
- const r=random(seed),v2=host==='a500',p=HOSTS[host].profiles[profile],M=v2?256:64,out=[],any=()=>r(65536),X=()=>r(wild)?r(p.width+60)-30:any(),Y=()=>r(wild)?r(p.height+60)-30:any(),S=()=>r(wild)?r(90):any(),key=()=>r(2)?255:r(16),mat=()=>r(8),pt=()=>r(wild)?[r(2048)-1024,r(2048)-1024,r(2560)-256]:[any(),any(),any()],m=()=>[0,1,2,3].flatMap(c=>c)&&[...Array(12)].map((_,i)=>i%4===3?r(1024)-512:r(wild)?r(512)-256:any()),s8=()=>r(256),A=()=>r(4);
+ const r=random(seed),v2=!!HOSTS[host].v2,p=HOSTS[host].profiles[profile],M=v2?256:64,out=[],any=()=>r(65536),X=()=>r(wild)?r(p.width+60)-30:any(),Y=()=>r(wild)?r(p.height+60)-30:any(),S=()=>r(wild)?r(90):any(),key=()=>r(2)?255:r(16),mat=()=>r(8),pt=()=>r(wild)?[r(2048)-1024,r(2048)-1024,r(2560)-256]:[any(),any(),any()],m=()=>[0,1,2,3].flatMap(c=>c)&&[...Array(12)].map((_,i)=>i%4===3?r(1024)-512:r(wild)?r(512)-256:any()),s8=()=>r(256),A=()=>r(4);
  if(v2)out.push(...k(0x20,0,0,2,0));for(let i=0;i<8;i++)out.push(...k(2,i,i<6?i:0,r(16),r(16),1+r(i&1?32:6),r(256)));
  for(let i=0;i<4;i++){const W=[8,13,32,21][i],H=[8,9,24,16][i],size=(W+1>>1)*H,d=[...Array(size)].map(()=>r(256));out.push(...k(7,i,...w(W,H)));for(let q=0;q<size;q+=200)out.push(...k(8,i,...w(q),...d.slice(q,q+200)));}
  if(v2){const list=[...k(2,9,1,3,12,2,0),...k(0x28,...w(-400,-400,0,400,-400,0,0,400,100),16,0,0,129),...k(0x22,...w(-90,-90,-50,90,-90,-50,0,90,50),9),...k(5,...w(9,3,70),2)];out.push(...k(7,8,...w(256,2)),...k(8,8,...w(5),...list));out.list=list.length;for(let i=16;i<24;i++)out.push(...k(2,i,0,i-8,0,1,0));out.push(...k(0x29,...w(256,0,0,0,0,256,0,0,0,0,256,1200)));}
@@ -25,10 +25,10 @@ function stream(seed,n,host,profile,ops,wild=6){
 }
 const FLAT=[1,2,3,4,5,13,15],SOLID=[6,6,6,6,6,2,2,3,15],COPY=[9,10,11,9,10,11,3,15],SPACE=[0x22,0x28,0x28,0x22,0x28,0x28,0x23,0x23,0x29,0x21,0x27,0x26,15],TEXTURE=[0x24,0x25,0x24,0x25,3,15],ALL=[1,2,3,4,5,13,6,6,9,10,11,15];
 const VECTORS=[['scene-zx','zx',1,SCENE],['scene-c64','c64',2,SCENE],['scene-xe','xe',4,SCENE],
- ...[['flat','c64',5,FLAT],['triangle','c64',5,SOLID],['copy','c64',5,COPY],['all-zx','zx',1,ALL],['all-c64','c64',2,ALL],['all-xe-low','xe',3,ALL],['all-xe','xe',4,ALL],['v2-flat','a500',18,ALL],['v2-space','a500',18,SPACE],['v2-texture','a500',16,TEXTURE],['v2-all','a500',16,[...ALL,...SPACE,...TEXTURE]],['v2-high','a500',17,[...ALL,...SPACE,...TEXTURE]]].map(([n,h,p,o],i)=>[n,h,p,stream(100+i,400,h,p,o)])];
+ ...[['flat','c64',5,FLAT],['triangle','c64',5,SOLID],['copy','c64',5,COPY],['all-zx','zx',1,ALL],['all-c64','c64',2,ALL],['all-xe-low','xe',3,ALL],['all-xe','xe',4,ALL],['v2-flat','a500',18,ALL],['v2-space','a500',18,SPACE],['v2-texture','a500',16,TEXTURE],['v2-all','a500',16,[...ALL,...SPACE,...TEXTURE]],['v2-high','a500',17,[...ALL,...SPACE,...TEXTURE]],['lite-space','dream',6,SPACE],['lite-all','dream',6,[...ALL,...SPACE,...TEXTURE]]].map(([n,h,p,o],i)=>[n,h,p,stream(100+i,400,h,p,o)])];
 /* plays a stream; every finished picture is taken away at once, as it would be with COMMIT in every blank */
 function play(host,profile,bytes){
- const g=new G3P({host,hostClock:1e6}),frames=[];g.write(3,profile);const take=()=>{if(HOSTS[host].scanout){if(g.staged){g.write(2,4);const f=new Uint8Array(g.out);for(let i=0;i<g.out;i++)f[i]=g.window(i<4000?i:i+96);frames.push(f);}return;}if(g.dmaLeft){const f=new Uint8Array(g.out),base=HOSTS[host].base??0x20000;while(g.dmaLeft){const v=g.dmaByte();f[g.dmaTo-base]=v;}frames.push(f);}};
+ const g=new G3P({host,hostClock:1e6}),frames=[];g.write(3,profile);const take=()=>{if(HOSTS[host].scanout){if(g.staged){g.write(2,4);const f=new Uint8Array(g.out);for(let i=0;i<g.out;i++)f[i]=g.window(host==='xe'&&i>=4000?i+96:i);frames.push(f);}return;}if(g.dmaLeft){const f=new Uint8Array(g.out),base=HOSTS[host].base??0x20000;while(g.dmaLeft){const v=g.dmaByte();f[g.dmaTo-base]=v;}frames.push(f);}};
  for(const b of bytes){g.write(1,b);g.run(1e8);take();}return {code:g.code,canvas:g.sram.slice(0,g.stride*g.height),frames:Buffer.concat(frames),count:frames.length};
 }
 const hash=b=>createHash('sha256').update(b).digest('hex').slice(0,16),input=(host,profile,bytes)=>Buffer.from([NAMES.indexOf(host),profile,...bytes]);
