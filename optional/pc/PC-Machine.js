@@ -110,6 +110,7 @@ class PCMachine {
   this.fdd=new FDD765(this);this.ide=profile==='at'?new PCIDE(this):null;
   if(profile==='xt'&&opts.fpuEnabled)throw new Error('80287XL requires AT/286');
   this.cpuHz=profile==='at'?(opts.cpuHz||12000000):4770000;
+  this.turbo=1; // host runs the CPU this many times faster than cpuHz; the timer stays in real time
   this.fpu=new PCFPU287(profile==='at'&&!!opts.fpuEnabled,profile==='at'?this.cpuHz:12000000,opts.fpuPrecision||'binary64');
   this.conventional=opts.conventional??640*1024;
   this.extended=opts.extended??(profile==='at'?384*1024:0);
@@ -187,6 +188,8 @@ class PCMachine {
   if(this.kbdQueue.length<32)this.injectScancode(down?scan&127:scan|128);
   return true;
  }
+ // Shift state for INT 16h AH=02h (bit 0 right Shift, 1 left Shift, 2 Ctrl, 3 Alt).
+ setModifiers(bits){this.write8(0x417,(this.read8(0x417)&0xf0)|(bits&15));}
  injectScancode(code){this.kbdQueue.push(code&255);this.pic.request(1);}
  installFirmware(){
   // Self-authored minimal guest firmware; NOT imported DOSBox code or historical POST.
@@ -229,12 +232,12 @@ class PCMachine {
  // Guest time drives PIT channel 0 and therefore IRQ0 (18.2 Hz unless the guest reprograms it),
  // identically on XT and AT and independent of the host refresh rate.
  advanceClock(cycles){
-  this.biosTickAccumulator+=cycles*1193182;
+  this.biosTickAccumulator+=cycles*1193182/this.turbo;
   const ticks=Math.floor(this.biosTickAccumulator/this.cpuHz);
   this.biosTickAccumulator-=ticks*this.cpuHz;
   if(ticks)this.pit.advance(ticks);
  }
- instructionsToTick(){return Math.max(1,Math.ceil((this.pit.value[0]||65536)*this.cpuHz/1193182/4));}
+ instructionsToTick(){return Math.max(1,Math.ceil((this.pit.value[0]||65536)*this.turbo*this.cpuHz/1193182/4));}
  run(n=10000){
   let executed=0,result;
   for(;;){

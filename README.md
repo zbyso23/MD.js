@@ -27,7 +27,8 @@ No build required. Node.js is needed **only to run automated tests** (`npm test`
 ## PC and ZX laboratories
 
 - **ZX Spectrum 48K** starts with our own demo tape inserted: press **📼 Demo** or type `LOAD ""`. Source in `zx/demos/ultra/`. Sound is beeper plus AY-3-8912/YM2149 (Melodik ports). The screen and border are drawn along the beam, so border rasters work. Not emulated: contended memory and exact timing inside an instruction.
-- **PC XT / 286 AT** boots FreeDOS. Demos: `HGCFRAC` (Hercules), `CGAFRAC` (CGA), `VGA13`, `VGA12` (VGA), `MANDEL` (VGA + FPU), `TUNE` (AdLib, turn the sound on). Each one says what it needs when the machine does not have it.
+- **PC XT / 286 AT** boots FreeDOS. Demos: `HGCFRAC` (Hercules), `CGAFRAC` (CGA), `VGA13`, `VGA12` (VGA), `MANDEL` (VGA + FPU), `TUNE` (AdLib, turn the sound on). Games by Oscar Toledo G.: `ROGUE` (arrow keys) and `BRICKS` (left Shift starts the ball, left Ctrl and left Alt move the paddle), both need CGA or VGA. Each one says what it needs when the machine does not have it.
+- **68000** (`optional/m68k/`): processor core for the coming Atari ST/STE and Amiga machines, not connected to any page yet.
 - **Tests:** `npm run test:hw` compares the CPUs with samples captured on real 8088/286 chips and runs whole machines, `npm run test:lab:browser` opens the pages in Chromium. See `test/hw/README.md`.
 
 ## Licensing and redistribution

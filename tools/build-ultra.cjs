@@ -123,6 +123,9 @@ ${license('optional/pc/licenses/DEBUG-LICENSE.txt')}
 
 Soubor jako celek: GPL-3.0 (PC-BIOS.js vychází z DOSBox-X). Vlastní kód MD.js: MIT.
 
+Hry ROGUE (bootRogue) a BRICKS (bricks):
+${license('optional/pc/phase4/games/LICENSE-nanochess.txt')}
+
 FreeDOS 1.4 na vložených disketách: jádro 2043, FreeCOM 0.86 a pomocné programy, GPL.
 Zdrojáky, text GPL a soupis souborů: https://github.com/zbyso23/MD.js/tree/ultra/optional/pc/licenses
 -->

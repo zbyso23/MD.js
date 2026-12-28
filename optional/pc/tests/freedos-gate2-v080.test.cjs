@@ -34,7 +34,7 @@ test('XT: real DEBUG A/U/G executes DOS INT21 to print letter A and exits back',
 test('XT and AT: FreeDOS writes and removes FAT12 files via real DOS commands',()=>{
  for(const profile of ['xt','at']){const m=boot(profile);
  assert.match(command(m,'COPY FDAUTO.BAT TEST.BAT'),/TEST\.BAT/);
- assert.match(command(m,'DIR TEST.BAT'),/TEST\s+BAT\s+135/);
+ assert.match(command(m,'DIR TEST.BAT'),/TEST\s+BAT\s+210/);
  assert.match(command(m,'DEL TEST.BAT'),/one file removed/);
  assert.match(command(m,'DIR TEST.BAT'),/File not found|File Not Found|0 file\(s\)/i);
  }

@@ -14,6 +14,8 @@
 
 **FreeDOS 1.4** (embedded floppies): kernel 2043 and FreeCOM 0.86, GPL-2.0-or-later. Matching source archives are in `optional/pc/licenses/freedos-src/`, the licence in `optional/pc/licenses/GPL-2.0.txt`, the file-by-file inventory in `optional/pc/licenses/FREEDOS.md`. The nine FDOS utilities on the disk come with their upstream source as of the FreeDOS 1.4 release date; the binaries were not rebuilt to prove an exact match. Installer leftovers were removed from the disk.
 
+**ROGUE.COM and BRICKS.COM** (boot floppy): bootRogue and bricks, copyright 2019 Oscar Toledo G., BSD-2-Clause; source, change note and licence in `optional/pc/phase4/games/`.
+
 **Developer disk:** Small-C 2.5, Small Assembler, YLink and CLIB: public domain notice by James E. Hendrix and Zane Wagner, see `optional/pc/devtools/upstream/SMALL-C-LICENSE.txt`.
 
 **SingleStepTests samples** (`test/hw/*.json.gz`, tests only): MIT, see `test/hw/README.md`.

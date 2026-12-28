@@ -380,12 +380,13 @@ function cpuFrame(){if(!running)return;frameId=0;
   pasteFrame();pumpKeyboard();
   let r={executed:0,halted:false,waitingForKey:machine.waitingForKey};
   if(audioOutput.enabled){
+   machine.turbo=1;
    // Sound plays in real time: keep about 0.15 s queued, so neither silence gaps nor long delays appear.
    while(audioOutput.pendingSeconds<0.15&&performance.now()-started<14){
     r=machine.run(Math.ceil(machine.cpuHz/4*0.02));audioOutput.enqueue(machine.audio.takePCM());
     if(r.halted||(r.waitingForKey&&!r.executed))break;
    }
-  }else r=machine.run(Math.round(45000*elapsed/16.7));
+  }else{machine.turbo=45000*4000/16.7/machine.cpuHz;r=machine.run(Math.round(45000*elapsed/16.7));}
   pumpKeyboard();
   if(r.halted){cancelPaste('Přenos zastaven: CPU HLT.');pauseCPU(false);el('pc-boot-progress').textContent='CPU HLT · stroj pozastaven';refresh();return;}
   const line=lastTextLine();
@@ -517,6 +518,12 @@ el('video-shell').addEventListener('keydown',e=>{
  if(c<0||c>127||e.ctrlKey)return;
  const scan=KEY_SCANS[e.code]||0;inputQueue.push((scan<<8)|c);e.preventDefault();e.stopPropagation();startCPU(true);
 });
+// Shift, Ctrl a Alt čtou některé hry přímo (INT 16h, AH=02h).
+const MODIFIERS={ShiftRight:1,ShiftLeft:2,ControlLeft:4,ControlRight:4,AltLeft:8};let heldModifiers=0;
+function modifierKey(e,down){const bit=MODIFIERS[e.code];if(!bit)return;heldModifiers=down?heldModifiers|bit:heldModifiers&~bit;machine.setModifiers(heldModifiers);e.preventDefault();}
+el('video-shell').addEventListener('keydown',e=>modifierKey(e,true),true);
+el('video-shell').addEventListener('keyup',e=>modifierKey(e,false),true);
+el('video-shell').addEventListener('blur',()=>{heldModifiers=0;machine.setModifiers(0);});
 // Kdo začne psát bez kliknutí do monitoru, píše do počítače.
 document.addEventListener('keydown',e=>{
  if(document.activeElement&&document.activeElement!==document.body||e.ctrlKey||e.metaKey||e.altKey||(e.key.length!==1&&e.key!=='Enter'))return;

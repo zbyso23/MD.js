@@ -102,3 +102,20 @@ test('uložený stav za běhu pokračuje stejně jako originál',()=>{
   assert.deepEqual([...b.cpu.r,b.cpu.ip,b.bios.get32(0x46c)],[...a.cpu.r,a.cpu.ip,a.bios.get32(0x46c)]);assert.deepEqual(b.video.vram,a.video.vram);
  }
 });
+
+test('hry: ROGUE chodí po bludišti, BRICKS odrazí míček, na Hercules řeknou, co potřebují',()=>{
+ const text=m=>{const o=[];for(let r=0;r<25;r++)for(let c=0;c<80;c++)o.push(m.ram[0]===undefined?0:m.video.readCell(r,c).char);return o;};
+ for(const config of ['xtCga','atVga']){
+  const m=boot(config);type(m,'ROGUE');until(m,()=>text(m).includes(1),20,'ROGUE hrdina');
+  const at=text(m).indexOf(1);let moved=false;for(const k of [0x4d00,0x4b00,0x5000,0x4800]){m.queueBIOSKey(k);for(let i=0;i<5;i++)m.run(20000);if(text(m).indexOf(1)!==at)moved=true;}
+  assert.ok(moved,config+' ROGUE: hrdina se pohnul');
+  const b=boot(config);type(b,'BRICKS');until(b,()=>text(b).filter(x=>x===0xdb).length===546,20,'BRICKS cihly');
+  const paddle=()=>text(b).lastIndexOf(0xdf);until(b,()=>paddle()>0,5,'pálka');const p0=paddle();b.setModifiers(4);until(b,()=>paddle()<p0,5,'pálka doleva');b.setModifiers(8);const p1=paddle();until(b,()=>paddle()>p1,5,'pálka doprava');
+  b.setModifiers(2);until(b,()=>text(b).filter(x=>x===0xdb).length<546,20,'míček trefí cihlu');
+ }
+ for(const g of ['ROGUE','BRICKS']){const m=boot('xtHerc');type(m,g);until(m,()=>new RegExp(g+': needs CGA or VGA').test(lines(m).join('\n'))&&atPrompt(m),5,g);}
+});
+test('turbo: rychlejší hostitel nezrychlí hodiny',()=>{
+ const m=bare([0xfb,0xeb,0xfd]);m.turbo=2.5;const t=m.bios.get32(0x46c),c=m.cpu.ticks;while(m.cpu.ticks-c<m.cpuHz*2.5*2)m.run(20000);
+ assert.ok(Math.abs(m.bios.get32(0x46c)-t-36.4)<=2);
+});

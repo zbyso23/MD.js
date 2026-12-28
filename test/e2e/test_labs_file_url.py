@@ -46,6 +46,12 @@ def pc(page,url,label):
             page.keyboard.press('Space');back=wait(prompt,1)
             if back:break
         check(f'{label} {demo} ({profile}/{adapter})',bool(drawn and colours>1 and back),f'{colours} colours')
+    count="()=>{const v=__mdPCUniversal.machine.video;let n=0;for(let r=0;r<25;r++)for(let c=0;c<80;c++)n+=v.readCell(r,c)?.char===0xdb;return n}"
+    if f.input_value('#video-adapter')=='vga' and wait(prompt,30):
+        page.keyboard.type('BRICKS',delay=60);page.keyboard.press('Enter');page.wait_for_timeout(1500);full=f.evaluate(count);t=f.evaluate('__mdPCUniversal.machine.bios.get32(0x46c)')
+        page.keyboard.press('ShiftLeft',delay=300);page.wait_for_timeout(5000);left=f.evaluate(count);t=(f.evaluate('__mdPCUniversal.machine.bios.get32(0x46c)')-t)/5.3
+        check(f'{label} BRICKS: Shift starts the ball',full==546 and left<full,f'{left}/{full} blocks, {t:.1f} ticks/s')
+        f.locator('#reset').click();wait(lambda t:not prompt(t),5);wait(prompt,30)
     f.evaluate("()=>{window.__peak=0;const o=AudioBufferSourceNode.prototype.start;AudioBufferSourceNode.prototype.start=function(...a){for(const v of this.buffer.getChannelData(0))window.__peak=Math.max(window.__peak,Math.abs(v));return o.apply(this,a);}}")
     if f.locator(SOUND).count():f.locator(SOUND).first.click();f.locator('#video-screen').click()
     page.keyboard.type('TUNE',delay=60);page.keyboard.press('Enter')
