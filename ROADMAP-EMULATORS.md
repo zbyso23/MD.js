@@ -15,3 +15,4 @@
 1. **Doladění ST/STE a Amigy:** triky v okrajích obrazu, pevné disky, víc otestovaných her a dem, STE hlasitost a tóny.
 2. **8 bitů:** jedno jádro 6502/6510 pro C64, 130XE i 7800, ověřené proti SingleStepTests. Potom čipy VIC-II a SID, ANTIC, GTIA a POKEY, nakonec MARIA a TIA.
 3. **Nástroje na osmibitech** (ZX, 130XE, C64, 7800): editor, debugger, projekt v JSON a zápis na kazetu, disketu nebo cartridge jako u céčka na ST a Amize. Nejdřív vestavěný asembler s překladačem pro Z80 a 6502, potom céčko s generátorem kódu pro oba procesory. Hotové až po C64, 130XE a 7800, aby to dostaly všechny najednou.
+4. **Atari 7800 zvlášť:** program se uloží jako běžná cartridge `.a78` (i holý `.bin`) nebo jako projekt v JSON a obojí se dá zase načíst.
