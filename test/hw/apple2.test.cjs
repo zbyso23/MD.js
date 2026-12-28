@@ -177,6 +177,8 @@ stop: lda $c0e8
 byte: lda $c08c,x
  bpl byte
 r: rts`);for(let i=0;i<256;i++)m.main[0x1000+i]=n[k+i];for(let i=0;i<100;i++)m.main[0x1100+i]=n[k+256+i];const d=image(),old=d.slice();m.disk.insert(0,new D.Floppy(d,'X.DSK'));run(m,240);assert.equal(m.main[1],1,'written');const at=D.DOS[5]*256;assert.deepEqual(d.subarray(at,at+256),want);old.set(want,at);assert.deepEqual(d,old);
+ const nib=new Uint8Array(232960).fill(255);for(let q=0;q<35;q++)nib.set(D.nibbles(D.encodeTrack(old,q,D.DOS),1).slice(0,6656),q*6656); // the same in a NIB, whose tracks start anywhere
+ for(const turned of [0,1000,3333,6000]){const track=nib.slice(6656,13312),x=nib.slice();for(let i=0;i<6656;i++)x[6656+i]=track[(i+turned)%6656];const f=new D.Floppy(x,'X.NIB'),k=f.track(4),bits=new Uint8Array(k.data.length);for(let i=0;i<k.length;i++){const j=(i+3)%k.length;if(k.data[j>>3]>>7-(j&7)&1)bits[i>>3]|=128>>(i&7);}k.data.set(bits);f.written(4);const again=new D.Floppy(x.slice(),'X.NIB'),back=new Uint8Array(143360);assert.equal(D.decodeTrack(again.track(4),1,D.DOS,back),65535,'cut at '+turned);assert.deepEqual(back.subarray(4096,8192),old.subarray(4096,8192));}
 });
 test('keyboard, paddles, buttons, pitch of the speaker',()=>{
  const {m}=program(`*=$0900

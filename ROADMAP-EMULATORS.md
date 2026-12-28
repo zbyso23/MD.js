@@ -8,7 +8,7 @@
 | Amiga 500 | první verze | AROS |
 | Commodore 64 | čeká | MEGA65 Open ROMs (LGPL-3.0-or-later) |
 | Atari 130XE | hotovo: ANTIC, GTIA, POKEY, 128 KB, hra SOUMRAK; chybí skutečná mechanika a velké cartridge | AltirraOS XL a Altirra BASIC (Avery Lee, volná kopie se zachováním poznámky) |
-| Apple IIe | hotovo: 65C02, 128 KB, všechny režimy, Disk II po bitech se zápisem, Mockingboard, demo ULTRA; zbývá vyzkoušet komerční hry (laťka: Prince of Persia), 3,5" a pevný disk | OpenII 1.0.7 (MIT), ROM řadiče vlastní |
+| Apple IIe | hotovo: 65C02, 128 KB, všechny režimy, Disk II po bitech se zápisem, Mockingboard, demo ULTRA; laťka splněná: Prince of Persia (sestavený místně, v repu není) se hraje, mění strany a ukládá pozici; zbývá 3,5" a pevný disk | OpenII 1.0.7 (MIT), ROM řadiče vlastní |
 | BBC Micro | později | žádná svobodná ROM se nenašla, šlo by to s vlastním malým systémem |
 | Atari 7800 | čeká | ROM nepotřebuje; místo loga vlastní úvod „MD.js ULTRA“ s duhou po řádcích |
 

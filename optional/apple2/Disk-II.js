@@ -13,6 +13,12 @@ function encodeTrack(image,t,order,volume=254){
 }
 // the nibbles of a track as the controller sees them, two turns
 function nibbles(track,turns=2){const out=[];let v=0;for(let i=0;i<track.length*turns;i++){const p=i%track.length;v=v<<1|track.data[p>>3]>>7-(p&7)&1;if(v&128){out.push(v&255);v=0;}}return out;}
+/* one turn of a track as bytes for a NIB image, cut in the longest gap: a cut inside a sector would destroy it */
+function turn(track,size){
+ const out=[];let v=0,run=0,best=0,from=0;for(let i=0;i<track.length*3;i++){const p=i%track.length;v=v<<1|track.data[p>>3]>>7-(p&7)&1;if(v&128){out.push([v,i]);v=0;}}
+ for(let i=0;i<out.length&&out[i][1]<track.length*2;i++){if(out[i][0]===255&&out[i][1]>track.length/2)run++;else{if(run>best){best=run;from=i;}run=0;}}
+ const n=[];for(let i=from;i<out.length&&n.length<size&&out[i][1]-out[from][1]<track.length;i++)n.push(out[i][0]);while(n.length<size)n.push(255);return n;
+}
 function decodeTrack(track,t,order,image){
  const q=nibbles(track);let found=0;for(let i=0;i<q.length-400;i++)if(q[i]===0xd5&&q[i+1]===0xaa&&q[i+2]===0x96){
   const four=k=>(q[i+k]<<1|1)&q[i+k+1],s=four(7);if(four(5)!==t||s>15||(four(3)^t^s)!==four(9))continue;let j=i+11;while(j<i+60&&!(q[j]===0xd5&&q[j+1]===0xaa&&q[j+2]===0xad))j++;if(j>=i+60||j+346>q.length)continue;
@@ -38,7 +44,7 @@ class Floppy{
  track(q){const t=this.map[q];return t===255?null:this.tracks[t]||null;}
  // what was written goes back to the image, so that it can be saved
  written(q){
-  const t=this.map[q],k=this.tracks[t];if(!k)return;if(this.kind==='sectors')decodeTrack(k,t,this.order,this.image);else if(this.kind==='nibbles'){const n=nibbles(k,1).slice(0,this.size);while(n.length<this.size)n.push(255);this.image.set(n,t*this.size);}else{this.image.set(k.data,k.at);this.image.fill(0,8,12);}
+  const t=this.map[q],k=this.tracks[t];if(!k)return;if(this.kind==='sectors')decodeTrack(k,t,this.order,this.image);else if(this.kind==='nibbles'){this.image.set(turn(k,this.size),t*this.size);}else{this.image.set(k.data,k.at);this.image.fill(0,8,12);}
  }
 }
 /* Controller and two drives. The machine calls access() for the sixteen addresses; time is brought up to date only then. */
