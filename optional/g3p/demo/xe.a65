@@ -1,0 +1,204 @@
+; G3P ULTRA for the Atari XL and XE: registers, display list, interrupts, sound. GPL-3.0-only.
+STATUS  = $d500
+DATA    = $d501
+CONTROL = $d502
+PROFILE = $d503
+IDREG   = $d504
+PROFILE_ID = 4
+BORDER  = $d01a
+TRIG3   = $d013
+GINTLK  = $03fa
+*= $2000
+start:  lda IDREG
+        cmp #$50
+        beq @yes
+        ldy #0                  ; screen of the system
+@say:   lda nocard,y
+        cmp #255
+        beq *
+        sta ($58),y
+        iny
+        bne @say
+@yes:   sei
+        lda #0
+        sta $d40e               ; no interrupts and no picture while the window opens
+        sta $d400
+        sta $022f
+        sta $d20e
+        ldx #8
+@quiet: sta $d200,x
+        dex
+        bpl @quiet
+        lda #3
+        sta $d20f
+        lda #1
+        sta beat
+        lda #32                 ; the card answers at $A000
+        sta CONTROL
+        lda TRIG3               ; and the system has to know about it
+        sta GINTLK
+        jsr setup
+        lda #<dlist
+        sta $d402
+        sta $0230
+        lda #>dlist
+        sta $d403
+        sta $0231
+        lda #0
+        sta $d01a
+        sta $02c8
+        lda #<dli
+        sta $0200
+        lda #>dli
+        sta $0201
+        lda #<vbi
+        sta $0222
+        lda #>vbi
+        sta $0223
+        jsr stage               ; the first frame before the picture is on
+        lda #$22
+        sta $d400
+        sta $022f
+        lda #$c0
+        sta $d40e
+        cli
+        jmp main
+stage:  jsr ready
+        put #1|#1|#0|#15|#0
+@w:     lda STATUS
+        and #8
+        beq @w
+        lda #4
+        sta CONTROL
+        rts
+nocard: .byte 43,33,50,52,33,0,39,19,48,0,46,37,46,41,0,54,0,43,47,46,37,43,52,47,50,53,255
+dli:    pha
+        txa
+        pha
+        ldx line
+        lda pal,x
+        sta $d40a
+        sta $d016
+        lda pal+24,x
+        sta $d017
+        lda pal+48,x
+        sta $d018
+        inc line
+        pla
+        tax
+        pla
+        rti
+vbi:    lda STATUS              ; the system has already saved the registers
+        and #8
+        beq @wait
+        lda #4                  ; the other bank into the window
+        sta CONTROL
+        dec pend
+@wait:  lda pal
+        sta $d016
+        lda pal+24
+        sta $d017
+        lda pal+48
+        sta $d018
+        lda #1
+        sta line
+        lda #0
+        sta $4d                 ; no attract mode
+        inc tick
+        bne @t
+        inc tick+1
+@t:     jsr play
+        jmp $e462
+input:  lda $d300
+        eor #$0f
+        and #$0f
+        ldx $d010
+        bne @k
+        ora #$10
+@k:     tax
+        lda $d20f               ; space
+        and #4
+        bne @n
+        lda $d209
+        and #$3f
+        cmp #$21
+        bne @n
+        txa
+        ora #$10
+        tax
+@n:     txa
+        eor joy
+        and #$10
+        beq @same
+        txa
+        and #$10
+        beq @same
+        sta fired
+@same:  stx joy
+        rts
+palette: lda scene
+        asl
+        tax
+        lda pals,x
+        sta ptr
+        lda pals+1,x
+        sta ptr+1
+        ldy #71
+@c:     lda (ptr),y
+        sta pal,y
+        dey
+        bpl @c
+        rts
+play:   ldx #2                  ; volumes fade every other tick
+        lda tick
+        lsr
+        bcs @out
+@fade:  lda vol,x
+        beq @z
+        dec vol,x
+@z:     dex
+        bpl @fade
+@out:   lda vol
+        ora #$a0
+        sta $d201
+        lda vol+1
+        ora #$a0
+        sta $d203
+        lda vol+2
+        ora #$80
+        sta $d205
+        dec beat
+        bne @end
+        lda #7
+        sta beat
+        ldx step
+        lda mel,x
+        beq @rest
+        sta $d200
+        lda #10
+        sta vol
+@rest:  lda bas,x
+        sta $d202
+        lda #9
+        sta vol+1
+        ldy #4
+        txa
+        and #3
+        cmp #2
+        bne @hat
+        ldy #7
+@hat:   sty vol+2
+        tya
+        eor #$0f
+        sta $d204
+        inx
+        txa
+        and #63
+        sta step
+@end:   rts
+vol:    .byte 0,0,0
+step:   .byte 0
+beat:   .byte 1
+line:   .byte 1
+pal:    .res 72
+pals:   .word pal0,pal1,pal2,pal3

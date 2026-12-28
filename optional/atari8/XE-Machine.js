@@ -1,22 +1,23 @@
 /* MD.js Ultra: Atari 130XE and 65XE (PAL): 6502C, ANTIC, GTIA, POKEY, PIA, 128 KB in banks, programs, cartridges, disk images. Original code, GPL-3.0-only.
  * Disks are served at the SIO call of the system; the serial bus and the drive with its own processor are not emulated. */
 (function(root){'use strict';
-const node=typeof module!=='undefined'&&module.exports,{M6502}=node?require('../m6502/M6502-Core.js'):root.MDM6502,{POKEY}=node?require('../m6502/POKEY.js'):root.MDPOKEY,{Video,WIDTH,HEIGHT,CYCLES}=node?require('./ANTIC-GTIA.js'):root.MDANTIC;
+const node=typeof module!=='undefined'&&module.exports,{M6502}=node?require('../m6502/M6502-Core.js'):root.MDM6502,{POKEY}=node?require('../m6502/POKEY.js'):root.MDPOKEY,{Video,WIDTH,HEIGHT,CYCLES}=node?require('./ANTIC-GTIA.js'):root.MDANTIC,{G3P}=node?require('../g3p/G3P-Core.js'):root.MDG3P||{};
 const CLOCK=1773447,MAGIC=0xd7f0;
 class AtariXE{
- constructor({os,basic,ram=128,sampleRate=44100}={}){
-  if(!os||os.length!==16384)throw new Error('Atari XE potřebuje systém o 16 KB');this.os=os;this.basicRom=basic;this.big=ram>64;this.width=WIDTH;this.height=HEIGHT;this.ram=new Uint8Array(65536);this.extra=new Uint8Array(65536);this.cart=null;this.onFloppy=null;this.joy=[0,0];this.held=[];this.modifiers=0;
+ constructor({os,basic,ram=128,sampleRate=44100,g3p=false}={}){
+  if(!os||os.length!==16384)throw new Error('Atari XE potřebuje systém o 16 KB');this.os=os;this.basicRom=basic;this.big=ram>64;this.width=WIDTH;this.height=HEIGHT;this.ram=new Uint8Array(65536);this.extra=new Uint8Array(65536);this.cart=null;this.g3p=g3p?new G3P({host:'xe',hostClock:CLOCK}):null;this.onFloppy=null;this.joy=[0,0];this.held=[];this.modifiers=0;
   this.pokey=new POKEY({sampleRate,clock:CLOCK,irq:l=>{this.cpu&&(this.cpu.irq=l);},keys:()=>this.skstat()});this.video=new Video({read:a=>this.antic(a&0xffff),nmi:()=>{this.cpu.setNmi(true);this.cpu.setNmi(false);}});this.pixels=this.video.pixels;
   this.cpu=new M6502({read:a=>this.read(a),write:(a,v)=>this.write(a,v)});this.disk=null;this.program=null;this.useBasic=true;this.sio=os[0x2459]===0x4c?os[0x245a]|os[0x245b]<<8:0;this.reset();
  }
  reset(){
-  for(let i=0;i<65536;i++)this.ram[i]=i&2?255:0;this.cyc=0;this.halt=false;this.bus=0;this.pokeyAt=0;this.cycles=0;this.video.reset();this.pokey.reset();this.pactl=this.pbctl=0;this.pa=this.pb=0;this.da=this.db=0;this.queue=null;this.optionFor=this.useBasic&&!this.program&&!this.cart?0:60;this.setPort();this.cpu.reset();
+  for(let i=0;i<65536;i++)this.ram[i]=i&2?255:0;this.cyc=0;this.halt=false;this.bus=0;this.pokeyAt=0;this.cycles=0;this.video.reset();if(this.g3p)this.g3p.power();this.slot();this.pokey.reset();this.pactl=this.pbctl=0;this.pa=this.pb=0;this.da=this.db=0;this.queue=null;this.optionFor=this.useBasic&&!this.program&&!this.cart?0:60;this.setPort();this.cpu.reset();
  }
  // --- memory
+ slot(){this.video.trig[3]=this.cart||this.g3p&&this.g3p.mapped?1:0;} // GTIA sees whether something answers at $A000
  setPort(){const b=this.portb=this.pb|~this.db&255;this.osOn=!!(b&1);this.basicOn=!(b&2);this.selfTest=!(b&128)&&this.osOn;const bank=(b>>2&3)<<14;this.cpuBank=this.big&&!(b&16)?bank:-1;this.anticBank=this.big&&!(b&32)?bank:-1;}
  plain(a,bank){ // memory without the chips
   if(a<0x4000)return this.ram[a];if(a<0x8000){if(this.selfTest&&a>=0x5000&&a<0x5800)return this.os[a-0x4000];return bank>=0?this.extra[bank|a&0x3fff]:this.ram[a];}
-  if(a<0xa000)return this.cart&&this.cart.length>8192?this.cart[a-0x8000]:this.ram[a];if(a<0xc000)return this.cart?this.cart[this.cart.length-8192+(a&0x1fff)]:this.basicOn&&this.basicRom?this.basicRom[a-0xa000]:this.ram[a];
+  if(a<0xa000)return this.cart&&this.cart.length>8192?this.cart[a-0x8000]:this.ram[a];if(a<0xc000)return this.g3p&&this.g3p.mapped?this.g3p.window(a):this.cart?this.cart[this.cart.length-8192+(a&0x1fff)]:this.basicOn&&this.basicRom?this.basicRom[a-0xa000]:this.ram[a];
   return this.osOn?this.os[a-0xc000]:this.ram[a];
  }
  antic(a){return a>=0xd000&&a<0xd800?this.bus:this.plain(a,this.anticBank);}
@@ -30,7 +31,7 @@ class AtariXE{
   do this.tick();while(this.video.steal[this.cyc]);this.bus=v; // ANTIC stops writes too, WSYNC only reads
   if(a>=0xd000&&a<0xd800){this.ioWrite(a,v);return;}
   if(a<0x4000)this.ram[a]=v;else if(a<0x8000){if(this.selfTest&&a>=0x5000&&a<0x5800)return;if(this.cpuBank>=0)this.extra[this.cpuBank|a&0x3fff]=v;else this.ram[a]=v;}
-  else if(a<0xa000){if(!(this.cart&&this.cart.length>8192))this.ram[a]=v;}else if(a<0xc000){if(!this.cart&&!(this.basicOn&&this.basicRom))this.ram[a]=v;}else if(!this.osOn)this.ram[a]=v;
+  else if(a<0xa000){if(!(this.cart&&this.cart.length>8192))this.ram[a]=v;}else if(a<0xc000){if(!this.cart&&!(this.g3p&&this.g3p.mapped)&&!(this.basicOn&&this.basicRom))this.ram[a]=v;}else if(!this.osOn)this.ram[a]=v;
  }
  sync(){const n=this.cycles-this.pokeyAt;if(n>0){this.pokeyAt=this.cycles;this.pokey.run(n);}}
  get vcount(){let l=this.video.line;if(this.cyc>=111&&++l===312)l=0;return l>>1;}
@@ -39,13 +40,15 @@ class AtariXE{
    case 0:return this.video.read(a,this.cyc*2+2);case 2:this.sync();return this.pokey.read(a);
    case 3:switch(a&3){case 0:return this.pactl&4?this.sticks()&(this.pa|~this.da&255):this.da;case 1:return this.pbctl&4?this.portb:this.db;case 2:return this.pactl&0x3f;default:return this.pbctl&0x3f;}
    case 4:switch(a&15){case 11:return this.vcount;case 12:case 13:return 0;case 15:return this.video.nmist;}return 0xff;
+   case 5:if(this.g3p&&(a&0xff)<8){this.g3p.sync(this.cycles);return this.g3p.read(a);}return 0xff;
   }return 0xff;
  }
  ioWrite(a,v){
   const g=this.video;switch(a>>8&7){
    case 0:g.write(a,v,this.cyc*2+3);return;case 2:this.sync();this.pokey.write(a,v);return;
    case 3:switch(a&3){case 0:if(this.pactl&4)this.pa=v;else this.da=v;return;case 1:if(this.pbctl&4)this.pb=v;else this.db=v;this.setPort();return;case 2:this.pactl=v;return;default:this.pbctl=v;}return;
-   case 4:switch(a&15){case 0:g.dmactl=v;return;case 1:g.chactl=v;return;case 2:g.dlist=g.dlist&0xff00|v;return;case 3:g.dlist=g.dlist&255|v<<8;return;case 4:g.hscrol=v;return;case 5:g.vscrol=v;return;case 7:g.pmbase=v;return;case 9:g.chbase=v;return;case 10:this.halt=true;return;case 14:g.nmien=v;return;case 15:g.nmist=0x1f;return;}
+   case 4:switch(a&15){case 0:g.dmactl=v;return;case 1:g.chactl=v;return;case 2:g.dlist=g.dlist&0xff00|v;return;case 3:g.dlist=g.dlist&255|v<<8;return;case 4:g.hscrol=v;return;case 5:g.vscrol=v;return;case 7:g.pmbase=v;return;case 9:g.chbase=v;return;case 10:this.halt=true;return;case 14:g.nmien=v;return;case 15:g.nmist=0x1f;return;}return;
+   case 5:if(this.g3p&&(a&0xff)<8){this.g3p.sync(this.cycles);this.g3p.write(a,v);this.slot();}return;
   }
  }
  // --- keyboard: code | 64 SHIFT | 128 CONTROL; 256 BREAK, 257 START, 258 SELECT, 259 OPTION, 260 RESET, 261 SHIFT, 262 CONTROL
@@ -59,6 +62,7 @@ class AtariXE{
  joystick(port,bits){port^=1;this.joy[port]=bits;this.video.trig[port]=bits&128?0:1;} // the page calls its first joystick port 1
  // --- media: programs in the binary format of Atari DOS, cartridges, ATR images
  media(data,name=''){
+  if(this.g3p&&data&&!(data[0]===0x96&&data[1]===2)&&!(data[0]===255&&data[1]===255))throw new Error('V konektoru sedí karta G3P. Pro cartridge ji nejdřív vyndej.');
   this.cart=null;this.disk=null;this.program=null;if(!data){this.reset();return;}const w=i=>data[i]|data[i+1]<<8;
   if(data[0]===0x96&&data[1]===2)this.disk={data:data.subarray(16),size:w(4)};
   else if(data.length>16&&data[0]===0x43&&data[1]===0x41&&data[2]===0x52&&data[3]===0x54){if(![1,2].includes(data[7]))throw new Error('Cartridge typu '+data[7]+' zatím neumím');this.cart=data.slice(16);}

@@ -134,6 +134,19 @@ Karta má vlastní hodiny, **předpoklad 25 MHz**. Příkaz se provede naráz a 
 
 Přísnější `READY`, bit `STAGED`, HOLD a společný COMMIT, MAP a UNMAP, ASSET_RESET, WALL, čísla chyb, počátky vzorů, přesné pravidlo trojúhelníku a jiné porty na ZX. Původní `$E7` patří microdrive v ZX Interface 1.
 
+## Demo G3P ULTRA
+
+Zdrojáky jsou v `demo/`, sestaví je `node build.cjs` vlastními assemblery z repa. C64 a Atari sdílejí `scenes.a65`, ZX má `scenes.z80`. Rychlost naměřená v emulátoru:
+
+| Scéna | C64 | ZX | Atari XE |
+|---|---:|---:|---:|
+| Parallax, 3 vrstvy a měřítko | 50 | 50 | 50 |
+| Silnice | 32 | 37 | 50 |
+| Dungeon, raycasting na procesoru | 21 | 28 | 31 |
+| 3D tělesa, otáčení na procesoru | 30 | 38 | 50 |
+
+ZX číslo je z jádra ve studiu, které nemá contended memory. Program i data proto leží od `$8000`.
+
 ## 8. Co je potřeba ověřit na skutečném stroji
 
 - **ZX:** cizí pán sběrnice není brzděný ULA jako Z80, kolizím musí předejít sám. Horní paměť potřebuje občerstvování, proto přestávky v přenosu. Porty zkontrolovat proti skutečným periferiím.

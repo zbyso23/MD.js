@@ -84,5 +84,19 @@ function zx(){
  for(const k of ['logcos','shade','wallmat','umask'])if((r.symbols.get(k)&255)>220)throw new Error('ZX: '+k+' přes hranici stránky');
  const {makeTape}=require('../../studio/ZX-Machine.js');write('G3P-Demo-ZX.js','MDG3PDemoZX',makeTape('G3P ULTRA',r.origin,r.image,r.symbols.get('start')));return r;
 }
-const api={c64,zx,numbers,blob,expand,tables6502};
+/* --- Atari: 24 rows of three colours, changed by an interrupt every eight lines */
+const rowsXE=f=>Array.from({length:24},(_,r)=>f(r)),mix=(list,r)=>{for(const [to,c] of list)if(r<=to)return c;return list[list.length-1][1];};
+const FOG=r=>Math.abs(r-11.5)-.5|0,ROWSXE=[
+ rowsXE(r=>[r<18?0x80+2*Math.min(7,1+(r>>1)):r===18?0xc4:0x22+2*(r&1),r<9?mix([[4,0x34],[8,0x06]],r):r<13?0x74-((r-9)&2):r<19?0xc4+(r>16?2:0):0x34,r<3?0x0e:r<12?0x0c:r<19?0xcc:0x18]),
+ rowsXE(r=>[r<11?[0x52,0x52,0x54,0x44,0x46,0x36,0x38,0x28,0x2a,0x1c,0x1e][r]:0xb2+2*Math.min(3,(r-11)>>2),r<11?0x62+(r>8?0:2):0x36,r<11?0x0c:0x0e]),
+ rowsXE(r=>[0x20|2+(FOG(r)>>2)*2,0x20|2+2*Math.min(4,FOG(r)>>1),0x10|4+2*Math.min(4,(FOG(r)+1)>>1)]),
+ rowsXE(r=>[r<17?0x82:0x72+2*Math.min(3,r-17>>1),0x88,0x9e])];
+function xe(){
+ const o={W:160,HL:96,CW:4,HORIZON:44,R:20},t=tables6502(o,2),one=n=>n?clamp(1773447/56/A.hz(n)-1,1,255):0;
+ const dl=[0x70,0x70,0x70];for(let y=0;y<192;y++){const q=y%8===7&&y<191?0x80:0;if(y===0||y===100)dl.push(0x4e|q,0,y?0xb0:0xa0);else dl.push(0x0e|q);}
+ const extra=ROWSXE.map((r,i)=>bytes('pal'+i,[0,1,2].flatMap(k=>r.map(c=>c[k])))).join('')+bytes('mel',A.MELODY.map(n=>one(n)))+bytes('bas',A.BASS.map(n=>one(n+12)))+'        .align 1024\n'+bytes('dlist',dl)+'        .byte $41\n        .word dlist\n';
+ const r=assemble(expand(read('xe.a65')+read('scenes.a65'),2)+t.source.replace('bss = *\n',extra+'bss = *\n'),{defines:t.defines}),end=r.origin+r.image.length+t.bss;if(end>0xa000)throw new Error('XE: moc dlouhé '+end.toString(16));
+ const last=r.origin+r.image.length-1;write('G3P-Demo-XE.js','MDG3PDemoXE',[255,255,...w(r.origin),...w(last),...r.image,...w(0x2e0),...w(0x2e1),...w(r.symbols.get('start'))]);return r;
+}
+const api={c64,zx,xe,numbers,blob,expand,tables6502};
 if(require.main===module){c64();for(const f of ['xe','zx'])if(api[f])api[f]();}else module.exports=api;

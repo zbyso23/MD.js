@@ -1,0 +1,44 @@
+#!/usr/bin/env python3
+"""G3P demo on the pages of the C64, Atari XE and ZX in a real browser, separately and inside index-ultra.html. GPL-3.0-only."""
+import os,shutil,sys
+from pathlib import Path
+from playwright.sync_api import sync_playwright
+ROOT=Path(__file__).resolve().parents[2];EXE=os.environ.get('CHROMIUM') or shutil.which('chromium') or shutil.which('google-chrome');OUT=os.environ.get('SHOTS');errors=[];failed=[]
+def check(name,ok,info=''):
+    print(('ok   ' if ok else 'FAIL ')+name,info,flush=True)
+    if not ok:failed.append(name)
+def frame(page,probe):
+    for _ in range(200):
+        for f in page.frames:
+            try:
+                if f.evaluate(probe):return f
+            except Exception:pass
+        page.wait_for_timeout(100)
+    raise SystemExit('page did not load: '+probe)
+def shot(f,sel,name):
+    if OUT:f.locator(sel).first.screenshot(path=f'{OUT}/{name}.png')
+def eight(page,url,label,var):
+    page.goto('about:blank');page.goto(url);f=frame(page,f"typeof {var}!=='undefined'&&!!{var}.machine&&{var}.running")
+    check(label+': no card at first',f.evaluate(f"!{var}.machine.g3p"))
+    f.get_by_role('button',name='Demo G3P').click()
+    f.wait_for_function(f"{var}.machine&&{var}.machine.g3p&&{var}.machine.g3p.stats.frames>60",timeout=60000)
+    check(label+': demo runs with the card',f.evaluate(f"{var}.machine.g3p.code===0&&{var}.running"),f.evaluate(f"{var}.machine.g3p.stats.frames"))
+    shot(f,'canvas',label.replace(' ','-'))
+    o=f.evaluate(f"async()=>{{const o=await {var}.snapshot();const n=o.card;await {var}.restore(o);return [n,!!{var}.machine.g3p,{var}.machine.g3p.stats.frames>60];}}");check(label+': snapshot keeps the card',o==['g3p',True,True],o)
+    f.get_by_label('Rozšiřující konektor').select_option('');f.wait_for_function(f"{var}.machine&&!{var}.machine.g3p&&{var}.running",timeout=30000);check(label+': card out',True)
+def zx(page,url,label):
+    page.goto('about:blank');page.goto(url);f=frame(page,"!!document.querySelector('.mdzx-canvas')");f.get_by_role('button',name='Demo G3P').click()
+    seen=lambda:f.evaluate("()=>{const c=document.querySelector('.mdzx-canvas'),d=c.getContext('2d').getImageData(32,24,256,192).data,s=new Set();for(let i=0;i<d.length;i+=4)s.add(d[i]<<16|d[i+1]<<8|d[i+2]);return s.size;}")
+    n=0
+    for _ in range(60):
+        page.wait_for_timeout(1000);n=seen()
+        if n>=7:break
+    check(label+': demo from the tape',n>=7,n);shot(f,'.mdzx-canvas',label.replace(' ','-'))
+with sync_playwright() as p:
+    b=p.chromium.launch(executable_path=EXE,args=['--autoplay-policy=no-user-gesture-required','--allow-file-access-from-files']);page=b.new_page(viewport={'width':1100,'height':950});page.on('pageerror',lambda e:errors.append(str(e)))
+    base='file://'+str(ROOT)+'/';one=sys.argv[1] if len(sys.argv)>1 else base+'index-ultra.html'
+    for kind,make in (('file',lambda q:base+q),('ultra',lambda q:one+'#'+q)):
+        eight(page,make('optional/c64/index.html'),kind+' C64','__c64');eight(page,make('optional/atari8/index.html'),kind+' XE','__xe');zx(page,make('zx-ultra.html'),kind+' ZX')
+    b.close()
+check('no page errors',not errors,errors[:3])
+sys.exit(1 if failed else 0)

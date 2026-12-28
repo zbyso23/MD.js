@@ -105,7 +105,7 @@ ready:  lda STATUS
         lsr
         bcc ready
         rts
-dead:   inc $d020               ; the card refused something: a mistake in the program
+dead:   inc BORDER              ; the card refused something: a mistake in the program
         jmp dead
 
 ; ---- the loop: at most one finished frame waits while the next one is made

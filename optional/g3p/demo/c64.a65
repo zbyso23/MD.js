@@ -5,6 +5,7 @@ CONTROL = $de02
 PROFILE = $de03
 IDREG   = $de04
 PROFILE_ID = 2
+BORDER  = $d020
 *= $0801
         .word next,2026
         .byte $9e,"2062",0

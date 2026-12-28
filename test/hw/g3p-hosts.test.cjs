@@ -79,3 +79,17 @@ test('MinZX of the ZX page: the same picture through the same port, the card can
  for(let i=0;i<120;i++)m._onDrawFrame(0,20);go();assert.notEqual(m.mem[0x9000],0x50);port.plug(new G3P({host:'zx',hostClock:3500000}));go();assert.equal(m.mem[0x9000],0x50);assert.deepEqual(m.mem.slice(0x4000,0x5b00),expected());
  const s=port.card.state(),c=new G3P({host:'zx',hostClock:3500000});c.restore(JSON.parse(JSON.stringify(s),(k,v)=>k==='sram'?Uint8Array.from(Object.values(v)):v));assert.deepEqual(c.state(),s);for(const bad of [{...s,count:5000},{...s,sram:new Uint8Array(3)},{...s,budget:'x'},{...s,assets:[]},null])assert.throws(()=>c.restore(bad));
 });
+/* --- Atari XE */
+const {AtariXE}=require(O+'atari8/XE-Machine.js'),{COLOURS}=require(O+'atari8/ANTIC-GTIA.js'),XR=un('atari8/XE-ROM.js'),xe=o=>new AtariXE({os:XR.subarray(0,16384),basic:XR.subarray(16384),g3p:true,...o});
+test('Atari: the window opens on request, TRIG3 tells the system, ANTIC shows the bank of the card',()=>{
+ const m=xe();m.useBasic=false;m.reset();run(m,60);assert.equal(m.io(0xd013),0);const under=m.plain(0xa123,-1);m.ioWrite(0xd502,1);m.ioWrite(0xd503,4);m.ioWrite(0xd502,32);assert.equal(m.io(0xd013),1);assert.equal(m.io(0xd504),0x50);assert.equal(m.io(0xd508),0xff);assert.notEqual(m.plain(0xa123,-1),undefined);
+ for(const b of [1,1,0,...[1,2,3].flatMap(c=>[2,6,c,0,c,0,1,0]),...Array.from({length:40},(_,i)=>[3,9,i*37%150,0,i*53%180,0,5+i,0,3+i,0,1+i%3]).flat(),15,0])m.ioWrite(0xd501,b);run(m,1);assert.equal(m.io(0xd500)&8,8);m.write(0xa000,0x77);assert.equal(m.plain(0xa000,-1),0,'nothing before the commit, writes go nowhere');m.ioWrite(0xd502,4);
+ m.ram.set([0x70,0x70,0x70,0x4e,0,0xa0,...Array(99).fill(0x0e),0x4e,0,0xb0,...Array(91).fill(0x0e),0x41,0,0x60],0x6000);m.ram[0x230]=0;m.ram[0x231]=0x60;m.ram[0x22f]=0x22;[0x84,0x98,0x0e].forEach((v,i)=>{m.ram[0x2c4+i]=v;});m.ram[0x2c8]=0;run(m,3);
+ const pal=[0,0x84,0x98,0x0e].map(c=>COLOURS[c]);for(let y=0;y<192;y++)for(let x=0;x<160;x++)assert.equal(m.pixels[(y+24)*336+8+x*2],pal[m.g3p.pixel(x,y)],x+','+y);
+ m.ioWrite(0xd502,64);assert.equal(m.io(0xd013),0);assert.equal(m.plain(0xa123,-1),under);assert.throws(()=>m.media(new Uint8Array(8192),'x.bin'),/G3P/);const n=xe({g3p:false});assert.equal(n.io(0xd504),0xff);n.media(new Uint8Array(8192),'x.bin');assert.equal(n.io(0xd013),1);
+});
+test('Atari: the demo, its scenes and speed, the joystick walks in the dungeon; a snapshot goes on in the same place',()=>{
+ const m=xe();m.media(un('g3p/G3P-Demo-XE.js'),'G3P.XEX');run(m,80);assert.equal(m.ram[0x3fa],1);demo(m,{frames:3700,scene:m=>m.ram[0x83],floor:[45,45,26,45]});assert.ok(new Set(m.pixels).size>6);
+ for(let i=0;i<2000&&m.ram[0x83]!==2;i++)run(m,1);const sym=require(O+'g3p/demo/build.cjs').xe().symbols,at=n=>m.ram[sym.get(n)]|m.ram[sym.get(n)+1]<<8;run(m,5);const a=at('ang');m.joystick(1,8);run(m,20);m.joystick(1,0);assert.notEqual(at('ang'),a);assert.equal(m.ram[sym.get('auto')],0);for(let k=0;k<8;k++){m.joystick(1,1|(k&1?8:0));run(m,40);const x=at('px')>>8,y=at('py')>>8;assert.equal(m.ram[sym.get('map')+y*16+x],0,'never inside a wall');}
+ const s=JSON.parse(JSON.stringify(State.save(m,{roms:[XR]}))),q=xe();q.media(un('g3p/G3P-Demo-XE.js'),'G3P.XEX');State.load(q,s,{roms:[XR]});run(m,30);run(q,30);assert.deepEqual(q.ram,m.ram);assert.deepEqual(q.pixels,m.pixels);
+});
