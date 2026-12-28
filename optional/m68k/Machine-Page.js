@@ -41,7 +41,7 @@ function machinePage(host,config){
   machine=m;disks.forEach((d,n)=>{if(d)m.insert(n,d.data,d.name);});m.onFloppy=(...a)=>drive.event(...a);
   if(config.midi){const port=new IO.MidiPort(msg=>{if(midiOut)try{midiOut.send(msg);}catch(_){/* odpojený nástroj */}});m.midiOut=v=>port.byte(v);}
   canvas.width=m.width;canvas.height=m.pixels.length/m.width>=400&&config.size?config.size(m):m.height;image=null;padBits=[0,0];keyJoy=0;held.clear();
-  if(disks[0]&&drive.ready())drive.event('insert',0);run();
+  if(disks[0]&&!config.quiet&&drive.ready())drive.event('insert',0);run();
  }
  function paint(){
   if(!image||image.width!==machine.width||image.height!==canvas.height){image=pixels.createImageData(machine.width,canvas.height);image.view=new Uint32Array(image.data.buffer);}
@@ -102,7 +102,7 @@ function machinePage(host,config){
  host.append(
   make('div',{className:'m68-bar'},powerButton,pause,button('↻ Reset',(config.noSave?'Vypne a zapne stroj, vložený program zůstane':'Vypne a zapne stroj, diskety zůstanou'),boot),model,ram,button('⛶ Celá obrazovka','Obraz přes celou obrazovku',()=>{const p=screen.requestFullscreen&&screen.requestFullscreen();screen.focus();return p;})),
   screen,make('div',{className:'m68-foot'},status,lights),
-  make('div',{className:'m68-bar'},...drives.map(d=>d.box),config.demo?button('📼 Naše demo','Spustí naše demo MD.js ULTRA',async()=>{demoData=demoData||await IO.embedded(config.demo);insert(0,demoData.slice(),config.demoName);await out.start();powerButton.hidden=true;await boot();screen.focus({preventScroll:true});}):'',...(config.programs||[]).map(p=>button(p.label,p.title,async()=>{insert(0,(await IO.embedded(p.data)).slice(),p.name);await out.start();powerButton.hidden=true;await boot();screen.focus({preventScroll:true});}))),
+  make('div',{className:'m68-bar'},...drives.map(d=>d.box),config.demo?button(config.demoLabel||'📼 Naše demo',config.demoTitle||'Spustí naše demo MD.js ULTRA',async()=>{demoData=demoData||await IO.embedded(config.demo);insert(0,demoData.slice(),config.demoName);await out.start();powerButton.hidden=true;await boot();screen.focus({preventScroll:true});}):'',...(config.programs||[]).map(p=>button(p.label,p.title,async()=>{insert(0,(await IO.embedded(p.data)).slice(),p.name);await out.start();powerButton.hidden=true;await boot();screen.focus({preventScroll:true});}))),
   make('div',{className:'m68-bar'},slider('🔊 Hlasitost','volume',memory.get(key('volume'),80),v=>out.setVolume(v)),config.quiet?'':slider('💾 Zvuk disketovky','drive',memory.get(key('drive'),50),v=>drive.setVolume(v)),keyMode,pads,...extra,config.noRom?'':button(config.romLabel,'Použije vlastní ROM jen v této stránce',()=>romInput.click()),romInput));
  const api={focus:()=>screen.focus({preventScroll:true}),disk:n=>disks[n]&&disks[n].data,async power(){await out.start().catch(()=>{});powerButton.hidden=true;await boot();},get machine(){return machine;},out,drive,boot,run,stop,insert,get running(){return running;}};
  boot().catch(fail);return api;

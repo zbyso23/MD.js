@@ -7,7 +7,7 @@
 | Atari ST / STE | první verze | EmuTOS |
 | Amiga 500 | první verze | AROS |
 | Commodore 64 | čeká | MEGA65 Open ROMs (LGPL-3.0-or-later) |
-| Atari 130XE | čeká | AltirraOS XL a Altirra BASIC (před vložením ověřit přesný text licence) |
+| Atari 130XE | hotovo: ANTIC, GTIA, POKEY, 128 KB, hra SOUMRAK; chybí skutečná mechanika a velké cartridge | AltirraOS XL a Altirra BASIC (Avery Lee, volná kopie se zachováním poznámky) |
 | Atari 7800 | čeká | ROM nepotřebuje; místo loga vlastní úvod „MD.js ULTRA“ s duhou po řádcích |
 
 ## Další kroky

@@ -1015,7 +1015,7 @@ runtext: ldx #39
         ldx lives
         beq showpath
 @l:     lda #STAR
-        sta HUD+24,x
+        sta HUD+23,x
         dex
         bne @l
 showpath: ldx #3

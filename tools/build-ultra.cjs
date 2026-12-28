@@ -3,7 +3,7 @@
    Sdílené soubory jsou uvnitř jednou; stránka se z nich složí až při otevření. Bez závislostí. */
 const fs=require('fs'),path=require('path').posix;
 const ROOT=require('path').resolve(__dirname,'..');
-const PAGES=['index.html','examples/index.html','examples/reader.html','examples/charts.html','optional/blockly/index.html','optional/math/edu.html','optional/micror/index.html','optional/pc/index.html','optional/atari/index.html','optional/amiga/index.html','optional/c64/index.html','optional/a7800/index.html','zx-ultra.html','zx-screen-demo.html','zx-in-markdown.html'];
+const PAGES=['index.html','examples/index.html','examples/reader.html','examples/charts.html','optional/blockly/index.html','optional/math/edu.html','optional/micror/index.html','optional/pc/index.html','optional/atari/index.html','optional/amiga/index.html','optional/c64/index.html','optional/a7800/index.html','optional/atari8/index.html','zx-ultra.html','zx-screen-demo.html','zx-in-markdown.html'];
 const DATA=['zx/demos/CHECKER.SCR'];
 const IMAGES=['arctic.svg','hospital.svg','spectrum.svg'];
 const read=(f,enc='utf8')=>fs.readFileSync(ROOT+'/'+f,enc);
