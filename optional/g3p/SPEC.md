@@ -334,6 +334,21 @@ Pravidla běží 50krát za sekundu. Na Dreamu se proto auta kreslí i mezi dvě
 
 V emulátoru 50 obrázků za sekundu na 7800, na Amize kolem 48, při plné palbě méně, na ST 21 až 27.
 
+#### 8 bitů (G3P V1)
+
+`demo/sub8/` je menší verze pro C64 a Atari XE: `node build.cjs [c64|xe]`, potřebuje cc65. Mapy, kresby a hudbu bere ze `sub87/`. Má pět misí a pět bossů se speciálními útoky, závod v tunelu v ní není.
+
+- **Karta:** C64 kreslí v profilu 5 (160×200), XE v profilu 4 (160×192), tedy v plném rozlišení. Modely mají 667 trojúhelníků. Natočení leží v kartě jako 163 hotových matic, procesor posílá jen místo a dva `CALL`.
+- **Skála** je prstenec 176×176 bodů v kartě. Procesor do něj po řádcích dopisuje nový sloupec a na obraz jde jedním příkazem LAYER.
+- **Pravidla** běží 25krát za sekundu v bajtech. Pohyb, zásahy a příkazy pro kartu jsou v assembleru (`card65.s`).
+- **C64:** barva pozadí se mění rastrem, na hranicích dvou barev se střídají řádky. Každá řada znaků má vlastní odstín kovu a skály. Ponorka jsou dva vícebarevné sprity a plamen. PRG obsahuje dva zabalené programy, první naplní kartu.
+- **Atari XE:** nový odstín vody každé čtyři řádky (DLI), v menu duha po řádcích. Ponorka jsou čtyři hráči, plamen střely. Systém je vypnutý a pod ním leží data, hudba a část hry. První hlas má 16 bitů.
+
+| | C64 | Atari XE |
+|---|---:|---:|
+| Obrázků za sekundu v misi | 11 až 26 | 15 až 33 |
+| U bossů | 13 až 20 | 15 až 24 |
+
 ### BOXER LEAGUE
 
 `demo/boxer/` je boxerská liga pro 7800 Dream (cartridge 512 KB), ST, STE a Amigu 500 (disketa, 1 MB RAM). Sestaví ji `node build.cjs`. Hra je v angličtině. Stroje mají jen `dream.c`, `st.c` a `amiga.c` s kartou, obrazem a zvukem.

@@ -1,0 +1,22 @@
+'use strict';
+/* RACE SUB-87 for 8 bits: sprites, towns, rock and letters for every machine in its own way, from the functions of ../sub87/art.cjs. GPL-3.0-only.
+ * C64 and Atari: 160 x 176 points of four colours, 0 water (its shade changes down the picture), 1 light, 2 metal or rock (changes with the place), 3 fire. Spectrum: 128 x 88 square points of real colours. */
+const A=require('../sub87/art.cjs'),{table,clamp}=A,FONT=A.FONT,KEY=4;
+/* a colour of the big game becomes a pair; the first and the second take turns like a chequer */
+const FOUR={0:[0,0],1:[0,0],2:[0,2],3:[2,1],5:[0,2],6:[2,2],7:[2,1],9:[2,0],10:[2,2],11:[1,1],13:[3,3],14:[3,1],15:[1,1]},SPEC={0:[0,0],1:[1,1],2:[5,1],3:[5,5],5:[2,0],6:[6,2],7:[6,6],9:[7,0],10:[7,7],11:[15,15],13:[10,10],14:[14,14],15:[13,13]};
+const MACHINE={c64:{k:0,W:160,H:200,SEA:176,map:FOUR},xe:{k:0,W:160,H:192,SEA:176,map:FOUR,TW:144,TH:30},zx:{k:1,W:128,H:96,SEA:88,map:SPEC}};
+const WANT=['ORB1','ORB3','ORB4','HOT1','HOT3','CORE_SHUT','CORE_OPEN','CORE_HURT','MINE0','MINE1','JELLY0','JELLY1','JELLY2','CAPSULE','BULLET0','BULLET1','BOMB','PULSE','PULSE2','SPREAD','ROCKET0','GLOW0','GLOW1','CHARGE0','BOOM0','BOOM1','BOOM2','BOOM3','BOOM4','SPARK0','SPARK1','BUBBLE1','GATE_BACK','GATE_FRONT','HELPER','WEED0','CORAL','BARREL','ANCHOR','SCALE1','SCALE3'];
+function sprites(m){
+ const pick=(c,x,y)=>c===null||c===undefined||c===4?KEY:m.map[c][x+y&1],list=WANT.map(n=>{const s=A.SPRITES.find(q=>q.name===n),W=Math.ceil(s.w/2)+1&~1,h=m.k?Math.ceil(s.h/2):s.h,p=[];for(let y=0;y<h;y++)for(let x=0;x<W;x++)p.push(pick(s.f(x*2+1-s.w/2,m.k?y*2+1-s.h/2:y+.5-s.h/2,x,y),x,y));return {n,W,h,p};});
+ const W=128,low=new Array(W).fill(0);let H=0;for(const s of [...list].sort((a,b)=>b.h-a.h||b.W-a.W)){let b=1e9,at=0;for(let x=0;x+s.W<=W;x+=2){const y=Math.max(...low.slice(x,x+s.W));if(y<b){b=y;at=x;}}s.x=at;s.y=b;for(let i=0;i<s.W;i++)low[at+i]=b+s.h;H=Math.max(H,b+s.h);}
+ const p=new Array(W*H).fill(KEY);for(const s of list)for(let y=0;y<s.h;y++)for(let x=0;x<s.W;x++)p[(s.y+y)*W+s.x+x]=s.p[y*s.W+x];return {W,H,p,list};}
+const font=ink=>{const w=354,p=new Array(w*8).fill(KEY),on=(c,a,b)=>a>=0&&a<5&&b>=0&&b<7&&FONT[c*7+b]>>4-a&1;for(let c=0;c<59;c++)for(let y=0;y<8;y++)for(let x=0;x<6;x++)if(on(c,x,y))p[y*w+c*6+x]=ink;else if(on(c,x-1,y-1)||on(c,x-1,y)||on(c,x,y-1))p[y*w+c*6+x]=0;return {w,h:8,p};};
+/* the town far away: only its lower part, dark against the water, windows shine. 160 (128) points repeat */
+function town(m,i){const W=m.TW||m.W,h=m.TH||(m.k?28:44),q=88/h,p=[];for(let y=0;y<h;y++)for(let x=0;x<W;x++){const X=(x+.5)*320/W,Y=m.k?96-56*1.5+y*3+1.5:96-88+(y+.5)*q,c=A.middle[i](X,Y,x,y);let v=KEY;if(c!==null&&c!==undefined&&c!==4){if(m.k)v=c===14?14:c===15?13:c===13?10:c===11?15:c===3?[5,4,6,3,5][i]:c===2?[1,4,2,3,1][i]:0;else v=c===14||c===13?3:c===15||c===11||c===3?1:c===2?2:c===1?(x+y&1?2:0):0;}p.push(v);}return {w:W,h,p};}
+/* rock: a tile of 32 x 32 (16): body and cracks */
+const tex=A.rockTex(1);const tile=m=>{const n=m.k?16:32;return table(n*n,i=>{const x=i%n,y=i/n|0,t=tex[(y*(m.k?4:2)&63)*64+(x*(m.k?4:2)&63)];return m.k?(t<2?0:t<4?(x+y&1?1:0):1):t<2?0:t<4?(x+y&1?2:0):2;});},plate=m=>{const n=m.k?8:16,h=m.k?16:32,P=A.plate(1);return table(n*h,i=>{const x=i%n,y=i/n|0,c=P[(m.k?y*2:y)*32+(m.k?x*4:x*2)];return m.k?(c===14?14:c===0?0:c===11?15:c===9?0:7):c===14?3:c===0?0:c===11?1:c===9?0:2;});};
+function logo(m){const S='RACE SUB-87',w=m.W-8,cell=w/11,h=m.k?20:38,p=[];const on=(x,y)=>{x+=(h-y)*(m.k?.18:.1);const n=Math.floor(x/cell),u=Math.floor((x-n*cell)/(cell*.17)),v=Math.floor((y-1)/(h-4)*7);return n>=0&&n<S.length&&u>=0&&u<5&&v>=0&&v<7&&y>=1&&S[n]!==' '&&FONT[(S.charCodeAt(n)-32)*7+v]>>4-u&1;};
+ for(let y=0;y<h;y++)for(let x=0;x<w;x++){const a=on(x-1,y);let v=KEY;if(a){const t=y/h,left=x<cell*4.6;v=m.k?(t<.35?15:left?t<.65?14:10:t<.65?13:5):t<.2?1:left?(t<.55?(x+y&1?1:3):3):(t<.5?1:t<.75?(x+y&1?1:2):2);}else for(const [i,j] of [[1,0],[0,1],[-1,0],[0,-1],[1,1],[2,1]])if(on(x-1-i,y-j)){v=0;break;}p.push(v);}return {w,h,p};}
+const pack=(p,W)=>{const o=[];for(let i=0;i<p.length;i+=W)for(let x=0;x<W;x+=2)o.push(p[i+x]<<4|(x+1<W?p[i+x+1]:KEY));return o;};
+module.exports={MACHINE,WANT,sprites,font,town,tile,plate,logo,pack,FONT,KEY};
+if(require.main===module)for(const n in MACHINE){const m=MACHINE[n],s=sprites(m);console.log(n,'list',s.W,s.H,s.W*s.H/2,'město',town(m,0).p.length/2,'logo',logo(m).p.length/2);}

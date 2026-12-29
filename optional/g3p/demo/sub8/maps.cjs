@@ -1,0 +1,10 @@
+'use strict';
+/* the maps of ../sub87/maps.cjs for 8 bits: x in columns of 8 points (16 of the big game), y in lines. GPL-3.0-only. */
+const {MISSIONS,Q,rock,W,H}=require('../sub87/maps.cjs'),FK={dart:1,mine:2,jelly:3,turret:4,drone:5,manta:6,crab:7,rival:8},TW={gun:0,laser:1,rocket:2,aim:2,cover1:3,cover2:4,cover3:4},lo=v=>v&255,hi=v=>v>>8&255;
+module.exports=()=>MISSIONS.map(m=>{const g=rock(m),col=v=>Math.round(v*20),line=l=>l.flatMap(([x,h])=>[lo(col(x)),hi(col(x)),Math.round(h*16)]).concat([255,255,0]);
+ const near=(x,y,up)=>{const X=Math.min(g[0].length-1,Math.max(0,Math.round(x*W*Q)));let k=Math.round(y*Q);if(up)while(k>0&&!g[k][X])k--;else while(k<H*Q-1&&!g[k][X])k++;return k;};
+ const ev=[];for(const [x,y,k,n,mate] of m.foe){if(k==='turret'||k==='crab')for(let j=0;j<Math.min(n,2);j++){const X=x+j*.18,l=near(X,y,false)*4,h=(near(X,y,true)+1)*4,up=k==='turret'&&y*16-h<l-y*16&&h>8;ev.push([col(X),up?h+7:l-8,FK[k],up?1:0,0]);}else ev.push([col(x),Math.round(y*16),FK[k],k==='rival'?1:Math.max(2,Math.round(n*.9)),FK[mate||k]]);}
+ for(const [x,k] of m.tower)ev.push([col(x),near(x,5,false)*4-46,9,TW[k],0]);for(const [x,y] of m.pod)ev.push([col(x),Math.round(y*16),10,1,0]);for(const [x,y] of m.gate)ev.push([col(x),Math.round(y*16),11,1,0]);ev.sort((a,b)=>a[0]-b[0]);
+ const box=[...m.box.map(b=>[...b,1]),...m.steel.map(b=>[...b,2])].map(([x,y,w,h,s])=>[col(x),Math.round(y*2)*8,Math.max(1,Math.round(w)),Math.max(8,Math.round(h*2)*8),s]).sort((a,b)=>a[0]-b[0]);
+ return {name:m.name,ceil:line(m.ceil),floor:line(m.floor),box:box.flatMap(b=>[lo(b[0]),hi(b[0]),b[1],b[2],b[3],b[4]]).concat([255,255,0,0,0,0]),ev:ev.flatMap(e=>[lo(e[0]),hi(e[0]),e[1],e[2],e[3],e[4]]).concat([255,255,0,0,0,0]),speed:m.speed.flatMap(([x,v])=>[lo(col(x)),hi(col(x)),Math.round(v*128/50)]).concat([255,255,0]),stream:m.stream.filter(s=>s[2]).flatMap(([a,b,d])=>[lo(col(a)),hi(col(a)),Math.round((b-a)*20),d&255]).concat([255,255,0,0]),end:(m.screens-1)*20};});
+if(require.main===module)console.log(module.exports().map(m=>[m.name,m.ceil.length,m.floor.length,m.box.length,m.ev.length,m.end].join(' ')).join('\n'));
