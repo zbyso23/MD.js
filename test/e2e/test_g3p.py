@@ -42,6 +42,7 @@ def zx(page,url,label):
         if n>=6:break
     page.wait_for_timeout(1500);check(label+': STINY from the tape',n>=6,n);shot(f,'.mdzx-canvas',label.replace(' ','-')+'-stiny')
     f.get_by_role('button',name='Hra SERPENTINA').click();page.wait_for_timeout(9000);n=seen();check(label+': SERPENTINA from the tape',n>=6,n);shot(f,'.mdzx-canvas',label.replace(' ','-')+'-serpentina')
+    f.get_by_role('button',name='SERPENTINE DELUXE').click();page.wait_for_timeout(16000);n=seen();check(label+': SERPENTINE DELUXE from the tape',n>=6,n);shot(f,'.mdzx-canvas',label.replace(' ','-')+'-deluxe')
     f.get_by_role('button',name='BOXER LEAGUE').click();page.wait_for_timeout(12000);n=seen();check(label+': BOXER LEAGUE from the tape',n>=6,n);shot(f,'.mdzx-canvas',label.replace(' ','-')+'-boxer')
 def amiga(page,url,label):
     page.goto('about:blank');page.goto(url);f=frame(page,"typeof __amiga!=='undefined'&&!!__amiga.machine&&__amiga.running");check(label+': no card at first',f.evaluate("!__amiga.machine.g3p"))
@@ -78,6 +79,7 @@ with sync_playwright() as p:
         eight(page,make('optional/c64/index.html'),kind+' C64','__c64');eight(page,make('optional/atari8/index.html'),kind+' XE','__xe');zx(page,make('zx-ultra.html'),kind+' ZX');amiga(page,make('optional/amiga/index.html'),kind+' Amiga');atari(page,make('optional/atari/index.html'),kind+' ST');dream(page,make('optional/a7800/index.html'),kind+' Dream');boxer(page,make('optional/a7800/index.html'),kind+' Dream');boxer_disk(page,make('optional/atari/index.html'),kind+' ST','__atari','.ram.subarray(0x600)');boxer_disk(page,make('optional/amiga/index.html'),kind+' Amiga','__amiga','.chip.subarray(0x110)')
         sub87(page,make('optional/a7800/index.html'),kind+' Dream','__a7800','.dream.g3p','.dream.ram.subarray(0x100)');sub87(page,make('optional/amiga/index.html'),kind+' Amiga','__amiga','.g3p','.chip.subarray(0x110)')
         deluxe(page,make('optional/a7800/index.html'),kind+' Dream','__a7800','.dream.g3p','.dream.ram[0x100]');deluxe(page,make('optional/atari/index.html'),kind+' ST','__atari','.g3p','.ram[0x600]');deluxe(page,make('optional/amiga/index.html'),kind+' Amiga','__amiga','.g3p','.chip[0x110]')
+        deluxe(page,make('optional/c64/index.html'),kind+' C64','__c64','.g3p','.ram[0x2f0]');deluxe(page,make('optional/atari8/index.html'),kind+' XE','__xe','.g3p','.ram[0x600]')
     b.close()
 check('no page errors',not errors,errors[:3])
 sys.exit(1 if failed else 0)

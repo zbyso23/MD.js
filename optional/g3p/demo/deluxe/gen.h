@@ -1,4 +1,4 @@
-/* SERPENTINA DELUXE: a new track built by the 68000. A track is a number of its shape and six tricks, so its code gives the same track on every machine.
+/* SERPENTINE DELUXE: a new track built by the 68000. A track is a number of its shape and six tricks, so its code gives the same track on every machine.
  * The ground plan is a ring with waves; a point walks it metre by metre, the tricks lift it, turn it round or take the road away. The walk is cut into as many
  * pieces as the show track has, they get their axes, bends, speeds, triangles (straight into the card) and the order of drawing. GPL-3.0-only. */
 #define SLOTS 6
@@ -73,7 +73,7 @@ static void sight(u16 i,u8 *out,u8 *count){
   j=n<40?n++:39;while(j&&far_[j-1]>q){far_[j]=far_[j-1];near_[j]=near_[j-1];j--;}far_[j]=q;near_[j]=k;}
  for(j=0;j<n;j++)out[j]=near_[n-1-j];*count=n;
 }
-static void progress(u8 n){u8 k;for(k=0;k<2;k++){begin();clear(0);if(!k)say("STAVIM TRAT",11,0xffff);send_strips();lay(2,0,HIGH/3);ready();B(3);B(9);W(WIDE/5);W(HIGH*3/5);W(mul(n,WIDE*3/5)>>3);W(6);B(MAT(red));finish();}said=0;}
+static void progress(u8 n){u8 k;for(k=0;k<2;k++){begin();clear(0);if(!k)say("BUILDING",11,0xffff);send_strips();lay(2,0,HIGH/3);ready();B(3);B(9);W(WIDE/5);W(HIGH*3/5);W(mul(n,WIDE*3/5)>>3);W(6);B(MAT(red));finish();}said=0;}
 #define NEXT(i) ((i)==PIECES-1?0:(i)+1)
 #define LAST(i) ((i)?(i)-1:PIECES-1)
 static void form_ring(u8 calm){ /* the shape; flat at the start, calmer when a bend was too sharp */

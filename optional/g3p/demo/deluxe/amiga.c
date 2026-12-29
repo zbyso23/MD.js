@@ -1,4 +1,4 @@
-/* SERPENTINA DELUXE for the Amiga 500 with the G3P V2, made after ../amiga/game.c. The race itself is in race.h. GPL-3.0-only. */
+/* SERPENTINE DELUXE for the Amiga 500 with the G3P V2, made after ../amiga/game.c. The race itself is in race.h. GPL-3.0-only. */
 #include "base.h"
 #define R(a) (*(volatile u16*)(0xdff000+(a)))
 #define P(a) (*(volatile u32*)(0xdff000+(a)))
@@ -79,6 +79,6 @@ void __attribute__((section(".text.start"))) start(void){
  s16 i;R(0x9a)=0x7fff;R(0x9c)=0x7fff;R(0x96)=0x7fff;memset(&__bss_from,0,(u32)&__bss_to-(u32)&__bss_from);card=*(volatile u8**)0x100;
  memset((void*)VIEW0,0,0x12800);*(u32*)0x7a700=0;paint[0]=paint[1]=palette;build_copper();show(0);*(volatile u8*)0xbfe201&=0x3f;*(volatile u32*)0x6c=(u32)blank;P(0x80)=(u32)COP;R(0x88)=0;
  for(i=0;i<4;i++)R(0xa8+i*16)=0;R(0x9e)=0x00ff;R(0x96)=0x83c0;
- if(!card){note(96,"TAHLE HRA POTREBUJE KARTU G3P V2");R(0x9a)=0xc020;__asm__ volatile("move.w #0x2000,%sr");for(;;);}
+ if(!card){note(96,"THIS GAME NEEDS THE G3P V2");R(0x9a)=0xc020;__asm__ volatile("move.w #0x2000,%sr");for(;;);}
  CONTROL=1;PROFILE=0x12;CONTROL=8;keep(0);card_ready();shown=1;R(0x9a)=0xc020;__asm__ volatile("move.w #0x2000,%sr");evening();
 }

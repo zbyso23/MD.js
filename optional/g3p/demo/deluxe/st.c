@@ -1,4 +1,4 @@
-/* SERPENTINA DELUXE for the Atari ST and STE with the G3P V2 Lite in the cartridge port, made after ../st/game.c. The race itself is in race.h.
+/* SERPENTINE DELUXE for the Atari ST and STE with the G3P V2 Lite in the cartridge port, made after ../st/game.c. The race itself is in race.h.
  * GPL-3.0-only. */
 #include "../amiga/base.h"
 #define SCREEN0 0x60000L
@@ -92,6 +92,6 @@ void __attribute__((section(".text.start"))) start(void){
  memset((void*)SCREEN0,0,32000);memset((void*)SCREEN1,0,32000);IO8(0x8260)=0;IO8(0x8201)=SCREEN0>>16;IO8(0x8203)=0;if(ste)IO8(0x820d)=0;paint_now=paint_next=paint=ste?palette_ste:palette;back=1;
  ym(14,7);ym(7,0xfc);ym(8,0);ym(9,0);ym(10,0);ym(11,0);*(volatile u32*)0x70=(u32)blank;*(volatile u32*)0x118=(u32)keys;IO8(0xfa17)=0x40;IO8(0xfa1b)=0;IO8(0xfa09)=0x40;IO8(0xfa15)=0x40;
  IO8(0xfc00)=0x96;while(!(IO8(0xfc00)&2));IO8(0xfc02)=0x14;(void)IO8(0xfc02);__asm__ volatile("move.w #0x2300,%sr");
- if(*(volatile u16*)0xfa8602L!=0x5003){note(90,"TAHLE HRA POTREBUJE KARTU G3P V2 LITE");for(;;);}
+ if(*(volatile u16*)0xfa8602L!=0x5003){note(90,"THIS GAME NEEDS THE G3P V2 LITE");for(;;);}
  CONTROL(1);keep(0);card_ready();(void)i;evening();
 }

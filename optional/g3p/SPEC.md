@@ -258,13 +258,13 @@ Port pro cartridge je jen pro čtení, příkazy se proto posílají jako adresy
 |---|---:|---:|---:|
 | Obrázků za sekundu po startu, při plném poli aut | 16 | 18 | 24 |
 
-### SERPENTINA DELUXE
+### SERPENTINE DELUXE
 
 `demo/deluxe/` je závod ve 3D pro 7800 Dream, ST, STE a Amigu, sestaví ho `node build.cjs`. Hra je jeden soubor `race.h`, stroje mají jen `dream.c`, `st.c` a `amiga.c` s kartou, obrazem a zvukem.
 
 - **Trať** (`track.cjs`) je uzavřená křivka v prostoru rozdělená na 235 dílků po 5 m. Každý dílek má v kartě vlastní seznam trojúhelníků, celkem 58 KB. Pořadí kreslení je pro každé místo spočítané předem.
 - **Procesor násobí málo:** SET_VIEW pošle jednou za obraz jen natočení, posun každého dílku pošle jako SET_MATRIX a vynásobí ho karta.
-- **Fyzika** je jedno pravidlo: auto drží, dokud ho silnice tlačí (gravitace a zakřivení krát čtverec rychlosti). Z toho vychází looping, hrby i skoky.
+- **Fyzika** je jedno pravidlo: auto drží, dokud ho silnice tlačí (gravitace a zakřivení krát čtverec rychlosti). Z toho vychází looping, hrby i skoky. Auto je těžké: plyn a brzda nabíhají postupně, bez plynu dlouho dojíždí, boční síla roste s tím, jak silnice auto tlačí (v dolíku drží, na hrbu klouže), a po dopadu se zhoupne na pérech.
 - Pozadí jsou trojúhelníky, které se jen otáčejí a neposouvají.
 - **Zvuk Dreamu:** motor a brzdy hraje TIA, ADPCM k tomu přidává charakter motoru, v menu bicí. Hudbu hrají dva POKEYe.
 - **Generátor a editor** (`gen.h`): trať je jedno číslo tvaru (0 až 99) a šest prvků, takže stejné nastavení dá na všech strojích stejnou trať. 68000 projde uzavřený okruh po metrech, rozdělí ho na 235 dílků, spočítá osy, klopení, pořadí kreslení a trojúhelníky pošle rovnou do karty. Na Dreamu to trvá asi 6 sekund, na ST 11 a na Amize 12. Trať se neukládá, po vypnutí zmizí.
@@ -275,6 +275,20 @@ Port pro cartridge je jen pro čtení, příkazy se proto posílají jako adresy
 | Obrázků za sekundu v závodě | 60 | 30 | 32 |
 
 Pravidla běží 50krát za sekundu. Na Dreamu se proto auta kreslí i mezi dvěma kroky, posunutá o jejich část. Kamera jede po hladké křivce přes tři dílky a dohání auto se zpožděním, auto má boční setrvačnost a pérování.
+
+### SERPENTINE DELUXE na 8 bitech
+
+`demo/deluxe8/` je menší verze téhož pro C64, Atari XE a ZX Spectrum s V1, sestaví ji `node build.cjs`, potřebuje cc65 a sdcc. Ovladače strojů bere ze `serpentina/`, násobení a kartu ze `stiny8/`.
+
+- **Co se vešlo:** tři tratě s loopingem, vývrtkou, skokem, hrby a kopcem, čtyři soupeři, čtyři kola, čtyři barvy auta. Generátor, editor a formule zůstaly na 16 bitech.
+- **Trať** má na dílek 20 bajtů: místo, osy, zakřivení, rychlost a co stojí vedle. Opakující se pořadí kreslení se ukládají jednou. Trojúhelníky z toho spočítá procesor a pošle do karty, trvá to asi 5 sekund, proto se mění jen při volbě jiné trati.
+- **Za jeden obraz** pošle procesor natočení kamery a pro nejvýš 18 dílků jen posun (SET_MATRIX) a CALL, 33 bajtů na dílek.
+- **Pravidla** jsou stejná jako na 16 bitech, jen 25krát za sekundu.
+- C64 a Atari mají na obraz čtyři barvy: noc a silnici, zem, bílou a červenou. Obzor se naklání s autem, takže nebe nemůže mít vlastní barvu.
+
+| | C64 | ZX | Atari XE |
+|---|---:|---:|---:|
+| Obrázků za sekundu v závodě | 12 | 18 | 18 |
 
 ### RACE SUB-87
 

@@ -1,5 +1,5 @@
 'use strict';
-/* SERPENTINA DELUXE on the Atari 7800 Dream, ST, STE and Amiga 500: the track, a race with a robot at the wheel, bad driving. GPL-3.0-only. */
+/* SERPENTINE DELUXE on the Atari 7800 Dream, ST, STE and Amiga 500: the track, a race with a robot at the wheel, bad driving. GPL-3.0-only. */
 const test=require('node:test'),assert=require('node:assert/strict'),zlib=require('node:zlib'),fs=require('node:fs'),path=require('node:path');
 const O=path.join(__dirname,'../../optional/'),T=require(O+'g3p/demo/deluxe/track.cjs'),State=require(O+'m68k/Machine-State.js'),un=f=>new Uint8Array(zlib.gunzipSync(Buffer.concat([...fs.readFileSync(O+f,'utf8').matchAll(/'([A-Za-z0-9+/=]{1000,})'/g)].map(m=>Buffer.from(m[1],'base64')))));
 const t=T.build(),{S,N}=t,limit=S.map(s=>Math.min(66,Math.sqrt(150/Math.max(.004,Math.abs(s.kl)))));for(let r=0;r<2;r++)for(let i=N-1;i>=0;i--)limit[i]=Math.min(limit[i],Math.sqrt(limit[(i+1)%N]**2+300));
@@ -11,17 +11,17 @@ test('the track closes, bends gently, its two jumps, loop and corkscrew are ther
 });
 for(const [name,q] of Object.entries(M)){
  const start=()=>{const m=q.make(true),g=q.card(m);let n=0;while(!(g.stats.frames>4&&q.ram(m)[q.at]===9)&&n++<1500)run(m,1);assert.ok(n<1400,'the title');run(m,40);return m;},run=(m,n,loud)=>{for(let i=0;i<n;i++){m.runFrame();const a=m.takeAudio();if(loud)for(const c of a)for(const v of c)loud.v=Math.max(loud.v,Math.abs(v));}},p=(m,i)=>q.ram(m)[q.at+i],s8=v=>v<<24>>24,go=m=>{m.joystick(1,128);run(m,8);m.joystick(1,0);run(m,20);assert.equal(p(m,0),0,'the grid');};
- test('SERPENTINA DELUXE '+name+': three laps, every trick, past some of the six',()=>{
+ test('SERPENTINE DELUXE '+name+': three laps, every trick, past some of the six',()=>{
   const m=start(),g=q.card(m),loud={v:0};go(m);let f=g.stats.frames,n=0,air=0,flights=0,was=0,high=0;const seen=[];
   while(p(m,0)<2&&n++<8000){const k=p(m,3),x0=s8(p(m,5))/8,x=x0+Math.max(-3,Math.min(3,(x0-(seen[seen.length-6]??x0))*2.2)),v=p(m,4),l=limit[(k+1)%N]*.9,want=S[(k+3)%N].kl*18;let j=v<l?128:v>l+3?2:0;if(x<want-.4)j|=8;else if(x>want+.4)j|=4;if(p(m,10))j=n&16?128:0;seen.push(x0);m.joystick(1,j);run(m,1,loud);const a=p(m,7);if(a&&!was)flights++;was=a;air+=a;high=Math.max(high,s8(p(m,8)));assert.equal(g.code,0);}
   assert.equal(p(m,0),2,'the finish');assert.equal(p(m,2),4);assert.ok(p(m,6)<=2,'crashes '+p(m,6));assert.ok(p(m,1)<=5,'place '+p(m,1));assert.ok(flights>=6&&high>=2,'flights '+flights+' '+high);const fps=(g.stats.frames-f)/n*q.hz;assert.ok(fps>=q.fps,'pictures a second '+fps);assert.ok(loud.v>.05&&loud.v<=1);
  });
- test('SERPENTINA DELUXE '+name+': too slow for the loop, back on the road, snapshot, without the card',()=>{
+ test('SERPENTINE DELUXE '+name+': too slow for the loop, back on the road, snapshot, without the card',()=>{
   const m=start();go(m);let n=0;while(p(m,6)<1&&n++<5000){const v=p(m,4),x=s8(p(m,5))/8;m.joystick(1,p(m,0)!==1?0:(v<12?128:v>14?2:0)|(x<-.4?8:x>.4?4:0));run(m,1);}assert.equal(p(m,6),1);const at=p(m,3);assert.equal(S[at].kind,'loop','fell from the loop');m.joystick(1,0);run(m,q.hz*3);assert.equal(p(m,10),1,'again or the menu');m.joystick(1,128);run(m,8);m.joystick(1,0);run(m,20);assert.equal(p(m,9),0);assert.ok(p(m,3)<at,'a new run-up');
   if(name!=='STE'){const roms=name==='ST'?[un('atari/EmuTOS-192.js')]:name==='Amiga'?[un('amiga/AROS-ROM.js')]:[],s=JSON.parse(JSON.stringify(State.save(m,{roms}))),c=q.make(true);State.load(c,s,{roms});m.joystick(1,128);c.joystick(1,128);run(m,40);run(c,40);assert.deepEqual(c.pixels,m.pixels);assert.deepEqual(q.card(c).sram,q.card(m).sram);}
   const e=q.make(false);run(e,name==='Dream'?150:1100);assert.notEqual(q.ram(e)[q.at],9);assert.ok(new Set(e.pixels).size>=2,'the message');assert.ok(!e.cpu.halted);
  });
- test('SERPENTINA DELUXE '+name+': the garage, a random track, the editor, the show track again',()=>{
+ test('SERPENTINE DELUXE '+name+': the garage, a random track, the editor, the show track again',()=>{
   const m=start(),g=q.card(m),tap=(j,n=14)=>{m.joystick(1,j);run(m,8);m.joystick(1,0);run(m,n);},until=(f,n=1500)=>{while(!f()&&n--)run(m,1);assert.ok(f());assert.equal(g.code,0);},models=()=>{const a=g.assets[1];return Buffer.from(g.sram.slice(a.at,a.at+a.size)).toString('latin1');};
   tap(8);tap(128,30);assert.equal(p(m,0),8,'the garage');tap(8);tap(8);tap(1);assert.equal(p(m,12),10,'blue formula');tap(128,30);assert.equal(p(m,0),9);
   const old=models();tap(8);tap(8);tap(128);until(()=>p(m,0)===0);assert.equal(p(m,11),1);assert.notEqual(models(),old,'new models');

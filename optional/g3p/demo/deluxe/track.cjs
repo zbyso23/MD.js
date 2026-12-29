@@ -1,5 +1,5 @@
 'use strict';
-/* SERPENTINA DELUXE: the show track. A closed line in space (loop, bridge, corkscrew, jump, banked turn) cut into pieces of the same length; every piece is
+/* SERPENTINE DELUXE: the show track. A closed line in space (loop, bridge, corkscrew, jump, banked turn) cut into pieces of the same length; every piece is
  * a stored list of triangles, and for every place of the camera the order of the pieces is known in advance. World: x right, y down, z ahead, metres.
  * Everything is original. GPL-3.0-only. */
 const {w16,packet,car}=require('../serpentina/data.cjs');
@@ -25,10 +25,13 @@ function build(){
  {const A=flip(LAPA[LAPA.length-1]),E=flip(LAPB[0]);for(let k=1;k<240;k++){const t=k/240,h=ease(t)*.6+t*.4,o=h*2*Math.PI,c=[A[0]+(E[0]-A[0])*t,A[1]-R_CORK,A[2]];push(add(c,[0,Math.cos(o)*R_CORK,-Math.sin(o)*R_CORK]),[0,-Math.cos(o),Math.sin(o)],'rail');}}
  road(LAPB,[-1,0,0],[0,0,1]);
  for(let k=1;k<300;k++){const t=k/300,o=t*2*Math.PI,x=11*ease(t);push([x,-R_LOOP+Math.cos(o)*R_LOOP,130+Math.sin(o)*R_LOOP],[0,-Math.cos(o),-Math.sin(o)],'loop');}
- /* the same distance between points; the start stands in the straight before the loop */
- const at=[0];for(let i=1;i<=fine.length;i++)at.push(at[i-1]+Math.hypot(...add(fine[i%fine.length].p,fine[i-1].p,-1)));const total=at[fine.length],N=Math.round(total/STEP),L=total/N,P=[];let j=0;const raw=[];
+ return cut(fine);
+}
+/* the same distance between points; the start stands in the straight before the loop; axes, banked turns and bends of the pieces */
+function cut(fine,start=[0,22]){
+ const Y=[0,-1,0],at=[0];for(let i=1;i<=fine.length;i++)at.push(at[i-1]+Math.hypot(...add(fine[i%fine.length].p,fine[i-1].p,-1)));const total=at[fine.length],N=Math.round(total/STEP),L=total/N,P=[];let j=0;const raw=[];
  for(let i=0;i<N;i++){const s=i*L;while(at[j+1]<=s)j++;const t=(s-at[j])/(at[j+1]-at[j]),a=fine[j],b=fine[(j+1)%fine.length];raw.push({p:mix(a.p,b.p,t),up:a.up&&b.up?unit(mix(a.up,b.up,t)):null,kind:a.kind});}
- const origin=raw.reduce((q,r,i)=>Math.hypot(r.p[0],r.p[2]-22)+Math.abs(r.p[1])*9<Math.hypot(raw[q].p[0],raw[q].p[2]-22)+Math.abs(raw[q].p[1])*9?i:q,0),S=raw.map((_,i)=>raw[(i+origin)%N]),n=i=>(i%N+N)%N;
+ const origin=raw.reduce((q,r,i)=>Math.hypot(r.p[0]-start[0],r.p[2]-start[1])+Math.abs(r.p[1])*9<Math.hypot(raw[q].p[0]-start[0],raw[q].p[2]-start[1])+Math.abs(raw[q].p[1])*9?i:q,0),S=raw.map((_,i)=>raw[(i+origin)%N]),n=i=>(i%N+N)%N;
  /* banked turns: the faster the turn the more; the inner edge stays above the ground */
  let bank=S.map((s,i)=>{if(s.up)return 0;const a=unit(add(S[i].p,S[n(i-1)].p,-1)),b=unit(add(S[n(i+1)].p,S[i].p,-1)),k=Math.asin(Math.max(-1,Math.min(1,a[2]*b[0]-a[0]*b[2])))/L;return Math.max(-.62,Math.min(.62,k*22));});for(let r=0;r<5;r++)bank=bank.map((v,i)=>S[i].up?0:(bank[n(i-1)]+2*v+bank[n(i+1)])/4);
  S.forEach((s,i)=>{if(!s.up)s.p=add(s.p,[0,-Math.abs(Math.sin(bank[i]))*HALF,0]);});
@@ -88,5 +91,5 @@ function backdrop(){
 }
 /* what the camera behind piece i sees, from the farthest */
 function order(T,max=40){const {S,N}=T;return S.map((s,i)=>{const b=S[(i-1+N)%N],eye=add(b.p,s.d,-2.6);return S.map((q,k)=>{const c=add(q.p,S[(k+1)%N].p).map(v=>v/2),v=add(c,eye,-1),z=dot(v,s.f),x=dot(v,s.r),d=Math.hypot(...v);return {k,d,ok:d<118&&(d<14?z>-9:z>Math.abs(x)*.62-6)};}).filter(q=>q.ok).sort((a,b)=>a.d-b.d).slice(0,max).reverse().map(q=>q.k);});}
-module.exports={M,MATERIALS,RAMPS,PAINTS,STEP,HALF,LANE,build,pieces,backdrop,order,car,formula,packet,w16,add,dot,cross,unit,mix};
+module.exports={cut,M,MATERIALS,RAMPS,PAINTS,STEP,HALF,LANE,build,pieces,backdrop,order,car,formula,packet,w16,add,dot,cross,unit,mix};
 if(require.main===module){const T=build(),p=pieces(T),o=order(T);console.log('dílků',T.N,'délka',T.L.toFixed(3),'bajtů',p.reduce((s,q)=>s+q.out.length,0),'zem',p.reduce((s,q)=>s+q.floor.length,0),'pozadí',backdrop().length,'největší',Math.max(...p.map(q=>q.out.length)),'nejvíc vidět',Math.max(...o.map(q=>q.length)),'rozsah',[0,1,2].map(k=>T.S.reduce((a,s)=>[Math.min(a[0],s.p[k]|0),Math.max(a[1],s.p[k]|0)],[0,0]).join('..')).join(' '));console.log('kn',T.S.map(s=>(s.kn*100).toFixed(0)).join(' '));console.log('kl',T.S.map(s=>(s.kl*100).toFixed(0)).join(' '));console.log(T.S.map((s,i)=>s.kind[0]).join(''));}

@@ -1,4 +1,4 @@
-/* SERPENTINA DELUXE for the Atari 7800 with Dream and the G3P V2 Lite: the card on the bus of Dream, the picture MARIA reads from it, two POKEYs and the
+/* SERPENTINE DELUXE for the Atari 7800 with Dream and the G3P V2 Lite: the card on the bus of Dream, the picture MARIA reads from it, two POKEYs and the
  * ADPCM voice; made after ../dream/game.c. The race itself is in race.h. GPL-3.0-only. */
 #include "../amiga/base.h"
 #define CON(a) (*(volatile u8*)(0x100000L+(a)))
