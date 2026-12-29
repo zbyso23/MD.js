@@ -57,7 +57,7 @@ def dream(page,url,label):
 def deluxe(page,url,label,var,card,probe):
     page.goto('about:blank');page.goto(url);f=frame(page,f"typeof {var}!=='undefined'&&!!{var}.machine&&{var}.running")
     f.locator('button',has_text='DELUXE').first.click();f.wait_for_function(f"{var}.machine&&{var}.machine{card}&&{var}.machine{card}.stats.frames>20&&{var}.machine{probe}===9",timeout=120000);f.locator('.m68-screen').click();key='Space' if 'Dream' in label else 'ControlRight'
-    page.keyboard.press(key,delay=250);page.wait_for_timeout(5500);page.keyboard.down('ArrowUp');page.wait_for_timeout(4500);check(label+': DELUXE drives',f.evaluate(f"{var}.machine{card}.code===0&&{var}.machine{probe}===1"),f.locator('.m68-lights').inner_text());shot(f,'canvas',label.replace(' ','-')+'-deluxe');page.keyboard.up('ArrowUp')
+    page.keyboard.press(key,delay=250);page.wait_for_timeout(5500);page.keyboard.down('ArrowUp');page.wait_for_timeout(4500);check(label+': DELUXE drives',f.evaluate(f"{var}.machine{card}.code===0&&{var}.machine{probe}===1"),f.locator('.m68-lights').inner_text());shot(f,'canvas',label.replace(' ','-')+'-deluxe');page.keyboard.up('ArrowUp');f.get_by_label('Rozšiřující konektor').select_option('');f.wait_for_function(f"{var}.machine&&!{var}.machine{card}",timeout=30000) # the page remembers the card
 with sync_playwright() as p:
     b=p.chromium.launch(executable_path=EXE,args=['--autoplay-policy=no-user-gesture-required','--allow-file-access-from-files']);page=b.new_page(viewport={'width':1100,'height':950});page.on('pageerror',lambda e:errors.append(str(e)))
     base='file://'+str(ROOT)+'/';one=sys.argv[1] if len(sys.argv)>1 else base+'index-ultra.html'

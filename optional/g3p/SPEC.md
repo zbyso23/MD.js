@@ -269,9 +269,9 @@ Port pro cartridge je jen pro čtení, příkazy se proto posílají jako adresy
 
 | | 7800 Dream | ST a STE | Amiga 500 |
 |---|---:|---:|---:|
-| Obrázků za sekundu v závodě | 50 | 32 | 34 |
+| Obrázků za sekundu v závodě | 60 | 32 | 34 |
 
-Na Dreamu je to strop, pravidla běží 50krát za sekundu.
+Pravidla běží 50krát za sekundu. Na Dreamu se proto auta kreslí i mezi dvěma kroky, posunutá o jejich část. Kamera jede po hladké křivce přes tři dílky a dohání auto se zpožděním, auto má boční setrvačnost a pérování.
 
 ### Ověřit na skutečné Amize
 

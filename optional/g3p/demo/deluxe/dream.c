@@ -43,11 +43,11 @@ static void engine(u16 speed){
 }
 static void brake(u8 on){CON(0x16)=8;CON(0x18)=3+(ticks&1);CON(0x1a)=on?5:0;}
 /* ---- blank: the finished picture, its colours, sticks and music. The rules of the game know fifty steps in a second */
-static volatile u8 pending,stick[2],pause,again_;static u8 sixth,oldpause;static const u8 *volatile paint[4];static volatile u8 paint_in,paint_out;
+static volatile u8 pending,stick[2],pause,again_;static volatile u8 frames;static u8 sixth,part_now,oldpause;static const u8 *volatile paint[4];static volatile u8 paint_in,paint_out;
 void blank(void){
  REG(5)=4;if(STATUS&8){s16 i;const u8 *p=paint[paint_out++&3];CONTROL=4;for(i=1;i<16;i++)if(i&3)CON(0x20+i)=p[i];pending--;}
  {u8 s=~CON(0x280),b=~CON(0x282),p=b&8;stick[0]=s>>4|(CON(0x0c)&0x80?0:16);stick[1]=s&15|(CON(0x0d)&0x80?0:16);if(p&&!oldpause){pause^=1;if(pause){quiet();CON(0x19)=CON(0x1a)=0;}}oldpause=p;if(b&1)again_=1;}
- if(pause)return;music();if(++sixth==6)sixth=0;else ticks++;
+ if(pause)return;music();frames++;sixth+=5;if(sixth>=6){sixth-=6;ticks++;}
 }
 static void screen(void){
  s16 z,k;u8 *d=LISTS+0x100;memset(LISTS,0,0x600);
@@ -59,7 +59,9 @@ static void begin(void){while(pending>=2);ready();}
 static void finish(void){ready();paint[paint_in++&3]=palette;B(15);B(0);__asm__ volatile("move.w #0x2700,%sr");pending++;__asm__ volatile("move.w #0x2000,%sr");}
 static u8 sticks(void){return stick[0];}
 extern void restart(void);
-static u16 elapsed(void){static u16 last;u16 n;if(again_)restart();while(ticks==last)if(again_)restart();n=ticks-last;last=ticks;return n>5?5:n;}
+/* sixty pictures and fifty steps in a second: a picture may come without a step, only later by a part of it */
+#define PART (part_now*43)
+static u16 elapsed(void){static u16 last;static u8 seen;u16 n;if(again_)restart();while(frames==seen)if(again_)restart();__asm__ volatile("move.w #0x2700,%sr");seen=frames;part_now=sixth;n=ticks-last;last=ticks;__asm__ volatile("move.w #0x2000,%sr");return n>5?5:n;}
 /* the picture: a point is twice as wide as high */
 #define WIDE 160
 #define HIGH 192
