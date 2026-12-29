@@ -61,7 +61,7 @@ static void __attribute__((interrupt)) blank(void){
 }
 static void begin(void){while(pending>=2);ready();B(0x20);B(4);{u32 a=next?VIEW1:VIEW0;W(a);W(a>>16);}}
 static u8 colours_;
-static void finish(u8 flash){paint[next]=flash?palettes_flash[colours_]:palettes[colours_];next^=1;ready();B(15);B(0);__asm__ volatile("move.w #0x2700,%sr");pending++;__asm__ volatile("move.w #0x2000,%sr");}
+static void finish(u8 flash){paint[next]=flash==2?palettes_dark[colours_]:flash?palettes_flash[colours_]:palettes[colours_];next^=1;ready();B(15);B(0);__asm__ volatile("move.w #0x2700,%sr");pending++;__asm__ volatile("move.w #0x2000,%sr");}
 static u16 elapsed(void){static u16 last;u16 n;while(ticks==last);n=ticks-last;last=ticks;return n>5?5:n;}
 static void note(s16 y,const char *s){s16 n=0,x,r;while(s[n])n++;for(x=20-(n>>1);*s;s++,x++)for(r=0;r<8;r++)((u8*)VIEW0)[mul(y+r,40)+x]=font8[((*s-32)<<3)+r];}
 static u8 sticks(void){return stick[0];}

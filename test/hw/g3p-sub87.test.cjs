@@ -36,5 +36,11 @@ for(const [name,k] of Object.entries(MACHINES)){
   assert.equal(p(0),2,'the last keeper is beaten');assert.ok(raced>30*k.hz&&raced<70*k.hz,'the race took '+raced);assert.ok(f/raced*k.hz>=k.fps,'pictures a second '+f/raced*k.hz);assert.equal(nova,2);assert.deepEqual([...lives],[0,1,2]);assert.equal(bad,0);
   m.joystick(1,0);let n=0;while(p(0)===2&&n++<900)run(1);assert.equal(p(0),4,'the finale');q.loud.v=0;run(300);assert.ok(q.loud.v>.05,'the fanfare');q.tap(F);run(60);assert.equal(p(0),0,'the menu');
  });
+ for(const [mission,what] of [[0,'the wall has a gap'],[2,'the dragon charges where its line was'],[4,'two lanes are safe']])test('RACE SUB-87 '+name+': the special of a keeper can be dodged, '+what,()=>{
+  const q=start(),{m,p,run}=q;cheat(q,1,mission);let i=0,seen=0,steps=0,was=0,want=88,hits=0,dead=0;while(p(0)===1&&seen<2&&i++<20000){
+   if(p(52)){m.joystick(1,i%200<90?F:0);run(1);continue;}const boss=p(12),sp=p(63),y=p(4),x=p(3)*2;if(boss&&sp){if(!was){hits=p(15);}steps++;want=mission===0?8+14.5*(p(64)+1.5):mission===2?p(65)>88?p(65)-52:p(65)+52:[0,1,2,3,4].filter(k=>!(p(64)>>k&1)).map(k=>18+35*k).sort((a,b)=>Math.abs(a-y)-Math.abs(b-y))[0];}else want=boss?mission===2?20:88:70+30*Math.sin(i/90);
+   m.joystick(1,(i%14<6&&(!boss||mission===2)?F:0)|(y<want-3?D:y>want+3?U:0)|(boss&&x>60?L:0));run(1);if(boss&&sp&&!hits&&p(15))dead++;if(was&&!sp)seen++;was=boss?sp:0;}
+  assert.equal(seen,2,'the attack came twice');assert.ok(steps>100);assert.equal(dead,0,'who dodges lives');
+ });
  test('RACE SUB-87 '+name+': without the card only a message',()=>{const m=k.make(false);for(let i=0;i<2000;i++){m.runFrame();m.takeAudio();}assert.notEqual(k.ram(m)[k.at+23],0x87);assert.ok(new Set(m.pixels).size>=2);});
 }

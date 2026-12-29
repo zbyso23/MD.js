@@ -51,7 +51,7 @@ static void screen(void){
 }
 static void begin(void){while(pending>=2);ready();}
 static u8 colours_;
-static void finish(u8 flash){ready();paint[paint_in++&3]=flash?palettes_flash[colours_]:palettes[colours_];B(15);B(0);__asm__ volatile("move.w #0x2700,%sr");pending++;__asm__ volatile("move.w #0x2000,%sr");}
+static void finish(u8 flash){ready();paint[paint_in++&3]=flash==2?palettes_dark[colours_]:flash?palettes_flash[colours_]:palettes[colours_];B(15);B(0);__asm__ volatile("move.w #0x2700,%sr");pending++;__asm__ volatile("move.w #0x2000,%sr");}
 extern void restart(void);
 static u16 elapsed(void){static u16 last;u16 n;if(again_)restart();while(ticks==last)if(again_)restart();n=ticks-last;last=ticks;return n>5?5:n;}
 /* ---- what waits in the cartridge */

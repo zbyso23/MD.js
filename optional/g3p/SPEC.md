@@ -321,6 +321,8 @@ Pravidla běží 50krát za sekundu. Na Dreamu se proto auta kreslí i mezi dvě
 - `sound.cjs`: spočítané efekty, hlas je espeak-ng.
 - **Scény:** v kartě je vždy jen to, co potřebuje titulní obrazovka nebo právě hraná mise. Při změně se assety zahodí a nahrají znovu. Na Amize jsou obrázky zabalené, rozbalí se až při nahrávání do karty (asi vteřina).
 - **Zbraně** se otevírají po misích: druhá přidá odrazový laser, třetí laser, nejvyšší úrovně přijdou od čtvrté, nova v páté.
+- **Speciální útoky bossů** se vždy ohlásí nápisem a dá se jim uhnout. Perla postaví z koulí zeď s mezerou a srdce zůstane chvíli nechráněné. Turbíny Titanu vtahují ponorku, zastavená netáhne. Drak proletí celý obraz tam, kde blikala čára. Lantern zhasne a pošle malá světla. SUB-86 a jádro pálí do dvou až tří z pěti drah, ostatní jsou bezpečné.
+- **Vlny nepřátel** jsou smíšené: každý třetí může být jiný druh (pátý údaj v `maps.cjs`) a každá mise začíná jinak. Bublinek je polovina, místo nich je ve vlnách o třetinu víc nepřátel.
 - V menu třikrát nahoru a třikrát dolů přidá řádek s cheaty a výběr mise.
 
 V emulátoru 50 obrázků za sekundu na 7800, na Amize kolem 48, při plné palbě méně.
