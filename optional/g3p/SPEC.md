@@ -276,9 +276,26 @@ Port pro cartridge je jen pro čtení, příkazy se proto posílají jako adresy
 
 Pravidla běží 50krát za sekundu. Na Dreamu se proto auta kreslí i mezi dvěma kroky, posunutá o jejich část. Kamera jede po hladké křivce přes tři dílky a dohání auto se zpožděním, auto má boční setrvačnost a pérování.
 
+### RACE SUB-87
+
+`demo/sub87/` je střílečka pro 7800 Dream (cartridge 512 KB) a Amigu 500 (disketa, 1 MB). Sestaví ji `node build.cjs`. Má pět misí.
+
+- `maps.cjs`: mapy všech pěti misí jako data a výpočet, že se dají proplout. `plan.cjs` je nakreslí.
+- `game.h`, `view.h`: pravidla a obraz, společné pro oba stroje, 50 kroků za sekundu. `dream.c` a `amiga.c` mají kartu, obraz a zvuk.
+- **Skála** se počítá po sloupcích 16 bodů a čeká v kartě ve 22 assetech dokola. Posun obrazu tak nic nekopíruje.
+- `art.cjs`: barvy, sprity, pozadí a povrch skal jako funkce bodu. `models.cjs`: ponorka, nepřátelé a věž, dohromady kolem 660 trojúhelníků.
+- `race.h`: závod uprostřed páté mise, pohled zezadu do tunelu. Díl tunelu je jeden seznam 16 trojúhelníků v kartě, zatáčky dělá matice, která ho zkosí od kruhu ke kruhu. Kreslí se odzadu, překážky a soupeř mezi díly.
+- `music.cjs`: takt trvá 80 kroků hry. První boss se otevírá v druhé půlce každých čtyř taktů své hudby, druhý, když se zastaví obě turbíny. Drakovi jde rozbít jen svítící článek venku z trubky. Dráhu počítá jen hlava, články čtou, kudy proplula. Ďas s lucernou drží odstup od ponorky, a tak se dá nalákat nad erupci, která mu rozbije krunýř. Poslední boss má tři životy; střely v druhém zastavují tři otáčivé kruhy s mezerou, počítá se úhel a vzdálenost.
+- `sound.cjs`: spočítané efekty, hlas je espeak-ng.
+- **Scény:** v kartě je vždy jen to, co potřebuje titulní obrazovka nebo právě hraná mise. Při změně se assety zahodí a nahrají znovu. Na Amize jsou obrázky zabalené, rozbalí se až při nahrávání do karty (asi vteřina).
+- **Zbraně** se otevírají po misích: druhá přidá odrazový laser, třetí laser, nejvyšší úrovně přijdou od čtvrté, nova v páté.
+- V menu třikrát nahoru a třikrát dolů přidá řádek s cheaty a výběr mise.
+
+V emulátoru 50 obrázků za sekundu na 7800, na Amize 23 až 29 při plné palbě.
+
 ### BOXER LEAGUE
 
-`demo/boxer/` je boxerská liga pro 7800 Dream, cartridge 512 KB. Sestaví ji `node build.cjs`.
+`demo/boxer/` je boxerská liga pro 7800 Dream (cartridge 512 KB), ST, STE a Amigu 500 (disketa, 1 MB RAM). Sestaví ji `node build.cjs`. Hra je v angličtině. Stroje mají jen `dream.c`, `st.c` a `amiga.c` s kartou, obrazem a zvukem.
 
 - `rules.h`: pravidla a síť soupeřů, čisté céčko bez stroje a bez desetinných čísel. Stejné sticky dají vždy stejný zápas, takže **replay** je jen záznam sticků a kamery můžou být jiné. Totéž céčko se překládá i na PC.
 - `train.c`: trénink sítě. 11 vstupů (náskok v energii a výdrži, únava, vzdálenost, co soupeř právě dělá), 12 výstupů (pět úderů, kryt, tři úhyby, pohyb), 132 osmibitových vah v `brain.json`. Vznikly výběrem z tisíců zápasů proti sobě, starším verzím a lidem s jedním zvykem.
@@ -289,7 +306,30 @@ Pravidla běží 50krát za sekundu. Na Dreamu se proto auta kreslí i mezi dvě
 - `sound.cjs`: vzorky pro ADPCM. POKEY hrají v menu hudbu a v hale šum publika.
 - Blesky při vyhlášení jsou nejvýš třikrát za sekundu, a to jen zesvětlením palety.
 
-V emulátoru 34 až 48 obrázků za sekundu, pravidla běží padesátkrát.
+- **ST** přehrává vzorky hlasitostí třetího hlasu YM2149 z časovače A, 6 269krát za sekundu. STE má DMA, Amiga Paulu a dva hlasy pro halu nebo hudbu.
+- **Kosti** se řadí podle pořadí z minulého obrazu, takže řazení skoro nic nestojí. Na Amize je adresa karty pořád v registru `a5`.
+- Kódy platí na všech strojích.
+
+| | 7800 Dream | ST a STE | Amiga 500 |
+|---|---:|---:|---:|
+| Obrázků za sekundu v zápase, 3. osoba | 34 až 40 | 20 | 24 |
+
+Pravidla běží všude padesátkrát za sekundu.
+
+#### 8 bitů (G3P V1)
+
+`demo/boxer8/` je tatáž liga pro C64, Atari XE a ZX Spectrum 48K: `node build.cjs [c64|xe|zx]`, potřebuje cc65 a sdcc. Assembler si bere ze STINY a při sestavení ho upraví (`parts.cjs`).
+
+- **V kartě** leží 87 póz po jedenácti kostech, dvě těla a čtyři hlavy (814 trojúhelníků), ring, tělocvična, řady barev i hotové panely. Procesor posílá na postavu jen pohled a dvojice `CALL` pro kosti. Celkem 57 KB z karty.
+- **Pravidla** (`rules8.h`) běží 25krát za sekundu v bajtech. Síť ze 16 bitů je předem vyčíslená pro třicet situací, devět vah se dál učí v zápase.
+- **V zápase** jsou přes obraz jen dva tenké proužky, čas až posledních deset sekund.
+- **Replay** po K.O. vychází ze zálohy stavu a sticků od té doby.
+- **C64** má jeden zabalený PRG (`crunch.cjs`, `c64first.s`). XE plní kartu už při nahrávání.
+- **ZX:** nahrávací obraz počítá `loading.cjs` (koule a kapsle, paprsky, rozptyl), `intro.s` ho kreslí od středu černobíle a pak zvenčí barví. Text drží v buňkách 8 × 8.
+
+| | C64 | Atari XE | ZX Spectrum |
+|---|---:|---:|---:|
+| Obrázků za sekundu v zápase, 3. osoba | 12 | 20 | 21 |
 
 ### Ověřit na skutečné Amize
 

@@ -24,8 +24,8 @@ def eight(page,url,label,var):
     f.wait_for_function(f"{var}.machine&&{var}.machine.g3p&&{var}.machine.g3p.stats.frames>60",timeout=60000)
     check(label+': demo runs with the card',f.evaluate(f"{var}.machine.g3p.code===0&&{var}.running"),f.evaluate(f"{var}.machine.g3p.stats.frames"))
     shot(f,'canvas',label.replace(' ','-'))
-    for game in ('STINY','SERPENTINA'):
-        f.locator('button',has_text='Hra '+game).first.click();f.wait_for_function(f"{var}.running&&{var}.machine&&{var}.machine.g3p&&{var}.machine.g3p.stats.frames>40",timeout=90000);check(label+': '+game+' runs',f.evaluate(f"{var}.machine.g3p.code===0"));shot(f,'canvas',label.replace(' ','-')+'-'+game.lower())
+    for game in ('STINY','SERPENTINA','BOXER LEAGUE'):
+        f.locator('button',has_text=game).first.click();f.wait_for_function(f"{var}.running&&{var}.machine&&{var}.machine.g3p&&{var}.machine.g3p.stats.frames>40",timeout=90000);check(label+': '+game+' runs',f.evaluate(f"{var}.machine.g3p.code===0"));shot(f,'canvas',label.replace(' ','-')+'-'+game.lower().replace(' ','-'))
     o=f.evaluate(f"async()=>{{const o=await {var}.snapshot();const n=o.card;await {var}.restore(o);return [n,!!{var}.machine.g3p,{var}.machine.g3p.stats.frames>30];}}");check(label+': snapshot keeps the card',o==['g3p',True,True],o)
     f.get_by_label('Rozšiřující konektor').select_option('');f.wait_for_function(f"{var}.machine&&!{var}.machine.g3p&&{var}.running",timeout=30000);check(label+': card out',True)
 def zx(page,url,label):
@@ -42,6 +42,7 @@ def zx(page,url,label):
         if n>=6:break
     page.wait_for_timeout(1500);check(label+': STINY from the tape',n>=6,n);shot(f,'.mdzx-canvas',label.replace(' ','-')+'-stiny')
     f.get_by_role('button',name='Hra SERPENTINA').click();page.wait_for_timeout(9000);n=seen();check(label+': SERPENTINA from the tape',n>=6,n);shot(f,'.mdzx-canvas',label.replace(' ','-')+'-serpentina')
+    f.get_by_role('button',name='BOXER LEAGUE').click();page.wait_for_timeout(12000);n=seen();check(label+': BOXER LEAGUE from the tape',n>=6,n);shot(f,'.mdzx-canvas',label.replace(' ','-')+'-boxer')
 def amiga(page,url,label):
     page.goto('about:blank');page.goto(url);f=frame(page,"typeof __amiga!=='undefined'&&!!__amiga.machine&&__amiga.running");check(label+': no card at first',f.evaluate("!__amiga.machine.g3p"))
     f.get_by_role('button',name='Hra STINY').click();f.wait_for_function("__amiga.machine&&__amiga.machine.g3p&&__amiga.machine.g3p.stats.frames>30",timeout=120000);f.locator('.m68-screen').click();page.keyboard.press('ControlRight',delay=200);page.wait_for_timeout(5000)
@@ -58,15 +59,24 @@ def deluxe(page,url,label,var,card,probe):
     page.goto('about:blank');page.goto(url);f=frame(page,f"typeof {var}!=='undefined'&&!!{var}.machine&&{var}.running")
     f.locator('button',has_text='DELUXE').first.click();f.wait_for_function(f"{var}.machine&&{var}.machine{card}&&{var}.machine{card}.stats.frames>20&&{var}.machine{probe}===9",timeout=120000);f.locator('.m68-screen').click();key='Space' if 'Dream' in label else 'ControlRight'
     page.keyboard.press(key,delay=250);page.wait_for_timeout(5500);page.keyboard.down('ArrowUp');page.wait_for_timeout(4500);check(label+': DELUXE drives',f.evaluate(f"{var}.machine{card}.code===0&&{var}.machine{probe}===1"),f.locator('.m68-lights').inner_text());shot(f,'canvas',label.replace(' ','-')+'-deluxe');page.keyboard.up('ArrowUp');f.get_by_label('Rozšiřující konektor').select_option('');f.wait_for_function(f"{var}.machine&&!{var}.machine{card}",timeout=30000) # the page remembers the card
+def sub87(page,url,label,var,card,probe):
+    page.goto('about:blank');page.goto(url);f=frame(page,f"typeof {var}!=='undefined'&&!!{var}.machine&&{var}.running")
+    f.locator('button',has_text='RACE SUB-87').first.click();f.wait_for_function(f"{var}.machine&&{var}.machine{card}&&{var}.machine{card}.stats.frames>20&&{var}.machine{probe}[23]===0x87",timeout=120000);f.locator('.m68-screen').click();shot(f,'canvas',label.replace(' ','-')+'-sub87')
+    page.keyboard.press('Space' if 'Dream' in label else 'ControlRight',delay=250);f.wait_for_function(f"{var}.machine{probe}[0]===1",timeout=20000);page.wait_for_timeout(3000);check(label+': RACE SUB-87',f.evaluate(f"{var}.machine{card}.code===0&&{var}.running"),f.locator('.m68-lights').inner_text());f.get_by_label('Rozšiřující konektor').select_option('');f.wait_for_function(f"{var}.machine&&!{var}.machine{card}",timeout=30000)
 def boxer(page,url,label):
     page.goto('about:blank');page.goto(url);f=frame(page,"typeof __a7800!=='undefined'&&!!__a7800.machine&&__a7800.running")
     f.locator('button',has_text='BOXER LEAGUE').first.click();f.wait_for_function("__a7800.machine&&__a7800.machine.dream.g3p&&__a7800.machine.dream.g3p.stats.frames>100",timeout=60000);f.locator('.m68-screen').click();shot(f,'canvas',label.replace(' ','-')+'-boxer')
     page.keyboard.press('Space',delay=200);f.wait_for_function("__a7800.machine.dream.ram[0x100]===1",timeout=20000);page.wait_for_timeout(700);page.keyboard.press('Space',delay=200);f.wait_for_function("__a7800.machine.dream.ram[0x100]===2",timeout=20000);check(label+': BOXER LEAGUE, the ladder',f.evaluate("__a7800.machine.dream.g3p.code===0&&__a7800.running"),f.locator('.m68-lights').inner_text());f.get_by_label('Rozšiřující konektor').select_option('');f.wait_for_function("__a7800.machine&&!__a7800.machine.dream.g3p",timeout=30000)
+def boxer_disk(page,url,label,var,probe):
+    page.goto('about:blank');page.goto(url);f=frame(page,f"typeof {var}!=='undefined'&&!!{var}.machine&&{var}.running")
+    f.locator('button',has_text='BOXER LEAGUE').first.click();f.wait_for_function(f"{var}.machine&&{var}.machine.g3p&&{var}.machine.g3p.stats.frames>20&&{var}.machine{probe}[7]===10",timeout=120000);f.locator('.m68-screen').click();shot(f,'canvas',label.replace(' ','-')+'-boxer')
+    page.keyboard.press('ControlRight',delay=250);f.wait_for_function(f"{var}.machine{probe}[0]===1",timeout=20000);check(label+': BOXER LEAGUE, choosing',f.evaluate(f"{var}.machine.g3p.code===0&&{var}.running"),f.locator('.m68-lights').inner_text());f.get_by_label('Rozšiřující konektor').select_option('');f.wait_for_function(f"{var}.machine&&!{var}.machine.g3p",timeout=30000)
 with sync_playwright() as p:
     b=p.chromium.launch(executable_path=EXE,args=['--autoplay-policy=no-user-gesture-required','--allow-file-access-from-files']);page=b.new_page(viewport={'width':1100,'height':950});page.on('pageerror',lambda e:errors.append(str(e)))
     base='file://'+str(ROOT)+'/';one=sys.argv[1] if len(sys.argv)>1 else base+'index-ultra.html'
     for kind,make in (('file',lambda q:base+q),('ultra',lambda q:one+'#'+q)):
-        eight(page,make('optional/c64/index.html'),kind+' C64','__c64');eight(page,make('optional/atari8/index.html'),kind+' XE','__xe');zx(page,make('zx-ultra.html'),kind+' ZX');amiga(page,make('optional/amiga/index.html'),kind+' Amiga');atari(page,make('optional/atari/index.html'),kind+' ST');dream(page,make('optional/a7800/index.html'),kind+' Dream');boxer(page,make('optional/a7800/index.html'),kind+' Dream')
+        eight(page,make('optional/c64/index.html'),kind+' C64','__c64');eight(page,make('optional/atari8/index.html'),kind+' XE','__xe');zx(page,make('zx-ultra.html'),kind+' ZX');amiga(page,make('optional/amiga/index.html'),kind+' Amiga');atari(page,make('optional/atari/index.html'),kind+' ST');dream(page,make('optional/a7800/index.html'),kind+' Dream');boxer(page,make('optional/a7800/index.html'),kind+' Dream');boxer_disk(page,make('optional/atari/index.html'),kind+' ST','__atari','.ram.subarray(0x600)');boxer_disk(page,make('optional/amiga/index.html'),kind+' Amiga','__amiga','.chip.subarray(0x110)')
+        sub87(page,make('optional/a7800/index.html'),kind+' Dream','__a7800','.dream.g3p','.dream.ram.subarray(0x100)');sub87(page,make('optional/amiga/index.html'),kind+' Amiga','__amiga','.g3p','.chip.subarray(0x110)')
         deluxe(page,make('optional/a7800/index.html'),kind+' Dream','__a7800','.dream.g3p','.dream.ram[0x100]');deluxe(page,make('optional/atari/index.html'),kind+' ST','__atari','.g3p','.ram[0x600]');deluxe(page,make('optional/amiga/index.html'),kind+' Amiga','__amiga','.g3p','.chip[0x110]')
     b.close()
 check('no page errors',not errors,errors[:3])

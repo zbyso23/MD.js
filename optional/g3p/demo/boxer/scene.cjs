@@ -6,6 +6,8 @@ const rgb=i=>[COLOURS[i]&255,COLOURS[i]>>8&255,COLOURS[i]>>16&255],far=(a,b)=>{c
 const K={black:0,dark:1,grey:2,light:3,maroon:5,red:6,brown:7,skin:9,navy:10,blue:11,green:13,yellow:14,white:15};
 const WANT={dark:[58,60,74],grey:[112,118,138],light:[178,188,206],maroon:[128,22,26],red:[222,46,40],brown:[134,76,42],skin:[246,186,136],navy:[24,40,122],blue:[70,130,232],green:[28,132,66],yellow:[250,208,62],white:[255,255,255]};
 const PALETTE=new Array(16).fill(0);for(const n in WANT)PALETTE[K[n]]=nearest(WANT[n]);
+/* the same colours in twelve bits for the ST and the Amiga */
+const twelve=(f=v=>v)=>{const o=new Array(16).fill(0);for(const n in WANT)o[K[n]]=WANT[n].reduce((a,v)=>a<<4|Math.round(f(v)/17),0);return o;},RGB=twelve(),RGB_FLASH=twelve(v=>255-(255-v)*.55);
 /* a photographer's flash: everything lighter for a moment */
 const FLASH=PALETTE.map(c=>c?(c&0xf0)|Math.min(15,(c&15)+4):0);
 const k=K,row=(...v)=>v.map(p=>Array.isArray(p)?p:[p,p]);
@@ -57,5 +59,5 @@ to=gym;
 {const l=list(),t=[];l.quad('grey',[-.12,0,0],[.12,0,0],[.12,1,0],[-.12,1,0]);B.loft(t,[{y:.8,x:.35},{y:1.7,x:1},{y:3.2,x:1.25},{y:4,x:.7}],8,'skin');l.round(t,232);put('SMALL',l);const p=list(),v=[];B.loft(v,[{y:-.7,x:4.6},{y:0,x:4.6}],10,'skin');p.round(v,240);for(const x of [-4,4])p.quad('dark',[x-.4,-.7,.3],[x+.4,-.7,.3],[x+.4,-30,.3],[x-.4,-30,.3]);put('PLATE',p);}
 {const l=list(),t=[];const wheel=(x,R)=>{for(let i=0;i<8;i++){const a=j=>[x,Math.sin(j*Math.PI/4)*R,Math.cos(j*Math.PI/4)*R];l.tri('dark',[x,0,0],a(i),a(i+1));const e=j=>[x+(x>0?.7:-.7),Math.sin(j*Math.PI/4)*R,Math.cos(j*Math.PI/4)*R];l.quad('grey',a(i),a(i+1),e(i+1),e(i));l.tri('maroon',[x+(x>0?.7:-.7),0,0],e(i),e(i+1));}};wheel(-7,2.7);wheel(-8,2.1);B.brick(t,-9.4,-.22,-.22,9.4,.22,.22,'skin');l.round(t,240);wheel(7,2.7);wheel(8,2.1);put('BAR',l);}
 while(blob.length&3)blob.push(0);while(gym.length&3)gym.push(0);
-module.exports={K,PALETTE,FLASH,SKINS,PAINTS,HAIRS,DARK,WHITE,FLAT,ROUND,parts,blob,gym,flat,rgb};
+module.exports={RGB,RGB_FLASH,K,PALETTE,FLASH,SKINS,PAINTS,HAIRS,DARK,WHITE,FLAT,ROUND,parts,blob,gym,flat,rgb};
 if(require.main===module){console.log(parts.map(p=>p.join(' ')).join('\n'),blob.length,gym.length,FLAT.length,PALETTE.map(v=>v.toString(16)).join(' '));for(const f of [0,1])console.log('tělo',f,B.body(f,0).map(p=>p.length).join(' '),B.packets(B.body(f,0).flat()).length);console.log('rozhodčí',B.packets(B.body(0,1).flat()).length,[0,1,2,3,4,5].map(i=>B.packets(B.head(i)).length));}

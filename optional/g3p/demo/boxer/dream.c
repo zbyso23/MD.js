@@ -76,10 +76,10 @@ static s16 widen(s16 d){d=mul(d,368)>>8;return d>127?127:d<-127?-127:d;}
 #include "rules.h"
 #include "draw.h"
 #include "game.h"
+#include "setup.h"
 static u8 mood_now(void){return mood;}
 void __attribute__((section(".text.start"))) start(void){
  s16 i;memset(&bss_from,0,&bss_to-&bss_from);for(i=0;i<8;i++)CON(0x2c)=0xb0;CON(0x283)=CON(0x283)|0x14;CON(0x282)=0;CONTROL=1;CONTROL=8;REG(16)=0;for(i=0;i<2;i++){volatile u8 *p=i?&RIGHT(0):&LEFT(0);p[30]=0;p[30]=3;p[16]=0x78;p[2]=0;p[10]=0;}quiet();
- screen();ready();upload(1,PERSON_SIZE*2,1);upload(2,PERSON_SIZE*2,1);upload(3,REF_SIZE*2,1);upload(4,HALL_SIZE*2,1);upload(5,354,8);upload(6,354,8);upload(7,354,8);upload(8,472,16);send_model(4,0,chunks+CHUNK_HALL,0);for(i=0;i<4;i++)send_model(5+i,0,chunks+CHUNK_FONT+i,0);
- for(i=0;i<FLATS;i++){ready();B(2);B(6);B(192+i);B(flats[i][0]);B(flats[i][1]);B(flats[i][2]);B(flats[i][3]);B(flats[i][4]);}for(i=0;i<16;i++){ready();B(2);B(6);B(232+i);B(rounds_[i][0]!=rounds_[i][1]);B(rounds_[i][0]);B(rounds_[i][1]);B(1);B(0);}
+ screen();card_ready();
  REG(14)=4;__asm__ volatile("move.w #0x2000,%sr");evening();
 }
