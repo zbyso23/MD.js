@@ -59,6 +59,10 @@ def deluxe(page,url,label,var,card,probe):
     page.goto('about:blank');page.goto(url);f=frame(page,f"typeof {var}!=='undefined'&&!!{var}.machine&&{var}.running")
     f.locator('button',has_text='DELUXE').first.click();f.wait_for_function(f"{var}.machine&&{var}.machine{card}&&{var}.machine{card}.stats.frames>20&&{var}.machine{probe}===9",timeout=120000);f.locator('.m68-screen').click();key='Space' if 'Dream' in label else 'ControlRight'
     page.keyboard.press(key,delay=250);page.wait_for_timeout(5500);page.keyboard.down('ArrowUp');page.wait_for_timeout(4500);check(label+': DELUXE drives',f.evaluate(f"{var}.machine{card}.code===0&&{var}.machine{probe}===1"),f.locator('.m68-lights').inner_text());shot(f,'canvas',label.replace(' ','-')+'-deluxe');page.keyboard.up('ArrowUp');f.get_by_label('Rozšiřující konektor').select_option('');f.wait_for_function(f"{var}.machine&&!{var}.machine{card}",timeout=30000) # the page remembers the card
+def sub87(page,url,label,var,card,probe):
+    page.goto('about:blank');page.goto(url);f=frame(page,f"typeof {var}!=='undefined'&&!!{var}.machine&&{var}.running")
+    f.locator('button',has_text='RACE SUB-87').first.click();f.wait_for_function(f"{var}.machine&&{var}.machine{card}&&{var}.machine{card}.stats.frames>20&&{var}.machine{probe}[23]===0x87",timeout=120000);f.locator('.m68-screen').click();shot(f,'canvas',label.replace(' ','-')+'-sub87')
+    page.keyboard.press('Space' if 'Dream' in label else 'ControlRight',delay=250);f.wait_for_function(f"{var}.machine{probe}[0]===1",timeout=20000);page.wait_for_timeout(3000);check(label+': RACE SUB-87',f.evaluate(f"{var}.machine{card}.code===0&&{var}.running"),f.locator('.m68-lights').inner_text());f.get_by_label('Rozšiřující konektor').select_option('');f.wait_for_function(f"{var}.machine&&!{var}.machine{card}",timeout=30000)
 def boxer(page,url,label):
     page.goto('about:blank');page.goto(url);f=frame(page,"typeof __a7800!=='undefined'&&!!__a7800.machine&&__a7800.running")
     f.locator('button',has_text='BOXER LEAGUE').first.click();f.wait_for_function("__a7800.machine&&__a7800.machine.dream.g3p&&__a7800.machine.dream.g3p.stats.frames>100",timeout=60000);f.locator('.m68-screen').click();shot(f,'canvas',label.replace(' ','-')+'-boxer')
@@ -72,6 +76,7 @@ with sync_playwright() as p:
     base='file://'+str(ROOT)+'/';one=sys.argv[1] if len(sys.argv)>1 else base+'index-ultra.html'
     for kind,make in (('file',lambda q:base+q),('ultra',lambda q:one+'#'+q)):
         eight(page,make('optional/c64/index.html'),kind+' C64','__c64');eight(page,make('optional/atari8/index.html'),kind+' XE','__xe');zx(page,make('zx-ultra.html'),kind+' ZX');amiga(page,make('optional/amiga/index.html'),kind+' Amiga');atari(page,make('optional/atari/index.html'),kind+' ST');dream(page,make('optional/a7800/index.html'),kind+' Dream');boxer(page,make('optional/a7800/index.html'),kind+' Dream');boxer_disk(page,make('optional/atari/index.html'),kind+' ST','__atari','.ram.subarray(0x600)');boxer_disk(page,make('optional/amiga/index.html'),kind+' Amiga','__amiga','.chip.subarray(0x110)')
+        sub87(page,make('optional/a7800/index.html'),kind+' Dream','__a7800','.dream.g3p','.dream.ram.subarray(0x100)');sub87(page,make('optional/amiga/index.html'),kind+' Amiga','__amiga','.g3p','.chip.subarray(0x110)')
         deluxe(page,make('optional/a7800/index.html'),kind+' Dream','__a7800','.dream.g3p','.dream.ram[0x100]');deluxe(page,make('optional/atari/index.html'),kind+' ST','__atari','.g3p','.ram[0x600]');deluxe(page,make('optional/amiga/index.html'),kind+' Amiga','__amiga','.g3p','.chip[0x110]')
     b.close()
 check('no page errors',not errors,errors[:3])

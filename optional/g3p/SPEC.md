@@ -276,6 +276,20 @@ Port pro cartridge je jen pro čtení, příkazy se proto posílají jako adresy
 
 Pravidla běží 50krát za sekundu. Na Dreamu se proto auta kreslí i mezi dvěma kroky, posunutá o jejich část. Kamera jede po hladké křivce přes tři dílky a dohání auto se zpožděním, auto má boční setrvačnost a pérování.
 
+### RACE SUB-87
+
+`demo/sub87/` je střílečka pro 7800 Dream (cartridge 512 KB) a Amigu 500 (disketa, 1 MB). Sestaví ji `node build.cjs`. Hotová je první mise z pěti.
+
+- `maps.cjs`: mapy všech pěti misí jako data a výpočet, že se dají proplout. `plan.cjs` je nakreslí.
+- `game.h`, `view.h`: pravidla a obraz, společné pro oba stroje, 50 kroků za sekundu. `dream.c` a `amiga.c` mají kartu, obraz a zvuk.
+- **Skála** se počítá po sloupcích 16 bodů a čeká v kartě ve 22 assetech dokola. Posun obrazu tak nic nekopíruje.
+- `art.cjs`: barvy, sprity, pozadí a povrch skal jako funkce bodu. `models.cjs`: ponorka, nepřátelé a věž, dohromady kolem 660 trojúhelníků.
+- `music.cjs`: takt trvá 80 kroků hry. Boss se otevírá ve čtvrtém taktu své hudby.
+- `sound.cjs`: spočítané efekty, hlas je espeak-ng.
+- V menu třikrát nahoru a třikrát dolů přidá řádek s cheaty.
+
+V emulátoru 50 obrázků za sekundu na 7800, na Amize 24 až 29 při plné palbě.
+
 ### BOXER LEAGUE
 
 `demo/boxer/` je boxerská liga pro 7800 Dream (cartridge 512 KB), ST, STE a Amigu 500 (disketa, 1 MB RAM). Sestaví ji `node build.cjs`. Hra je v angličtině. Stroje mají jen `dream.c`, `st.c` a `amiga.c` s kartou, obrazem a zvukem.
