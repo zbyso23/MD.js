@@ -6,7 +6,8 @@ const table=(n,f)=>Array.from({length:n},(_,i)=>f(i)),clamp=(v,a=0,b=1)=>Math.ma
 const rgb=i=>[COLOURS[i]&255,COLOURS[i]>>8&255,COLOURS[i]>>16&255],far_=(a,b)=>{const r=a[0]-b[0],g=a[1]-b[1],l=a[2]-b[2],m=(a[0]+b[0])/2;return (2+m/256)*r*r+4*g*g+(2+(255-m)/256)*l*l;},nearest=p=>{let b=1,e=1e9;for(let i=1;i<256;i++){const d=far_(p,rgb(i));if(d<e){e=d;b=i;}}return b;};
 /* 0 black, 4 the key; 1-3 water, 5-7 rock change with the mission */
 const FIXED={9:[50,58,84],10:[122,138,166],11:[246,250,255],13:[218,40,40],14:[255,198,52],15:[70,230,240]};
-const WATER=[{1:[8,34,70],2:[16,78,118],3:[70,156,178],5:[46,38,46],6:[108,90,74],7:[186,164,120]}];
+const WATER=[{1:[8,34,70],2:[16,78,118],3:[70,156,178],5:[46,38,46],6:[108,90,74],7:[186,164,120]},
+ {1:[10,40,40],2:[22,90,74],3:[112,176,122],5:[56,32,30],6:[136,74,48],7:[222,142,84]}];
 const palettes=WATER.map(w=>{const c={...w,...FIXED};return {dream:table(16,i=>c[i]?nearest(c[i]):0),amiga:table(16,i=>c[i]?c[i].reduce((a,v)=>a<<4|Math.round(v/17),0):0)};});
 /* ---- dots */
 const B8=table(64,i=>{let v=0,x=i&7,y=i>>3;for(let b=0;b<3;b++){v=v<<2|((x^y)&1)<<1|y&1;x>>=1;y>>=1;}return v;}).map((_,i)=>{const M=[[0,32,8,40,2,34,10,42],[48,16,56,24,50,18,58,26],[12,44,4,36,14,46,6,38],[60,28,52,20,62,30,54,22],[3,35,11,43,1,33,9,41],[51,19,59,27,49,17,57,25],[15,47,7,39,13,45,5,37],[63,31,55,23,61,29,53,21]];return M[i>>3][i&7]/64;});
@@ -15,13 +16,14 @@ const R={steel:[0,9,10,11],pearl:[0,9,10,11,11],hot:[0,13,14,11],fire:[13,14,11]
 const L=[-.5,-.68,-.54];
 /* a ball: light from above, shine, a rim of light from the water below */
 const ball=(x,y,r,ramp,o={})=>{const d=Math.hypot(x,y)/r;if(d>1)return null;const n=[x/r,y/r,-Math.sqrt(1-d*d)],l=clamp(n[0]*L[0]+n[1]*L[1]+n[2]*L[2]),h=clamp(n[0]*-.35+n[1]*-.52+n[2]*-.78)**(o.shine||26),rim=clamp(n[1]*.7+n[0]*.5-.25)*.45*(o.rim??1);return clamp(.07+.72*l+h*.7+rim*(1-l)+(o.add||0));};
-const S=[],sprite=(name,w,h,f)=>S.push({name,w,h,f});
+/* group 1 is only in the card with the first keeper */
+const S=[],sprite=(name,w,h,f,g=0)=>S.push({name,w,h,f,g});
 for(const [i,r] of [5,7,9,11,13].entries()){sprite('ORB'+i,r*2+2&~1,r*2+1,(x,y,X,Y)=>{const v=ball(x,y,r,0);return v===null?null:pick(R.steel,v,X,Y);});}
 for(const [i,r] of [5,7,9,11,13].entries()){sprite('HOT'+i,r*2+2&~1,r*2+1,(x,y,X,Y)=>{const v=ball(x,y,r,0);return v===null?null:pick(R.hot,v,X,Y);});}
 /* the heart of the pearl: shut like a lens, then an eye */
 const heart=(open,hurt)=>(x,y,X,Y)=>{const r=27,d=Math.hypot(x,y);if(d>r)return null;const v=ball(x,y,r,0,{shine:18}),a=Math.atan2(y,x);if(d>21){return pick(R.pearl,v*(Math.floor(a*8/Math.PI+16)%2?.75:1),X,Y);}if(!open){const k=Math.sin(a*3+d*.16),seam=Math.abs(k)<.13;return seam?0:pick(R.pearl,v*.95+k*.12+.06,X,Y);}
  const e=Math.hypot(x+5,y);if(e<5)return hurt?13:0;if(e<12)return pick(hurt?[14,11]:R.hot,.95-e/16+(Math.sin(Math.atan2(y,x+5)*11)*.09),X,Y);return pick(hurt?[13,14,11]:[13,14,14,11],1-(d-10)/14,X,Y);};
-sprite('CORE_SHUT',56,55,heart(0,0));sprite('CORE_OPEN',56,55,heart(1,0));sprite('CORE_HURT',56,55,heart(1,1));
+sprite('CORE_SHUT',56,55,heart(0,0),1);sprite('CORE_OPEN',56,55,heart(1,0),1);sprite('CORE_HURT',56,55,heart(1,1),1);
 for(let f=0;f<2;f++)sprite('MINE'+f,24,23,(x,y,X,Y)=>{const v=ball(x,y,7.5,0);if(v!==null)return Math.hypot(x+1,y+1)<2.6?(f?14:13):pick(R.steel,v*.8,X,Y);const a=Math.atan2(y,x)+f*Math.PI/8,k=Math.round(a/(Math.PI/4))*Math.PI/4,d=Math.hypot(x,y);return Math.abs(Math.sin(a-k))*d<1.6-(d-7)*.13&&d<11.4?(d>9.5?11:10):null;});
 for(let f=0;f<3;f++)sprite('JELLY'+f,26,30,(x,y,X,Y)=>{const w=[12,10.5,9][f],h=[8,10,11][f],q=y+4;if(q<=2&&q>-h){const d=(x/w)**2+(q/h)**2;if(d<1){return pick([13,13,14,11],.25+.7*clamp(1-d)*(.6+.4*Math.cos(x*.9))+(q<-h*.5&&x<0?.25:0),X,Y);}}if(q>1&&q<18-f*1.5){for(const k of [-7,-2.5,2.5,7])if(Math.abs(x-k*w/12-Math.sin(q*.5+f*2.1+k)*1.8)<.9)return (X+Y)&1?14:13;}return null;});
 sprite('CAPSULE',22,21,(x,y,X,Y)=>{const d=Math.hypot(x,y);if(d>10.4)return null;if(d>8)return pick([9,10,11],.5-.5*(x+y)/14,X,Y);return x*x/40+(y+4)**2/9<.35&&y<-4?15:1;});
@@ -55,14 +57,23 @@ const small=(ink,shadow)=>(c,x,y)=>{const on=(a,b)=>a>=0&&a<5&&b>=0&&b<7&&!!(FON
 /* render: k 1 for 320 points, 2 for 160 */
 const draw=(w,h,k,f)=>{const W=Math.ceil(w/k),p=new Uint8Array(W*h);for(let y=0;y<h;y++)for(let x=0;x<W;x++){const v=f(x*k+(k-1)/2-w/2+.5,y-h/2+.5,x,y);p[y*W+x]=v===null||v===undefined?4:v;}return {W,h,p};},pack=(p,W)=>{const o=[];for(let i=0;i<p.length;i+=W)for(let x=0;x<W;x+=2)o.push(p[i+x]<<4|(x+1<W?p[i+x+1]:4));return o;};
 /* sprites on shelves of one sheet */
-function sheet(k){const W=256/k,list=S.map((s,i)=>({...s,i,...draw(s.w,s.h,k,s.f)})),order=[...list].sort((a,b)=>b.h-a.h);let x=0,y=0,row=0;for(const s of order){if(x+s.W>W){y+=row;x=row=0;}s.x=x;s.y=y;x+=s.W+1&~1;row=Math.max(row,s.h);}const H=y+row,p=new Uint8Array(W*H).fill(4);for(const s of list)for(let j=0;j<s.h;j++)for(let i=0;i<s.W;i++)p[(s.y+j)*W+s.x+i]=s.p[j*s.W+i];return {W,H,data:pack(p,W),list:list.map(s=>[s.x,s.y,s.W,s.h]),p};}
+function sheet(k,g=0){const W=(g?192:256)/k,list=S.filter(s=>s.g===g).map((s,i)=>({...s,i,...draw(s.w,s.h,k,s.f)})),order=[...list].sort((a,b)=>b.h-a.h);let x=0,y=0,row=0;for(const s of order){if(x+s.W>W){y+=row;x=row=0;}s.x=x;s.y=y;x+=s.W+1&~1;row=Math.max(row,s.h);}const H=y+row,p=new Uint8Array(W*H).fill(4);for(const s of list)for(let j=0;j<s.h;j++)for(let i=0;i<s.W;i++)p[(s.y+j)*W+s.x+i]=s.p[j*s.W+i];return {W,H,data:pack(p,W),list:Object.fromEntries(list.map(s=>[s.name,[s.x,s.y,s.W,s.h]])),p};}
 /* ---- the harbour: light falls from the surface, a drowned town far away. Both repeat after 320 points */
 const TAU=2*Math.PI,wrap=(f,x)=>f(x*TAU/320);
 const back=[(x,y,X,Y)=>{const d=y/176,a=x+y*.62,ray=.5+.5*wrap(q=>Math.sin(q*5+1)+.6*Math.sin(q*9+2.2)+.4*Math.sin(q*14),a),l=clamp(.98-d*1.02)*.82+ray*.2*(1-d)**1.3+(fog((x%320)*.0125*2,y*.04)-.5)*.12*0;return pick(R.water,l,X,Y);}];
 const town=table(26,i=>({x:hash(i,1)*320,w:14+hash(i,2)*24,h:22+hash(i,3)*56*(.45+.55*Math.abs(Math.sin(i))),k:Math.floor(hash(i,4)*4)}));
+back.push((x,y,X,Y)=>{ /* green water full of silt, light only through a hole high above */
+ const d=y/176,ray=.5+.5*wrap(q=>Math.sin(q*3+1)+.5*Math.sin(q*7+2),x+y*.35),silt=.5+.5*wrap(q=>Math.sin(q*4+y*.05)*Math.sin(q*9-y*.03),x);return pick(R.water,clamp(.8-d*.95)*.75+ray*.2*(1-d)**1.4+silt*.1*(1-d*.6),X,Y);});
+/* ships that went down: ribs, a hull with portholes, funnels, a leaning mast */
+const wreck=(x,y,X,Y)=>{const h=96-y;for(const s of [-320,0,320]){const u=x-s;
+  for(let i=0;i<7;i++){const c=20+i*13+Math.pow(h/62,2)*7,t=58-Math.abs(i-3)*5;if(h<t&&h>8&&Math.abs(u-c)<2.6-h*.018)return u<c?2:1;}if(h>8&&h<16&&u>12&&u<112)return h>14?2:1;
+  if(u>136&&u<300){const v=u-136,deck=46+v*.06,bow=v<34?(34-v)*.9:0;if(h<deck-bow*.4&&h>8+bow){if(h>deck-bow*.4-2)return 3;const px=(v%13)-6.5,py=h-30;if(Math.hypot(px,py)<2.6&&v>38)return hash(Math.floor(v/13),7)>.72?14:0;if(Math.abs(h-20)<1)return 2;return pick([1,0],.1+(1-h/deck)*.6,X,Y);}
+   if(h>=deck&&h<deck+11&&v>58&&v<136)return h>deck+9?2:((v%8<4&&h>deck+3&&h<deck+7)?0:1);for(const f of [72,94,116]){const w=v-f-(h-deck)*.16;if(h>=deck+11&&h<deck+31&&Math.abs(w)<5.5)return h>deck+25?0:h>deck+20?2:w<-2.5?2:1;}if(v>28&&v<48&&Math.abs(v-34-(h-deck)*.22)<1.1&&h<deck+40&&h>=deck)return 2;}}
+ const hill=8+3*Math.sin(x*TAU/320*3)+3*Math.sin(x*TAU/320*7+1);if(h<hill)return h>hill-1.5?2:pick([1,0],1-h/hill*.7,X,Y);return null;};
 const middle=[(x,y,X,Y)=>{ // 96 high, the bottom is the bottom of the picture
  let best=null;for(const [i,b] of town.entries())for(const s of [-320,0,320]){const u=x-b.x-s;if(u<0||u>=b.w)continue;const top=96-14-b.h,v=y-top;if(v<0){if(b.k===1&&Math.abs(u-b.w/2)<1.2&&v>-14)best=1;if(b.k===2&&u<3&&v>-6)best=1;continue;}const e=u<2||v<2?2:0,wx=Math.floor(u/5),wy=Math.floor(v/7),lit=hash(wx+i*13,wy+i*7);if(b.k===3&&v<b.w*.25&&Math.abs(u-b.w/2)>v*2)continue;best=e?2:u%5>1.5&&u%5<4&&v%7>2&&v%7<5&&u<b.w-2?(lit>.86?14:lit>.74?15:0):1;}
  const hill=96-13-5*Math.sin(x*TAU/320*2+1)-4*Math.sin(x*TAU/320*5);if(y>hill)return y<hill+1.5?2:pick([1,0],clamp((y-hill)/18),X,Y);return best;}];
+middle.push(wreck);
 /* ---- rock: 64 x 64 heights and a table from (distance from the surface, height) to a colour */
 const seam=(x,y)=>{let a=9,b=9;for(let j=-1;j<=1;j++)for(let i=-1;i<=1;i++){const cx=Math.floor(x/13)+i,cy=Math.floor(y/10.7)+j,mx=(cx%5+5)%5,my=(cy%6+6)%6,px=(cx+.15+.7*hash(mx,my+40))*12.8,py=(cy+.15+.7*hash(mx+9,my))*10.667,d=Math.hypot((x-px)/13,(y-py)/10.7);if(d<a){b=a;a=d;}else if(d<b)b=d;}return b-a;};
 const rockTex=k=>{const o=[];for(let y=0;y<64;y++)for(let x=0;x<64/k;x++){const X=x*k+(k-1)/2,e=seam(X*64/65,y),n=.55*Math.min(1,e*3.2)+.3*fog((X&63)*.16,y*.16)+.12*hash(x,y)+(((X*.3+y*.8)%9)/9)*.06;o.push(clamp(Math.floor(n*8.3),0,7));}return o;};
@@ -70,6 +81,6 @@ const ground=table(16,d=>table(8,t=>{const v=(d<1?1.1:d<3?.92:d<6?.72:d<10?.55:.
 /* a plate of steel 32 x 32: frame, rivets, a warning strip */
 const plate=k=>{const o=[];for(let y=0;y<32;y++)for(let x=0;x<32/k;x++){const X=x*k,s=y>=13&&y<19;let c=((X*7+y*3)%11<1)?9:10;if(X<2||y<1)c=11;else if(X>=30||y>=31)c=0;else if(X<4||y<2)c=10;else if((X>=4&&X<7||X>=25&&X<28)&&(y>3&&y<6||y>25&&y<28))c=y&1?11:9;else if(s)c=((X+y)>>2)&1?14:0;else if(y>7&&y<11||y>21&&y<25)c=9;o.push(c);}return o;};
 module.exports={palettes,sheet,draw,pack,back,middle,rockTex,ground,roof,plate,small,FONT,R,pick,table,clamp,SPRITES:S,nearest,rgb,WATER,FIXED,B8,hash};
-if(require.main===module){const {execFileSync}=require('child_process'),fs=require('fs'),C=i=>({...WATER[0],...FIXED}[i]||(i===4?[60,0,60]:[0,0,0])),k=+process.argv[3]||1,s=sheet(k),W=320,H=176+100+64+s.H,b=Buffer.alloc(W*H*3),put=(x,y,c)=>{if(x<W)b.set(C(c),(y*W+x)*3);};const bg=draw(320,176,k,(x,y,X,Y)=>back[0](x+160,y+88,X,Y)),md=draw(320,96,k,(x,y,X,Y)=>middle[0](x+160,y+48,X,Y));
+if(require.main===module){const {execFileSync}=require('child_process'),fs=require('fs'),mi=+process.argv[4]||0,C=i=>({...WATER[mi],...FIXED}[i]||(i===4?[60,0,60]:[0,0,0])),k=+process.argv[3]||1,s=sheet(k),W=320,H=176+100+64+s.H,b=Buffer.alloc(W*H*3),put=(x,y,c)=>{if(x<W)b.set(C(c),(y*W+x)*3);};const bg=draw(320,176,k,(x,y,X,Y)=>back[mi](x+160,y+88,X,Y)),md=draw(320,96,k,(x,y,X,Y)=>middle[mi](x+160,y+48,X,Y));
  for(let y=0;y<176;y++)for(let x=0;x<W;x++){let c=bg.p[y*bg.W+Math.floor(x/k)];if(y>=80){const m=md.p[(y-80)*md.W+Math.floor(x/k)];if(m!==4)c=m;}put(x,y,c);}const t=rockTex(k),pl=plate(k);for(let y=0;y<64;y++)for(let x=0;x<W;x++){const X=Math.floor(x/k);put(x,176+y,x<128?ground[Math.min(15,y)*8+t[y*64/k+X%(64/k)]]:x<224?roof[Math.min(15,63-y)*8+t[y*64/k+X%(64/k)]]:pl[(y&31)*32/k+X%(32/k)]);}
  for(let y=0;y<s.H;y++)for(let x=0;x<256;x++)put(x,276+y,s.p[y*s.W+Math.floor(x/k)]);fs.writeFileSync('/tmp/x.ppm',Buffer.concat([Buffer.from(`P6 ${W} ${H} 255\n`),b]));execFileSync('convert',['/tmp/x.ppm','-scale','300%',process.argv[2]]);console.log('sheet',s.W,s.H,s.data.length,palettes[0].dream.map(v=>v.toString(16)).join(' '));}

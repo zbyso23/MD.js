@@ -60,7 +60,8 @@ static void __attribute__((interrupt)) blank(void){
  if(pause){RG(0xa8)=RG(0xb8)=0;return;}ticks++;tune();
 }
 static void begin(void){while(pending>=2);ready();B(0x20);B(4);{u32 a=next?VIEW1:VIEW0;W(a);W(a>>16);}}
-static void finish(u8 flash){paint[next]=flash?palette_flash:palette;next^=1;ready();B(15);B(0);__asm__ volatile("move.w #0x2700,%sr");pending++;__asm__ volatile("move.w #0x2000,%sr");}
+static u8 colours_;
+static void finish(u8 flash){paint[next]=flash?palettes_flash[colours_]:palettes[colours_];next^=1;ready();B(15);B(0);__asm__ volatile("move.w #0x2700,%sr");pending++;__asm__ volatile("move.w #0x2000,%sr");}
 static u16 elapsed(void){static u16 last;u16 n;while(ticks==last);n=ticks-last;last=ticks;return n>5?5:n;}
 static void note(s16 y,const char *s){s16 n=0,x,r;while(s[n])n++;for(x=20-(n>>1);*s;s++,x++)for(r=0;r<8;r++)((u8*)VIEW0)[mul(y+r,40)+x]=font8[((*s-32)<<3)+r];}
 static u8 sticks(void){return stick[0];}
@@ -73,7 +74,7 @@ static void load_sheet(const struct sheet *s){u16 at=0,size=((s->w+1)>>1)*s->h;u
 #include "view.h"
 void __attribute__((section(".text.start"))) start(void){
  s16 i;RG(0x9a)=0x7fff;RG(0x9c)=0x7fff;RG(0x96)=0x7fff;memset(&__bss_from,0,(u32)&__bss_to-(u32)&__bss_from);card=*(volatile u8**)0x100;
- memset((void*)VIEW0,0,0x12800);*(u32*)0x7a700=0;paint[0]=paint[1]=palette;build_copper();turn_to(0);*(volatile u8*)0xbfe201&=0x3f;*(volatile u32*)0x6c=(u32)blank;RL(0x80)=(u32)COP;RG(0x88)=0;
+ memset((void*)VIEW0,0,0x12800);*(u32*)0x7a700=0;paint[0]=paint[1]=palettes[0];build_copper();turn_to(0);*(volatile u8*)0xbfe201&=0x3f;*(volatile u32*)0x6c=(u32)blank;RL(0x80)=(u32)COP;RG(0x88)=0;
  for(i=0;i<4;i++)RG(0xa8+i*16)=0;RG(0x9e)=0x00ff;RG(0x34)=0xc000;RG(0x96)=0x83c0;
  if(!card){note(96,"THIS GAME NEEDS THE CARD G3P V2");RG(0x9a)=0xc020;__asm__ volatile("move.w #0x2000,%sr");for(;;);}
  CONTROL=1;PROFILE=0x12;CONTROL=8;send_all();shown=1;RG(0x9a)=0xc020;__asm__ volatile("move.w #0x2000,%sr");evening();

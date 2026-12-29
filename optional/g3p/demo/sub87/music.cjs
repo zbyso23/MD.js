@@ -1,7 +1,7 @@
 'use strict';
 /* RACE SUB-87: music. A song is a row of bars of sixteen steps, a step is a fiftieth of a second five times, so a bar lasts 80 steps of the game: the keepers open by it. Voices: lead, arpeggio, bass, drums. GPL-3.0-only. */
 const N=v=>({C:0,'C#':1,D:2,'D#':3,E:4,F:5,'F#':6,G:7,'G#':8,A:9,'A#':10,B:11})[v.slice(0,-1)]+12*v.slice(-1)+1;
-const CH={Em:[4,7,11],Am:[9,0,4],Bm:[11,2,6],C:[0,4,7],D:[2,6,9],G:[7,11,2],B:[11,3,6],F:[5,9,0],Dm:[2,5,9],E:[4,8,11],Fd:[5,8,11],Cm:[0,3,7]};
+const CH={Em:[4,7,11],Am:[9,0,4],Bm:[11,2,6],C:[0,4,7],D:[2,6,9],G:[7,11,2],B:[11,3,6],F:[5,9,0],Dm:[2,5,9],E:[4,8,11],Fd:[5,8,11],Cm:[0,3,7],As:[10,2,5],Gs:[8,0,3],A:[9,1,4]};
 const line=s=>{const v=s.trim().split(/\s+/).map(t=>t==='-'?0:t==='.'?255:N(t));if(v.length!==16)throw new Error('takt '+v.length+': '+s);return v;};
 /* arp: which tone of the chord in which octave; bass: distance from the root, x is silence; drums: k kick, s snare, h hat, o open hat */
 const ARP={run:'0123210123212321',up:'0120120120120121',pulse:'0-1-2-1-0-1-2-3-',wide:'0---1---2---3---',stab:'0-00-0--0-00-0-0',none:'----------------'},BASS={gallop:'0-000-000-000-7c',eight:'0-0-0-0-0-0-7-c-',drive:'00c000c000c07ac0',long:'0.......0...7...',hunt:'0--0--0-1--1--0-',pound:'0-0-c-0-0-0-c-7-'},DRUM={race:'k-h-s-h-k-k-s-ho',fast:'k-hks-h-k-hks-hs',half:'k-------s-----h-',hunt:'k--k--h-s--k--h-',open:'k-s-k-s-k-s-kssss'.slice(0,16),none:'----------------'};
@@ -14,6 +14,12 @@ const R_='- - - - - - - - - - - - - - - -',S={};
 {const H=['E4 . - E4 F4 . - E4 G4 . F4 . E4 . . .','E4 . - E4 F4 . - G4 A#4 . A4 . F4 . . .','E5 . D5 . C5 . B4 . A#4 . B4 . C5 . F5 .'],K=['B5 - B5 - G#5 - E5 - G#5 - B5 - E6 . G#6 .','E6 . B5 . G#5 . B5 . E6 . G#6 . B6 . . .'];
  const four=(v,k,arp,drum)=>[bar('Em',v?'E5 - F5 - E5 - D5 - E5 - F5 - G5 - F5 -':H[0],arp,'hunt',drum,3),bar('Em',v?'E5 - F5 - E5 - D5 - C5 - A#4 - B4 - D5 -':H[1],arp,'hunt',drum,3),bar('Fd',H[2],'run','hunt','hunt',4),bar('E',K[k],'up','pound','open',5)];S.BOSS1=[...four(0,0,'none','hunt'),...four(1,1,'pulse','hunt'),...four(0,1,'pulse','fast'),...four(1,0,'run','fast')];}
 {const T=['E5 . . . . . . . G5 . . . F#5 . . .','D5 . . . . . . . . . . . B4 . . .','C5 . . . . . . . E5 . . . D5 . . .','B4 . . . . . . . . . . . . . . .','E5 . . . . . . . G5 . . . B5 . . .','A5 . . . . . . . F#5 . . . D5 . . .','G5 . . . . . F#5 . E5 . . . C5 . . .','D#5 . . . . . . . F#5 . . . B5 . . .'],c=['Em','Bm','C','G','Em','D','C','B'];S.TITLE=[...c.map((q,i)=>bar(q,R_,'pulse','long','none')),...c.map((q,i)=>bar(q,T[i],'pulse','long','half'))];}
-const list=['TITLE','HARBOUR','BOSS1'];
+/* the graveyard of ships: D minor, slow steps of a giant, bells of a drowned church */
+{const A=['D5 . . . . . F5 . E5 . . . D5 . . .','A#4 . . . . . D5 . C5 . . . A4 . . .','G5 . . . . . F5 . E5 . . . C5 . . .','D5 . . . . . . . - - - - A4 - C5 -'],B2=['F5 . - F5 E5 . D5 . A5 . . . G5 . F5 .','E5 . - E5 D5 . C5 . G5 . . . F5 . E5 .','D5 . - D5 F5 . A5 . D6 . . . C6 . A#5 .','A5 . . . . . G5 . E5 . . . C#5 . . .'],c=['Dm','As','C','Dm'],d=['Dm','C','As','A'];
+ S.GRAVEYARD=[...c.map((q,i)=>bar(q,R_,'wide','hunt',i<2?'none':'half')),...c.map((q,i)=>bar(q,A[i],'wide','hunt','hunt')),...c.map((q,i)=>bar(q,A[i],'run','eight','hunt')),...d.map((q,i)=>bar(q,B2[i],'pulse','gallop','race')),...d.map((q,i)=>bar(q,B2[i],'up','drive','race')),...c.map((q,i)=>bar(q,['D6 - - - A5 - - - F5 - - - D5 - - -','A#5 - - - F5 - - - D5 - - - A#4 - - -','C6 - - - G5 - - - E5 - - - C5 - - -','D6 . . . . . . . . . . . - - - -'][i],'stab','pound','half'))];}
+/* TITAN: a machine in C minor, engines in the bass */
+{const A=['C5 - C5 C5 - C5 - D#5 - C5 - A#4 C5 - - -','C5 - C5 C5 - C5 - D#5 - F5 - D#5 F#5 . F5 .','G5 . . D#5 . . C5 . G#5 . . G5 . . D#5 .','F5 . . D5 . . A#4 . B4 . . D5 . . G5 .'],B2=['G5 . F#5 . G5 . C6 . . . A#5 . G5 . D#5 .','G#5 . G5 . G#5 . C6 . . . D#6 . C6 . G#5 .','F5 . E5 . F5 . A#5 . . . G#5 . F5 . D5 .','G5 . . . B5 . . . D6 . . . G6 . . .'];
+ S.BOSS2=[...['Cm','Cm','Cm','G'].map((q,i)=>bar(q,A[i],'none','drive','hunt')),...['Cm','Cm','Gs','G'].map((q,i)=>bar(q,A[i],'pulse','drive','race')),...['Cm','Gs','As','G'].map((q,i)=>bar(q,B2[i],'run','drive','fast')),...['Cm','Gs','As','G'].map((q,i)=>bar(q,B2[i],'up','pound','fast'))];}
+const list=['TITLE','HARBOUR','GRAVEYARD','BOSS1','BOSS2'];
 module.exports={songs:list.map(n=>({name:n,steps:S[n].flat()})),N};
 if(require.main===module)for(const s of module.exports.songs)console.log(s.name,s.steps.length/16,'taktů');
