@@ -3,7 +3,7 @@ enum{TITLE,SELECT,LADDER,GYMROOM,VERSUS,BOUT,CORNER,WINNER,REPLAY,CODE,ENTER,CHA
 static u8 state,old,edge,rounds5,view_choice,career,trainings,phase_seen,said_c;static u16 clock_;static s16 said_time;static char said[24];
 static struct career{u8 person,paint,stat[4],rank;u16 wins,losses;}C;
 static struct person me,foe;static u8 foe_level;
-static void probe(void){volatile u8 *p=(volatile u8*)PROBE;p[0]=state;p[1]=T.phase;p[2]=T.round;p[3]=T.b[0].hp>>3;p[4]=T.b[1].hp>>3;p[5]=T.b[0].move;p[6]=T.b[1].move;p[7]=C.rank;p[8]=T.winner;p[9]=T.count;p[10]=trainings;p[11]=C.stat[0];p[12]=C.stat[1];p[13]=C.stat[2];p[14]=C.stat[3];p[15]=mood;}
+static void probe(void){volatile u8 *p=(volatile u8*)PROBE;p[0]=state;p[1]=T.phase;p[2]=T.round;p[3]=T.b[0].hp>>3;p[4]=T.b[1].hp>>3;p[5]=T.b[0].move;p[6]=T.b[1].move;p[7]=C.rank;p[8]=T.winner;p[9]=T.count;p[10]=trainings;p[11]=C.stat[0];p[12]=C.stat[1];p[13]=C.stat[2];p[14]=C.stat[3];p[15]=mood;p[16]=P[2].x>>8;p[17]=P[2].z>>8;p[18]=T.b[0].x>>8;p[19]=T.b[0].z>>8;p[20]=T.b[1].x>>8;p[21]=T.b[1].z>>8;}
 /* sticks of a menu: new presses only */
 static u8 menu(void){u8 s=stick[0];edge=s&~old;old=s;if(edge&15)effect(TICK_,30);return edge;}
 static void say(const char *s,u8 c,s16 time){u8 i=0;while(s[i]&&i<23){said[i]=s[i];i++;}said[i]=0;said_c=c;said_time=time;}
@@ -37,13 +37,33 @@ static void film(u8 v){
 }
 /* ---- a bout: people follow the rules */
 static u8 REC[11000];static u16 rec_n,rec_at;static u8 rec_run,replaying,rate_;static struct bout START,KEEP[3];static s16 LEARNED0[20],KNOWN[20],KEPT_L[3][20];static u16 KEPT_AT[3];static u8 KEPT_RUN[3],kept,cuts_n,cut_at;static struct{u16 t;u8 v;}cuts[100];static u16 step_;
-static s16 ref_side=1;
-static void referee(void){
- struct actor *f=P+2;s16 x,z,tx,tz,a,d,m0=(T.b[0].x>>1)+(T.b[1].x>>1),m1=(T.b[0].z>>1)+(T.b[1].z>>1);
- if(T.phase==FALLEN&&T.wait>40){const struct boxer *q=T.b+T.fallen;a=q->turn+300;tx=q->x+(mul(SIN(a),2300)>>14);tz=q->z+(mul(COS(a),2300)>>14);}
- else{a=bearing(T.b)+256;x=mul(SIN(a),4300)>>14;z=mul(COS(a),4300)>>14;d=mul((cam.eye[0]-m0)>>4,x>>4)+mul((cam.eye[2]-m1)>>4,z>>4)>0?-1:1;if(d!=ref_side&&!(clock_&63))ref_side=d;tx=m0+ref_side*(x-(x>>2));tz=m1+ref_side*(z-(z>>2));a=angle((m0-cam.eye[0])>>5,(m1-cam.eye[2])>>5);tx+=mul(SIN(a),2700)>>14;tz+=mul(COS(a),2700)>>14;} /* never between the camera and the boxers */
- tx=limit(tx,5600);tz=limit(tz,5600);x=tx-f->x;z=tz-f->z;d=root(mul(x>>4,x>>4)+mul(z>>4,z>>4));if(d>30||f->move==WALK&&d>10){a=angle(x>>4,z>>4);f->x+=mul(SIN(a),60)>>14;f->z+=mul(COS(a),60)>>14;act(f,WALK,6);f->turn=a;play(f,16);return;}
- x=(T.phase==FALLEN?T.b[T.fallen].x:m0)-f->x;z=(T.phase==FALLEN?T.b[T.fallen].z:m1)-f->z;f->turn=angle(x>>4,z>>4);act(f,T.phase==FALLEN&&T.wait>40?COUNT:STAND,6);play(f,16);
+/* the referee never steps between the boxers. He knows how far he stands along their line and beside it; to the other side he walks around the nearer end,
+ * and when the line turns towards him, he goes out of its way */
+#define ROPE_AT 5900
+#define ASIDE 3200
+static s16 ref_end;
+static u8 has_room(s16 x,s16 z){return x<ROPE_AT&&x>-ROPE_AT&&z<ROPE_AT&&z>-ROPE_AT;}
+static void referee(u8 at_once){
+ struct actor *f=P+2;const struct boxer *p=T.b,*q=T.b+1,*l=T.b+T.fallen;u8 down=T.phase==FALLEN&&T.wait>40;s16 a=angle((q->x>>4)-(p->x>>4),(q->z>>4)-(p->z>>4)),ux=SIN(a),uz=COS(a),m0=(p->x>>1)+(q->x>>1),m1=(p->z>>1)+(q->z>>1),half=T.far>>1,x,z,on,by,side,want,go_=0,speed=64,d;
+#define PLACE(o,b) {x=m0+(mul(ux,o)>>14)+(mul(uz,b)>>14);z=m1+(mul(uz,o)>>14)-(mul(ux,b)>>14);}
+ x=f->x-m0;z=f->z-m1;on=(mul(x,ux)+mul(z,uz))>>14;by=(mul(x,uz)-mul(z,ux))>>14;side=by<0?-1:1;
+ /* the better side: away from the camera, but only where he fits between the boxers and the ropes */
+ want=mul((cam.eye[0]-m0)>>4,uz>>4)-mul((cam.eye[2]-m1)>>4,ux>>4)>0?-1:1;if(!at_once&&want!=side&&!go_&&ref_end==0&&(clock_&31))want=side;
+ PLACE(0,want*ASIDE)if(!has_room(x,z)){PLACE(0,-want*ASIDE)if(has_room(x,z))want=-want;}
+ if(down)want=side;
+ if(at_once){PLACE(0,want*ASIDE)f->x=limit(x,ROPE_AT);f->z=limit(z,ROPE_AT);ref_end=0;return;}
+ if(want!=side){ /* around: first beside the end, then behind it, then on the other side */
+  if(!ref_end){ref_end=on<0?-1:1;PLACE(ref_end*(half+2700),0)if(!has_room(x,z)){ref_end=-ref_end;PLACE(ref_end*(half+2700),0)if(!has_room(x,z))ref_end=0;}}
+  if(ref_end){speed=90;if(ref_end*on<half+2000)PLACE(ref_end*(half+2900),side*2700)else PLACE(ref_end*(half+2700),want*2700)go_=1;}else want=side;
+ }else ref_end=0;
+ if(!go_){if(down){x=l->x+(mul(uz,side*2400)>>14);z=l->z-(mul(ux,side*2400)>>14);}else{s16 c;PLACE(0,side*ASIDE)c=angle((m0-cam.eye[0])>>5,(m1-cam.eye[2])>>5);d=(mul(SIN(c),ux)>>14)+(mul(COS(c),uz)>>14);d=mul(d,2200)>>14;PLACE(d,side*ASIDE)}} /* and rather behind them than in front */
+ {s16 e=by<0?-by:by;if(on<half+900&&on>-half-900&&e<2300){speed=130;if(!go_)PLACE(on,side*2700)}}
+ x=limit(x,ROPE_AT);z=limit(z,ROPE_AT);x-=f->x;z-=f->z;d=root(mul(x>>4,x>>4)+mul(z>>4,z>>4));
+ if(d>30||f->move==WALK&&d>10){s16 c=angle(x>>4,z>>4);f->x+=mul(SIN(c),speed)>>14;f->z+=mul(COS(c),speed)>>14;
+  /* whatever happens, never closer than this to the line between them */
+  x=f->x-m0;z=f->z-m1;on=(mul(x,ux)+mul(z,uz))>>14;by=(mul(x,uz)-mul(z,ux))>>14;if(on<half+500&&on>-half-500&&by*side<1300){PLACE(on,side*1300)f->x=x;f->z=z;}
+  act(f,WALK,6);f->turn=c;play(f,speed>64?24:16);return;}
+ x=(down?l->x:m0)-f->x;z=(down?l->z:m1)-f->z;f->turn=angle(x>>4,z>>4);act(f,down?COUNT:STAND,6);play(f,16);
 }
 static void follow(void){u8 i;for(i=0;i<2;i++){struct actor *f=P+i;const struct boxer *q=T.b+i;f->x=q->x;f->z=q->z;f->turn=q->turn;if(f->move!=q->move||!f->on||q->time<f->time&&!moves[q->move].loop){f->on=f->on?1:0;if(f->on){copy(f->from,f->pose);f->key=0xffff;f->move=q->move;}else act(f,q->move,0);}f->time=q->time;f->blend=q->blend;}}
 static void bars(void){
@@ -62,7 +82,7 @@ static void talk(void){
   if(T.phase==BOUT_OVER){crowd(15);if(T.ko){effect(KO,63);say(T.ko==2?"TECHNICAL K.O.":"K. O. !",LARGE_,150);}else{effect(BELL_,60);say("FINAL BELL",LARGE_,120);}}}
  if(T.phase==FALLEN){if(T.wait==36)effect(FALL_,60);if(T.wait==52)effect(OOH,40);if(T.count!=c&&T.count&&T.count<=10){c=T.count;effect(N1+c-1,63);say(number(c),LARGE_,40);}}
 }
-static void one_step(u8 s){step_++;clock_++;hop++;if(said_time)said_time--;if(!(clock_&31)&&mood>1)mood--;bout_step(s);talk();referee();film(view);}
+static void one_step(u8 s){step_++;clock_++;hop++;if(said_time)said_time--;if(!(clock_&31)&&mood>1)mood--;bout_step(s);talk();referee(T.phase==BELL&&T.wait<3);film(view);}
 static void keep(void){u8 k=kept;KEEP[k]=T;memcpy(KEPT_L[k],learned,40);KEPT_AT[k]=rec_n;KEPT_RUN[k]=rec_run;kept=k==2?0:k+1;}
 static void record(u8 s){if(rec_n&&REC[rec_n-2]==s&&REC[rec_n-1]<255)REC[rec_n-1]++;else if(rec_n<sizeof REC-1){REC[rec_n]=s;REC[rec_n+1]=1;rec_n+=2;}}
 static u8 played(void){u8 s;if(rec_at>=rec_n)return 0;s=REC[rec_at];if(++rec_run>=REC[rec_at+1]){rec_run=0;rec_at+=2;}return s;}
@@ -174,8 +194,8 @@ static u8 ladder(void){ /* 0 bout, 1 gym, 2 code, 3 title */
 }
 /* ---- before the bout: both in the ring, the camera shows the view that is chosen */
 static u8 versus(void){
- static const char *const v3[3]={"3RD PERSON","BOXER'S EYES","TV DIRECTOR"};u16 n,t=0;u8 go=0,i;state=VERSUS;bout_setup(1);sounds=0;replaying=1;for(i=0;i<2;i++){struct boxer *q=T.b+i;q->x=i?1900:-1900;q->z=0;}measure();T.b[0].turn=bearing(T.b);T.b[1].turn=bearing(T.b+1);old=255;playing=0;hush();murmur=1;view=view_choice;shot=V_TV;shot_time=0;cut_now=1;say("",0,0);effect(CROWD,40);film(view);for(n=0;n<150;n++)referee(); /* he is already at his place */
- while(!go){n=elapsed();while(n--){t++;clock_++;hop++;menu();body(T.b);body(T.b+1);if(edge&(LEFT|RIGHT)){view_choice=edge&RIGHT?view_choice==2?0:view_choice+1:view_choice?view_choice-1:2;view=view_choice;shot=V_TV;shot_time=0;cut_now=1;}if(t>15&&edge&FIRE)go=1;if(edge&DOWN&&t>15)go=2;referee();film(view);}
+ static const char *const v3[3]={"3RD PERSON","BOXER'S EYES","TV DIRECTOR"};u16 n,t=0;u8 go=0,i;state=VERSUS;bout_setup(1);sounds=0;replaying=1;for(i=0;i<2;i++){struct boxer *q=T.b+i;q->x=i?1900:-1900;q->z=0;}measure();T.b[0].turn=bearing(T.b);T.b[1].turn=bearing(T.b+1);old=255;playing=0;hush();murmur=1;view=view_choice;shot=V_TV;shot_time=0;cut_now=1;say("",0,0);effect(CROWD,40);film(view);referee(1);
+ while(!go){n=elapsed();while(n--){t++;clock_++;hop++;menu();body(T.b);body(T.b+1);if(edge&(LEFT|RIGHT)){view_choice=edge&RIGHT?view_choice==2?0:view_choice+1:view_choice?view_choice-1:2;view=view_choice;shot=V_TV;shot_time=0;cut_now=1;}if(t>15&&edge&FIRE)go=1;if(edge&DOWN&&t>15)go=2;referee(0);film(view);}
   follow();make_pose(P);make_pose(P+1);make_pose(P+2);begin();ring(7,view==V_FPS);box(0,0,160,52,MAT_BLACK);text(4,2,me.name,WHITE_);text(156-mul(width(foe.name),6),2,foe.name,WHITE_);for(i=0;i<4;i++){static const u8 c[4]={MAT_RED,MAT_YELLOW,MAT_BLUE,MAT_GREEN};s16 a=T.b[0].stat[i],b=T.b[1].stat[i];box(4,15+i*10,a+(a>>1),4,c[i]);box(156-b-(b>>1),15+i*10,b+(b>>1),4,c[i]);centre(12+i*10,stat_names[i],GREY_);}
   box(0,160,160,32,MAT_BLACK);centre(162,"VIEW",GREY_);{char q[24];u8 j=0;const char *p=v3[view_choice];q[j++]='<';q[j++]=' ';while(*p)q[j++]=*p++;q[j++]=' ';q[j++]='>';q[j]=0;centre(172,q,YELLOW_);}centre(183,"FIRE = FIGHT",WHITE_);finish(palette);probe();}
  murmur=0;return go==1;

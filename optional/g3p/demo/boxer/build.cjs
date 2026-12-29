@@ -4,7 +4,7 @@
 const fs=require('fs'),os=require('os'),path=require('path'),zlib=require('zlib'),{execFileSync}=require('child_process'),here=f=>path.join(__dirname,f),O=here('../../../');
 const B=require('./body.cjs'),{M,ORDER}=require('./moves.cjs'),S=require('./scene.cjs'),D=require('./data.cjs'),Snd=require('./sound.cjs').load(),FONT=[...require('../dream/font.cjs')],{adpcm}=require(O+'a7800/Dream.js'),Old=require('../amiga/sound.cjs'),{assemble}=require(O+'m6502/MD-A65.js'),{arr,arr2,table}=D;
 [0,4,4,31,4,4,0]
- .forEach((v,i)=>{FONT[('+'.charCodeAt(0)-32)*7+i]=v;});
+ .forEach((v,i)=>{FONT[('+'.charCodeAt(0)-32)*7+i]=v;});[4,4,8,0,0,0,0].forEach((v,i)=>{FONT[("'".charCodeAt(0)-32)*7+i]=v;});
 const frames=ORDER.flatMap(n=>M[n].frames),big=v=>Math.max(-32768,Math.min(32767,Math.round(v*256)));
 /* models, scenes, letters: pieces in this order on every machine; wide: letters for 320 points */
 const bodies=[B.body(0,0),B.body(1,0),B.body(0,1)].map(p=>{p[2]=[];return p.map(t=>B.packets(t));}),at=bodies.map(p=>{const a=[0];p.forEach(q=>a.push(a[a.length-1]+q.length));return a;}),heads=table(7,i=>B.packets(B.head(i===6?0:i)));
