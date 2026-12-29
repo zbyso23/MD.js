@@ -26,7 +26,7 @@ static void boat_picture(void){
 }
 static void panel(void){
  u8 i,k;static const char l[]="PSLBRT";char c[2];c[1]=0;ready();rect(0,SEA,320,HIGH-SEA,MAT_FLAT+0);rect(0,SEA,320,1,MAT_FLAT+9);text(2,SEA+5,digits(score,5),0);text(32,SEA+5,"0",0);
- for(i=0;i<3&&i<lives;i++){rect(82+i*12,SEA+7,9,4,MAT_FLAT+11);rect(85+i*12,SEA+5,4,2,MAT_FLAT+15);}for(i=0;i<6;i++){s16 x=126+i*22;if(!lv[i])continue;if(i==gun)rect(x-3,SEA+3,18,12,MAT_FLAT+13);c[0]=l[i];text((x>>1)+1,SEA+5,c,i==gun);for(k=0;k<lv[i];k++)rect(x-2+k*4,SEA+13,3,2,MAT_FLAT+15);}
+ for(i=0;i<4&&i<lives;i++){rect(80+i*10,SEA+7,8,4,MAT_FLAT+11);rect(82+i*10,SEA+5,4,2,MAT_FLAT+15);}for(i=0;i<6;i++){s16 x=126+i*22;if(!lv[i])continue;if(i==gun)rect(x-3,SEA+3,18,12,MAT_FLAT+13);c[0]=l[i];text((x>>1)+1,SEA+5,c,i==gun);for(k=0;k<lv[i];k++)rect(x-2+k*4,SEA+13,3,2,MAT_FLAT+15);}
  rect(264,SEA+5,52,7,MAT_FLAT+9);rect(265,SEA+6,charge>>1,5,charge>=70?MAT_FLAT+((clock_&2)?11:14):charge>=26?MAT_FLAT+15:MAT_FLAT+10);
  if(boss.on&&!boss.dying){rect(60,4,202,5,MAT_FLAT+0);rect(61,5,divu(mul(boss.hp,200),boss.full),3,is_open()?MAT_FLAT+14:MAT_FLAT+13);}
 }
@@ -44,7 +44,7 @@ static void mission_begin(void){
  s16 i;M_=missions+mission;memset(shots,0,sizeof shots);memset(bullets,0,sizeof bullets);memset(fxs,0,sizeof fxs);memset(waves_,0,sizeof waves_);memset(&boss,0,sizeof boss);for(i=0;i<FOES;i++)foes[i].kind=GONE;
  cam=0;camp=0;made=0;event_=0;decor_=0;clock_=0;px_=40*16;py_=84*16;safe=120;dead=loop_t=0;charge=0;boost=0;quake=0;roll_=0;time_=0;old_=255;state=PLAY;while(made<21)column(made++);
 }
-static void new_game(void){s16 i;for(i=0;i<6;i++)lv[i]=0;lv[P_]=1;gun=P_;helpers=shield=quick=0;lives=level_==2?2:3;score=0;if(cheat_on&&cheat==3){for(i=0;i<6;i++)lv[i]=4;helpers=2;shield=quick=3;}mission=0;mission_begin();music(SONG_HARBOUR);say("MISSION 1  HARBOUR 87",120);sound(V_READY);}
+static void new_game(void){s16 i;for(i=0;i<6;i++)lv[i]=0;lv[P_]=1;gun=P_;helpers=quick=0;shield=2-level_;lives=4-level_;score=0;if(cheat_on&&cheat==3){for(i=0;i<6;i++)lv[i]=4;helpers=2;shield=quick=3;}mission=0;mission_begin();music(SONG_HARBOUR);say("MISSION 1  HARBOUR 87",120);sound(V_READY);}
 static u8 menu_keys(void){u8 s=sticks(),e=s&~old_;old_=s;return e;}
 /* three times up and three times down in the menu: a line with cheats, until the machine is switched off */
 static void title(void){

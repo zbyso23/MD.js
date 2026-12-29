@@ -62,9 +62,11 @@ static void fx(s16 x,s16 y,s16 vx,s16 vy,u8 kind,u8 wait){s16 i;for(i=0;i<FXS;i+
 #define SPARK_ 2
 #define BUBBLE_ 3
 #define HOT_ 4
-static void boom(s16 x,s16 y,u8 big){s16 i;fx(x,y,-8,0,BOOM_,0);if(big)for(i=0;i<big;i++)fx(x+(rnd(56)-28)*16,y+(rnd(44)-22)*16,-8,0,BOOM_,2+i*3);for(i=0;i<3;i++)fx(x,y,rnd(60)-34,rnd(50)-25,i?HOT_:BUBBLE_,0);sound(big?BOOM_BIG:BOOM_SMALL);}
+static void boom(s16 x,s16 y,u8 big){s16 i;fx(x,y,-8,0,BOOM_,0);if(big)for(i=0;i<big;i++)fx(x+(rnd(56)-28)*16,y+(rnd(44)-22)*16,-8,0,BOOM_,2+i*3);for(i=0;i<3;i++)fx(x,y,rnd(60)-34,rnd(50)-25,BUBBLE_,0);sound(big?BOOM_BIG:BOOM_SMALL);}
 static void shoot(s16 x,s16 y,s16 a,s16 v,u8 kind,u8 dmg){s16 i;for(i=0;i<SHOTS;i++)if(!shots[i].kind){struct shot *s=shots+i;s->x=x;s->y=y;s->vx=mul(COS(a),v)>>14;s->vy=mul(SIN(a),v)>>14;s->kind=kind;s->dmg=dmg;s->life=kind==X_BOUNCE?150:kind==X_ROCKET?110:90;s->more=kind==X_BOUNCE?3+(lv[B_]>3?2:0):0;return;}}
-static void bullet(s16 x,s16 y,s16 a,s16 v,u8 kind){s16 i;v=v*(6+level_*2)>>3;for(i=0;i<BULLETS;i++)if(!bullets[i].kind){struct bullet *b=bullets+i;b->x=x;b->y=y;b->vx=mul(COS(a),v)>>14;b->vy=mul(SIN(a),v)>>14;b->kind=kind;b->t=0;return;}}
+/* few bullets, quick ones, and they do not stay in the water: at most so many at once, each lives for a second or two */
+static const u8 MOST[2][3]={{3,6,14},{6,11,26}},LIVES_FOR[]={75,90,120};
+static void bullet(s16 x,s16 y,s16 a,s16 v,u8 kind){s16 i,n=0;v=v*(9+level_)>>3;for(i=0;i<BULLETS;i++)if(bullets[i].kind)n++;if(n>=MOST[boss.on!=0][level_])return;for(i=0;i<BULLETS;i++)if(!bullets[i].kind){struct bullet *b=bullets+i;b->x=x;b->y=y;b->vx=mul(COS(a),v)>>14;b->vy=mul(SIN(a),v)>>14;b->kind=kind;b->t=0;return;}}
 static s16 towards(s16 x,s16 y,s16 u,s16 v){return (angle(-(v-y),u-x)+0)&1023;} /* 0 right, 256 down */
 static s16 to_boat(s16 x,s16 y){return (angle((py_-y)>>4,(px_-x)>>4))&1023;}
 static void say(const char *s,u8 t){msg_=s;shown_msg=t;}
@@ -72,7 +74,7 @@ static void points(u16 n){score+=n;}
 static struct foe *foe(u8 kind,s16 x,s16 y,u8 hp){s16 i;for(i=0;i<FOES;i++)if(foes[i].kind==GONE){struct foe *f=foes+i;f->x=x;f->y=f->y0=y;f->x0=camp+(x>>4);f->vx=f->vy=f->t=f->a=0;f->hit=f->seen=0;f->kind=kind;f->hp=hp==255?255:hp+(mul(hp,level_)>>1)-(hp>>2);return f;}return 0;}
 static const u8 HP[]={2,4,6,9,3,16,9,40,24,24,24,28,28,28,28,3,255,255},POINTS[]={5,8,12,20,10,40,25,150,60,80,100,120,150,200,250,10,0,0},WIDE_OF[]={11,10,11,12,10,16,12,17,14,14,14,14,14,14,14,14,12,11},HIGH_OF[]={7,10,13,8,9,9,10,9,22,22,22,22,22,22,22,9,32,10};
 static void kill(struct foe *f){u8 k=f->kind,gift=k==POD_;points(POINTS[k]);if(k==DART_&&squad[f->seen]&&!--squad[f->seen]){gift=1;points(30);}if(gift){struct foe *c;boom(f->x,f->y,0);f->kind=GONE;c=foe(CAPSULE_,f->x,f->y,255);if(c)c->a=rnd(LETTERS);return;}
- if(k==MINE_){s16 i;for(i=0;i<8;i++)bullet(f->x,f->y,i*128,24,2);}boom(f->x,k>=T_GUN&&k<=T_COVER3?f->y-24*16:f->y,k==MANTA_?2:k==RIVAL_||k>=T_GUN&&k<=T_COVER3?5:0);if(k>=T_GUN&&k<=T_COVER3)quake=14;f->kind=GONE;}
+ if(k==MINE_&&level_==2){s16 i;for(i=0;i<4;i++)bullet(f->x,f->y,i*256+128,28,2);}boom(f->x,k>=T_GUN&&k<=T_COVER3?f->y-24*16:f->y,k==MANTA_?2:k==RIVAL_||k>=T_GUN&&k<=T_COVER3?5:0);if(k>=T_GUN&&k<=T_COVER3)quake=14;f->kind=GONE;}
 static void hurt(struct foe *f,u8 dmg){if(f->hp==255)return;f->hit=3;if(f->hp<=dmg)kill(f);else f->hp-=dmg;}
 #define CHEAT(n) (cheat_on&&cheat==(n))
 static void die(void){if(safe||dead||CHEAT(2))return;if(shield){shield--;safe=70;sound(TING);return;}dead=90;boom(px_,py_,4);if(lv[gun]>1)lv[gun]--;charge=0;loop_t=0;sound(BOOM_BIG);}
@@ -95,7 +97,7 @@ static void take(u8 k){
 }
 static void boat(u8 s){
  s16 v=30+quick*7,x=px_,y=py_,i;u8 e=s&~old_;edge_=e;if(cool)cool--;if(cool2)cool2--;if(cool3)cool3--;if(safe)safe--;
- if(dead){if(!--dead){if(!lives){state=OVER;clock_=0;hush();return;}if(!CHEAT(1))lives--;px_=50*16;py_=84*16;safe=130;for(i=0;i<40&&(rock_at(px_,py_-8*16)||rock_at(px_+16*16,py_+8*16)||rock_at(px_,py_+8*16));i++)py_=((i&1?84+i*3:84-i*3)&127)*16+320;}old_=s;return;}
+ if(dead){if(!--dead){if(!lives){state=OVER;clock_=0;hush();return;}if(!CHEAT(1))lives--;px_=50*16;py_=84*16;safe=150;if(level_<2&&!shield)shield=1;for(i=0;i<40&&(rock_at(px_,py_-8*16)||rock_at(px_+16*16,py_+8*16)||rock_at(px_,py_+8*16));i++)py_=((i&1?84+i*3:84-i*3)&127)*16+320;}old_=s;return;}
  if(loop_t){ /* the loop: nose up, a bomb leaves on the way, over the back and down again */
   s16 a=mul(loop_t,1024)/40;px_=loop_x+(mul(SIN(a),loop_r)>>14);py_=loop_y-(mul(16384-COS(a),loop_r)>>14);if(loop_t==7){shoot(px_,py_,-140,64,X_BOMB,0);for(i=0;i<SHOTS;i++)if(shots[i].kind==X_BOMB&&shots[i].life==90){shots[i].vx=44;shots[i].vy=-40;shots[i].life=200;}zap(5);}
   if(!(loop_t&3))fx(px_,py_,-10,-6,BUBBLE_,0);if(++loop_t>=40){loop_t=0;px_=loop_x;py_=loop_y;safe=safe<12?12:safe;}old_=s;return;}
@@ -115,26 +117,26 @@ static void aimed(struct foe *f,s16 v,u8 n,s16 wide){s16 a=to_boat(f->x,f->y),i;
 static void enemy(struct foe *f){
  s16 t=f->t++,at=(s16)(((s32)f->x0<<4)-(s32)(cam>>4));if(f->hit)f->hit--; /* at: what stands on the ground goes with it */
  switch(f->kind){
- case DART_:f->x-=34;f->y=f->y0+(SIN(t*14)>>6);f->a=COS(t*14)>>8;if(t==40&&rnd(4)<=level_)aimed(f,24,1,0);break;
- case MINE_:f->x=at;f->y=f->y0+(SIN(t*5+f->x0)>>7);if(iabs(f->x-px_)<34*16&&iabs(f->y-py_)<30*16&&!dead){f->hp=0;kill(f);return;}break;
- case JELLY_:f->x=at-t*4;f->y=f->y0+(SIN(t*6)>>5);if(t%110==60)aimed(f,20,1,0);break;
- case TURRET_:f->x=at;f->a=to_boat(f->x,f->y);if(t%(110-level_*20)==50&&f->x<310*16)aimed(f,28,1+level_,36);break;
+ case DART_:f->x-=34;f->y=f->y0+(SIN(t*14)>>6);f->a=COS(t*14)>>8;if(t==40&&rnd(6)<level_)aimed(f,28,1,0);break;
+ case MINE_:f->x=at;f->y=f->y0+(SIN(t*5+f->x0)>>7);if(level_==2&&iabs(f->x-px_)<34*16&&iabs(f->y-py_)<30*16&&!dead){f->hp=0;kill(f);return;}break;
+ case JELLY_:f->x=at-t*4;f->y=f->y0+(SIN(t*6)>>5);if(level_==2&&t%110==60)aimed(f,24,1,0);break;
+ case TURRET_:f->x=at;f->a=to_boat(f->x,f->y);if(t%(170-level_*40)==50&&f->x<310*16)aimed(f,30,level_==2?2:1,36);break;
  case CRAB_:f->vx+=(t>>6)&1?10:-10;f->x=at+f->vx;if(t%100==50)aimed(f,26,2,60);break;
  case DRONE_:f->x-=24;if(f->y<py_-16)f->y+=9;if(f->y>py_+16)f->y-=9;break;
- case MANTA_:if(t<70)f->x-=26;else if(t>420)f->x-=34;f->y=f->y0+(SIN(t*5)>>4);f->a=SIN(t*20)>>7;if(t%90==70)aimed(f,26,3,44);break;
+ case MANTA_:if(t<70)f->x-=26;else if(t>420)f->x-=34;f->y=f->y0+(SIN(t*5)>>4);f->a=SIN(t*20)>>7;if(t%(150-level_*30)==70)aimed(f,28,1+level_,44);break;
  case RIVAL_:{struct foe *c=0;s16 i,gx=250*16,gy=py_;for(i=0;i<FOES;i++)if(foes[i].kind==CAPSULE_)c=foes+i;if(t>620)gx=400*16;else if(c){gx=c->x;gy=c->y;if(iabs(c->x-f->x)<14*16&&iabs(c->y-f->y)<12*16){c->kind=GONE;say("SUB-86 STOLE IT!",60);sound(TING);}}
-  f->x+=gx>f->x+20?20:gx<f->x-20?-20:0;f->vy+=gy>f->y+64?2:gy<f->y-64?-2:0;f->vy=f->vy>18?18:f->vy<-18?-18:f->vy;f->y+=f->vy;f->a=f->vy*4;if(t%70==40)bullet(f->x-16*16,f->y,512,44,2);if(t%70==50)bullet(f->x-16*16,f->y,512,44,2);break;}
+  f->x+=gx>f->x+20?20:gx<f->x-20?-20:0;f->vy+=gy>f->y+64?2:gy<f->y-64?-2:0;f->vy=f->vy>18?18:f->vy<-18?-18:f->vy;f->y+=f->vy;f->a=f->vy*4;if(t%70==40)bullet(f->x-16*16,f->y,512,44,2);if(level_&&t%70==50)bullet(f->x-16*16,f->y,512,44,2);break;}
  case POD_:f->x-=16;f->y=f->y0+(SIN(t*8)>>6);break;
  case CAPSULE_:f->x-=9;f->y=f->y0+(SIN(t*7)>>6);if(t%38==37)f->a=f->a+1==LETTERS?0:f->a+1;if(!dead&&iabs(f->x-px_)<24*16&&iabs(f->y-py_)<17*16){take(f->a);f->kind=GONE;return;}break;
  case GATE_:f->x=at;if(!f->seen&&!dead&&iabs(f->x-px_)<10*16&&iabs(f->y-py_)<28*16){f->seen=1;boost=70;points(50);say("GATE! SPEED BONUS",50);sound(GATE_SOUND);}break;
  default:{ /* towers: the head is 5 units above the ground */
-  s16 y=f->y-46*16,a;f->x=at;a=to_boat(f->x,y);f->a=a;if(f->x>316*16||f->x<16*16)break;t%=140-level_*20;if(f->kind==T_GUN){if(t==40||t==48||t==56)bullet(f->x+(COS(a)*5>>8),y+(SIN(a)*5>>8),a,32,1);}
+  s16 y=f->y-46*16,a;f->x=at;a=to_boat(f->x,y);f->a=a;if(f->x>316*16||f->x<16*16)break;t%=190-level_*35;if(f->kind==T_GUN){if(t==40||(level_&&t==50)||(level_==2&&t==60))bullet(f->x+(COS(a)*5>>8),y+(SIN(a)*5>>8),a,32,1);}
   else if(f->kind==T_ROCKET||f->kind>=T_AIM){if(t==50||t==62)bullet(f->x,y,768,26,3);}}
  }
  if(f->x<-40*16||f->x>460*16){if(f->kind==DART_)squad[f->seen]=0;f->kind=GONE;}
 }
 static void spawn(void){
- s16 i;const struct event *e;u16 edge=camp+336;while((e=M_->events+event_)->kind!=GONE&&e->x<=edge){event_++;if(e->kind<=RIVAL_&&e->n>1&&e->n<100){for(i=0;i<5;i++)if(!waves_[i].n){waves_[i].kind=e->kind;waves_[i].y=e->y*16;waves_[i].n=e->n;waves_[i].t=0;waves_[i].k=0;if(e->kind==DART_){squad_n=(squad_n+1)&7;squad[squad_n]=e->n;}break;}}
+ s16 i;const struct event *e;u16 edge=camp+336;while((e=M_->events+event_)->kind!=GONE&&e->x<=edge){event_++;if(e->kind<=RIVAL_&&e->n>1&&e->n<100){for(i=0;i<5;i++)if(!waves_[i].n){waves_[i].kind=e->kind;waves_[i].y=e->y*16;waves_[i].n=e->kind==MINE_?e->n*(2+level_)>>2:e->n;waves_[i].t=0;waves_[i].k=0;if(e->kind==DART_){squad_n=(squad_n+1)&7;squad[squad_n]=e->n;}break;}}
   else{struct foe *f=foe(e->kind,(s16)(e->x-camp)*16,e->y*16,HP[e->kind]);if(e->kind==RIVAL_){say("RIVAL SUB-86!",70);if(f)f->x=350*16;}if(e->kind==TURRET_&&f)f->seen=e->n>100;}}
  for(i=0;i<5;i++){struct wave *w=waves_+i;if(w->n&&!w->t--){struct foe *f=foe(w->kind,336*16,w->y,HP[w->kind]);w->n--;w->t=w->kind==DART_?13:w->kind==MINE_?34:w->kind==DRONE_?18:44;w->k++;if(f){if(w->kind==DART_)f->seen=squad_n;if(w->kind==MINE_)f->y=f->y0=w->y+((w->k&1)?-26*16:26*16);if(w->kind==JELLY_||w->kind==MANTA_)f->y=f->y0=w->y+((w->k&1)?-20*16:24*16);}}}
 }
@@ -148,11 +150,11 @@ static void pearl_place(void){
 }
 static void keeper(void){
  s16 t,i;u8 was=boss.open>128;if(boss.x>236*16)boss.x-=24;boss.t++;if(boss.dying){boss.dying++;if(boss.dying%7==1){boom(boss.x+(rnd(100)-50)*16,boss.y+(rnd(90)-45)*16,boss.dying%21==1?2:0);quake=6;}boss.open=boss.open<250?boss.open+3:250;boss.a+=boss.dying>>1;pearl_place();if(boss.dying>150){boss.on=0;for(i=0;i<10;i++)fx(boss.x+(rnd(110)-55)*16,boss.y+(rnd(90)-45)*16,rnd(40)-20,rnd(40)-20,BOOM_,i*2);sound(BOOM_BIG);flash_=3;state=CLEARED;clock_=0;hush();sound(V_CLEAR);points(1000);}return;}
- if(boss.hurt)boss.hurt--;t=modu(boss.t,CYCLE);rage=boss.hp*3<boss.full?2:boss.hp*3<boss.full*2?1:0;boss.y=88*16+(SIN(boss.t*3)>>(rage?5:6));if(t>=OPEN_AT&&t<CYCLE-6){if(boss.open<256)boss.open+=16;}else if(boss.open)boss.open-=16;if(!was&&boss.open>128){sound(CHARGED);for(i=0;i<8+rage*4;i++)bullet(boss.x,boss.y,mul(i,divu(1024,8+rage*4))+40,22,1);}
+ if(boss.hurt)boss.hurt--;t=modu(boss.t,CYCLE);rage=boss.hp*3<boss.full?2:boss.hp*3<boss.full*2?1:0;boss.y=88*16+(SIN(boss.t*3)>>(rage?5:6));if(t>=OPEN_AT&&t<CYCLE-6){if(boss.open<256)boss.open+=16;}else if(boss.open)boss.open-=16;if(!was&&boss.open>128){sound(CHARGED);for(i=0;i<level_*4+rage*2;i++)bullet(boss.x,boss.y,mul(i,divu(1024,level_*4+rage*2))+40,26,1);}
  if(modu(boss.t,800)==500)foe(POD_,330*16,(rnd(2)?30:146)*16,2); /* help for who came with a weak gun */
  boss.a+=boss.open>200?3+rage:7+rage*3;boss.b+=3+rage;pearl_place();if(boss.x>237*16)return;
- if(t<OPEN_AT-16){i=modu(boss.t>>2,12);if(rage==0&&t%46==20){s16 a=to_boat(boss.ox[i],boss.oy[i]),k;for(k=-1;k<2;k++)bullet(boss.ox[i],boss.oy[i],a+k*50,26,2);}
-  if(rage>=1&&!(t&7)&&(t&64))bullet(boss.x,boss.y,boss.t*11,24,1);if(rage==2&&t%40==10)bullet(boss.ox[i],boss.oy[i],to_boat(boss.ox[i],boss.oy[i]),30,3);if(rage==1&&t%60==30)for(i=-1;i<2;i++)bullet(boss.x,boss.y,to_boat(boss.x,boss.y)+i*70,28,2);}
+ if(t<OPEN_AT-16){i=modu(boss.t>>2,12);if(rage==0&&t%(90-level_*20)==20){s16 a=to_boat(boss.ox[i],boss.oy[i]),k;for(k=level_?-1:0;k<=(level_?1:0);k+=level_==1?2:1)bullet(boss.ox[i],boss.oy[i],a+k*50,26,2);}
+  if(rage>=1&&!(t&(level_==2?7:15))&&(t&64))bullet(boss.x,boss.y,boss.t*11,24,1);if(rage==2&&t%40==10)bullet(boss.ox[i],boss.oy[i],to_boat(boss.ox[i],boss.oy[i]),30,3);if(rage==1&&level_==2&&t%60==30)for(i=-1;i<2;i++)bullet(boss.x,boss.y,to_boat(boss.x,boss.y)+i*70,28,2);}
  if(!dead&&!loop_t){for(i=0;i<12;i++)if(iabs(boss.ox[i]-px_)<22*16&&iabs(boss.oy[i]-py_)<14*16)die();if(iabs(boss.x-px_)<36*16&&iabs(boss.y-py_)<30*16)die();}
 }
 /* a shot at the keeper: 0 it flies on, 1 stopped, 2 hurt */
@@ -174,10 +176,10 @@ static void fly(void){
    if(!gone&&(r=keeper_hit(s))){if(r==2){if(s->kind==X_LASER||s->kind==X_CHARGE){if(!boss.hurt||s->kind==X_CHARGE){strike(s->kind==X_LASER?2+(lv[L_]>>1):s->dmg);}}else strike(s->kind==X_BOMB?20:s->dmg);fx(s->x,s->y,-20,rnd(40)-20,SPARK_,0);}else{fx(s->x-6*16,s->y,-34,rnd(50)-25,SPARK_,0);if(!rnd(4))sound(TING);}if(s->kind==X_BOMB)blast(s->x,s->y);if(s->kind!=X_LASER||r==1)gone=1;}}
   if(gone)s->kind=0;}
  {struct bullet *b;for(i=BULLETS,b=bullets;i;i--,b++){if(!b->kind)continue;b->t++;if(b->kind==3){if(b->t>12&&b->t<130){s16 a=to_boat(b->x,b->y);b->vx+=(mul(COS(a),38+level_*6)>>14)-b->vx>>4;b->vy+=(mul(SIN(a),38+level_*6)>>14)-b->vy>>4;}if(!(b->t&3))fx(b->x,b->y,0,-6,BUBBLE_,0);}b->x+=b->vx;b->y+=b->vy;
-  if(b->x<-8*16||b->x>330*16||b->y<-8*16||b->y>SEA*16||b->t>250||(b->t>8&&rock_at(b->x,b->y))){b->kind=0;continue;}
-  if(!dead&&!loop_t&&iabs(b->x-px_)<13*16&&iabs(b->y-py_)<6*16){b->kind=0;die();}else for(k=0;k<helpers;k++){s16 a=clock_*9+k*512;if(iabs(b->x-px_-(COS(a)*3>>7))<9*16&&iabs(b->y-py_-(SIN(a)*3>>7))<9*16){b->kind=0;fx(b->x,b->y,0,0,SPARK_,0);break;}}
+  if(b->x<-8*16||b->x>330*16||b->y<-8*16||b->y>SEA*16||b->t>(b->kind==3?160:LIVES_FOR[level_])||(b->t>8&&rock_at(b->x,b->y))){b->kind=0;continue;}
+  if(!dead&&!loop_t&&iabs(b->x-px_)<9*16&&iabs(b->y-py_)<4*16){b->kind=0;die();}else for(k=0;k<helpers;k++){s16 a=clock_*9+k*512;if(iabs(b->x-px_-(COS(a)*3>>7))<9*16&&iabs(b->y-py_-(SIN(a)*3>>7))<9*16){b->kind=0;fx(b->x,b->y,0,0,SPARK_,0);break;}}
   if(b->kind==3)for(k=0;k<SHOTS;k++)if(shots[k].kind&&iabs(shots[k].x-b->x)<12*16&&iabs(shots[k].y-b->y)<8*16){b->kind=0;boom(b->x,b->y,0);shots[k].kind=0;points(3);break;}}}
- for(i=0;i<FOES;i++){struct foe *f=foes+i;if(f->kind==GONE)continue;enemy(f);if(f->kind<=POD_&&!dead&&!loop_t){s16 y=f->y;if(f->kind>=T_GUN&&f->kind<=T_COVER3)y-=22*16;if(iabs(f->x-px_)<(WIDE_OF[f->kind]+9)*16&&iabs(y-py_)<(HIGH_OF[f->kind]+3)*16){if(!safe&&f->hp!=255&&f->kind!=RIVAL_)hurt(f,12);die();}}}
+ for(i=0;i<FOES;i++){struct foe *f=foes+i;if(f->kind==GONE)continue;enemy(f);if(f->kind<=POD_&&!dead&&!loop_t){s16 y=f->y;if(f->kind>=T_GUN&&f->kind<=T_COVER3)y-=22*16;if(iabs(f->x-px_)<(WIDE_OF[f->kind]+5)*16&&iabs(y-py_)<(HIGH_OF[f->kind]+1)*16){if(!safe&&f->hp!=255&&f->kind!=RIVAL_)hurt(f,12);die();}}}
 }
 static void drift(void){s16 i;struct fx *f;for(i=FXS,f=fxs;i;i--,f++)if(f->kind){if(f->wait){f->wait--;continue;}f->t++;f->x+=f->vx;f->y+=f->vy;if(f->kind==BUBBLE_){if(f->vy>-20)f->vy--;f->vx-=f->vx>>4;if(f->t>50||f->y<0)f->kind=0;}else if(f->kind==SPARK_){if(f->t>=9)f->kind=0;}else if(f->kind==HOT_){if(f->t>=26)f->kind=0;}else if(f->t>=30)f->kind=0;}}
 /* ---- a step of a mission */

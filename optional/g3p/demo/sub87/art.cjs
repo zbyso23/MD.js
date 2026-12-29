@@ -25,7 +25,8 @@ sprite('CORE_SHUT',56,55,heart(0,0));sprite('CORE_OPEN',56,55,heart(1,0));sprite
 for(let f=0;f<2;f++)sprite('MINE'+f,24,23,(x,y,X,Y)=>{const v=ball(x,y,7.5,0);if(v!==null)return Math.hypot(x+1,y+1)<2.6?(f?14:13):pick(R.steel,v*.8,X,Y);const a=Math.atan2(y,x)+f*Math.PI/8,k=Math.round(a/(Math.PI/4))*Math.PI/4,d=Math.hypot(x,y);return Math.abs(Math.sin(a-k))*d<1.6-(d-7)*.13&&d<11.4?(d>9.5?11:10):null;});
 for(let f=0;f<3;f++)sprite('JELLY'+f,26,30,(x,y,X,Y)=>{const w=[12,10.5,9][f],h=[8,10,11][f],q=y+4;if(q<=2&&q>-h){const d=(x/w)**2+(q/h)**2;if(d<1){return pick([13,13,14,11],.25+.7*clamp(1-d)*(.6+.4*Math.cos(x*.9))+(q<-h*.5&&x<0?.25:0),X,Y);}}if(q>1&&q<18-f*1.5){for(const k of [-7,-2.5,2.5,7])if(Math.abs(x-k*w/12-Math.sin(q*.5+f*2.1+k)*1.8)<.9)return (X+Y)&1?14:13;}return null;});
 sprite('CAPSULE',22,21,(x,y,X,Y)=>{const d=Math.hypot(x,y);if(d>10.4)return null;if(d>8)return pick([9,10,11],.5-.5*(x+y)/14,X,Y);return x*x/40+(y+4)**2/9<.35&&y<-4?15:1;});
-for(let f=0;f<2;f++)sprite('BULLET'+f,8,7,(x,y)=>{const d=Math.hypot(x,y);return d>3.6?null:d<1.7?11:f?13:14;});
+/* only what kills looks like this: a red ball with a white heart */
+for(let f=0;f<2;f++)sprite('BULLET'+f,10,9,(x,y)=>{const d=Math.hypot(x,y);return d>4.4?null:d<(f?1.6:2.4)?11:13;});
 sprite('BOMB',12,11,(x,y,X,Y)=>{const v=ball(x,y,5.2,0);return v===null?null:Math.abs(x)<1.1?14:pick(R.steel,v,X,Y);});
 sprite('PULSE',16,5,(x,y)=>{const w=7.6-Math.abs(y)*2.4;return x<-8||Math.abs(x)>w?null:Math.abs(y)<1&&x>-3?11:15;});
 sprite('PULSE2',22,7,(x,y)=>{const w=10.6-Math.abs(y)*2;return Math.abs(x)>w?null:Math.abs(y)<1.6&&x>-5?11:15;});
