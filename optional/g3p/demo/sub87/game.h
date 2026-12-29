@@ -6,6 +6,11 @@
 #define FIRE 16
 #define SECOND 32
 #define SEA 176
+#ifdef SMALL_
+static s16 VY;                                                 /* the picture of the ST shows 160 lines of 176 and follows the boat */
+#else
+#define VY 0
+#endif
 enum{TITLE,PLAY,CLEARED,OVER,FINALE};
 enum{P_,S_,L_,B_,R_,T_,D_,H_,V_,N_,LETTERS};                       /* capsules; the first four are guns, one of them is in use */
 enum{DART_,MINE_,JELLY_,TURRET_,DRONE_,MANTA_,CRAB_,RIVAL_,T_GUN,T_LASER,T_ROCKET,T_AIM,T_COVER1,T_COVER2,T_COVER3,POD_,GATE_,CAPSULE_,GONE};
@@ -26,8 +31,8 @@ static u16 rnd(u16 n){seed_^=seed_<<7;seed_^=seed_>>9;seed_^=seed_<<8;return ((u
 static s16 iabs(s16 v){return v<0?-v:v;}
 /* ---- packets */
 #define DX(x) ((x)>>(1-WIDE_))                                  /* 320 to points of the machine */
-static void spr(u8 n,s16 x,s16 y){const struct sprite *s=sprites+n;ready();B(11);B(14);B(s->sheet);W(DX(x)-(s->w>>1));W(y-(s->h>>1));W(s->w);W(s->h);W(s->x);W(s->y);B(4);}
-static void rect(s16 x,s16 y,s16 w,s16 h,u8 m){if(w<=0||h<=0)return;ready();B(3);B(9);W(DX(x));W(y);W(DX(x+w)-DX(x));W(h);B(m);}
+static void spr(u8 n,s16 x,s16 y){const struct sprite *s=sprites+n;ready();B(11);B(14);B(s->sheet);W(DX(x)-(s->w>>1));W(y-(s->h>>1)-VY);W(s->w);W(s->h);W(s->x);W(s->y);B(4);}
+static void rect(s16 x,s16 y,s16 w,s16 h,u8 m){if(w<=0||h<=0)return;ready();B(3);B(9);W(DX(x));W(y-VY);W(DX(x+w)-DX(x));W(h);B(m);}
 /* letters stand on a grid of 160 points everywhere */
 static void text(s16 x,s16 y,const char *s,u8 yellow){u8 c;for(;(c=*s);s++,x+=6)if(c>' '){ready();B(11);B(14);B(A_FONT+yellow);W(x<<WIDE_);W(y);W(6<<WIDE_);W(8);W(mul(c-32,6<<WIDE_));W(0);B(4);}}
 static void centre(s16 y,const char *s,u8 c){s16 n=0;while(s[n])n++;text(80-n*3,y,s,c);}
@@ -43,6 +48,9 @@ static void model(u8 n,s16 x,s16 y,s16 head,s16 roll,s16 yaw,s16 scale){
 }
 static void dress(u8 on){u8 i;const u8 *p=&dress_[0][0];for(i=0;i<24;i++,p+=5){u8 a=on?p[1]:p[3],b=on?p[2]:p[4];ready();B(2);B(6);B(p[0]);B(a!=b);B(a);B(b);B(1);B(0);}}
 /* ---- rock: columns of 16 points wait in the card, each is drawn once and comes round again after 22. Cells of 4 points say what is solid */
+#ifdef SMALL_
+#include "rocks.h"
+#else
 static u8 solid[128][44],COLUMN[176*8] __attribute__((aligned(4)));static struct{u8 n,y[5],h[5];}spans[22];
 static s16 edge_at(const u8 *p,u16 x){u16 i=x>>2;s16 a=p[i],b=p[i+1];return a+(mul(b-a,x&3)>>2);}
 #define PIX (16>>(1-WIDE_))
@@ -59,6 +67,7 @@ static void column(u16 c){
  for(i=0;i<176*(PIX/2);i+=240){u16 q=176*(PIX/2)-i;part(A_COLUMNS+slot,i,COLUMN+i,q>240?240:q);}
 }
 static void rocks(void){u16 c=camp>>4;s16 i,x=-(s16)(camp&15);for(i=0;i<21;i++,c++,x+=16){u8 s=modu(c,22),k;for(k=0;k<spans[s].n;k++){ready();B(11);B(14);B(A_COLUMNS+s);W(DX(x));W(spans[s].y[k]);W(PIX);W(spans[s].h[k]);W(0);W(spans[s].y[k]);B(4);}}}
+#endif
 static u8 rock_at(s16 x,s16 y){s16 a=x>>4,b=y>>4;if(b<0)b=0;if(b>=SEA)b=SEA-1;if(a<-64||a>420)return 0;return solid[((camp+a)>>2)&127][b>>2];}
 /* ---- small things */
 static void fx(s16 x,s16 y,s16 vx,s16 vy,u8 kind,u8 wait){s16 i;for(i=0;i<FXS;i++)if(!fxs[i].kind){struct fx *f=fxs+i;f->x=x;f->y=y;f->vx=vx;f->vy=vy;f->kind=kind;f->t=0;f->wait=wait;return;}}

@@ -310,7 +310,7 @@ Pravidla běží 50krát za sekundu. Na Dreamu se proto auta kreslí i mezi dvě
 
 ### RACE SUB-87
 
-`demo/sub87/` je střílečka pro 7800 Dream (cartridge 512 KB) a Amigu 500 (disketa, 1 MB). Sestaví ji `node build.cjs`. Má pět misí.
+`demo/sub87/` je střílečka pro 7800 Dream (cartridge 512 KB), ST, STE a Amigu 500 (disketa, 1 MB). Sestaví ji `node build.cjs [dream|amiga|st] [full|demo]`. Má pět misí, demo (jen ST) první dvě: mapy, obrázky, modely a hudba ostatních v něm nejsou.
 
 - `maps.cjs`: mapy všech pěti misí jako data a výpočet, že se dají proplout. `plan.cjs` je nakreslí.
 - `game.h`, `view.h`: pravidla a obraz, společné pro oba stroje, 50 kroků za sekundu. `dream.c` a `amiga.c` mají kartu, obraz a zvuk.
@@ -325,7 +325,14 @@ Pravidla běží 50krát za sekundu. Na Dreamu se proto auta kreslí i mezi dvě
 - **Vlny nepřátel** jsou smíšené: každý třetí může být jiný druh (pátý údaj v `maps.cjs`) a každá mise začíná jinak. Bublinek je polovina, místo nich je ve vlnách o třetinu víc nepřátel.
 - V menu třikrát nahoru a třikrát dolů přidá řádek s cheaty a výběr mise.
 
-V emulátoru 50 obrázků za sekundu na 7800, na Amize kolem 48, při plné palbě méně.
+**ST a STE** (`st.c`, `small.cjs`, `rocks.h`): 124 KB obrázků Amigy se muselo vejít do 74 KB karty.
+
+- Voda má dvojnásobné body a kývá se po pruzích. Město se ukládá po dílech, jen tak vysoké, jak stojí.
+- Sloupec skály drží jen povrch a deset bodů stínu, vnitřek je dlaždice 64×64. Balvany jsou samostatné obrázky, ocel se skládá z jednoho plátu.
+- Obraz má 160 řádků ze 176 a posouvá se za ponorkou. Panel pod ním kreslí procesor, a to jen buňky, které se změnily.
+- STE přehrává výbuchy a hlasy přes DMA, ST hlasitostí třetího hlasu YM2149 z časovače A.
+
+V emulátoru 50 obrázků za sekundu na 7800, na Amize kolem 48, při plné palbě méně, na ST 21 až 27.
 
 ### BOXER LEAGUE
 

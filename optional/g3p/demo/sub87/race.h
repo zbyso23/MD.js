@@ -40,6 +40,11 @@ static void race_picture(void){
  if(race.hit&&race.hit&2)spr(BOOM0+(race.t>>2&3),u,w);
  if(shown_msg&&(shown_msg>10||shown_msg&2))centre(30,msg_,1);
  /* the panel: who leads, the way to the finish, speed, turbo */
+
+#ifdef SMALL_
+ race_status();
+#else
  rect(0,SEA,320,HIGH-SEA,MAT_FLAT);rect(0,SEA,320,1,MAT_FLAT+9);text(2,SEA+5,race.s>=race.rs?"1ST":"2ND",race.s>=race.rs);rect(48,SEA+8,130,2,MAT_FLAT+10);for(i=0;i<4;i++)rect(178+(i&1)*3,SEA+3+i*3,3,3,MAT_FLAT+11);rect(48+divu(race.rs,320),SEA+5,5,4,MAT_FLAT+13);rect(48+divu(race.s,320),SEA+9,5,4,MAT_FLAT+15);
  text(97,SEA+5,digits(race.sp>>1,3),0);text(118,SEA+5,"KT",0);rect(264,SEA+5,52,7,MAT_FLAT+9);rect(265,SEA+6,race.turbo*5/12,5,MAT_FLAT+(race.turbo>30?14:13));
+#endif
 }

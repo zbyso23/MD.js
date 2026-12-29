@@ -1,8 +1,9 @@
 'use strict';
-/* RACE SUB-87 on the Atari 7800 Dream and the Amiga 500: maps, guns, the loop with a bomb, the keeper, cheats, snapshot. GPL-3.0-only. */
+/* RACE SUB-87 on the Atari 7800 Dream, ST, STE and the Amiga 500: maps, guns, the loop with a bomb, the keeper, cheats, snapshot. GPL-3.0-only. */
 const test=require('node:test'),assert=require('node:assert/strict'),zlib=require('node:zlib'),fs=require('node:fs'),path=require('node:path');
 const O=path.join(__dirname,'../../optional/'),{Atari7800,Cart7800}=require(O+'a7800/A7800-Machine.js'),{Dream}=require(O+'a7800/Dream.js'),{AmigaMachine}=require(O+'amiga/Amiga-Machine.js'),State=require(O+'m68k/Machine-State.js'),Maps=require(O+'g3p/demo/sub87/maps.cjs'),un=f=>new Uint8Array(zlib.gunzipSync(Buffer.concat([...fs.readFileSync(O+f,'utf8').matchAll(/'([A-Za-z0-9+/=]{1000,})'/g)].map(m=>Buffer.from(m[1],'base64')))));
 const ROM=un('amiga/AROS-ROM.js'),MACHINES={Dream:{make(g3p){const m=new Atari7800({cart:new Cart7800(un('g3p/G3P-Sub87-Dream.js'))}),d=new Dream(m,{g3p});m.reset();return m;},card:m=>m.dream.g3p,ram:m=>m.dream.ram,at:0x100,hz:60,fps:48,opt:undefined},Amiga:{make(g3p){const m=new AmigaMachine({rom:ROM,ram:1024,g3p});m.insert(0,un('g3p/G3P-Sub87-Amiga.js'),'S.ADF');return m;},card:m=>m.g3p,ram:m=>m.chip,at:0x110,hz:50,fps:21,opt:{roms:[ROM]}}};
+const {STMachine}=require(O+'atari/ST-Machine.js'),st=(ste,file='g3p/G3P-Sub87-ST.js')=>{const rom=un(ste?'atari/EmuTOS-256.js':'atari/EmuTOS-192.js');return {make(g3p){const m=new STMachine({rom,ste,ram:1024,g3p});m.insert(0,un(file),'S.ST');return m;},card:m=>m.g3p,ram:m=>m.ram,at:0x600,hz:50,fps:17,opt:{roms:[rom]}};};MACHINES.ST=st(false);MACHINES.STE=st(true);
 const F=128,U=1,D=2,L=4,R=8;
 test('RACE SUB-87: every map can be passed',()=>{for(const m of Maps.MISSIONS){const r=Maps.passable(m);assert.ok(r.ok,m.name+' '+r.x);assert.ok(m.tower.length>=3&&m.pod.length>=6);}});
 for(const [name,k] of Object.entries(MACHINES)){
@@ -44,3 +45,10 @@ for(const [name,k] of Object.entries(MACHINES)){
  });
  test('RACE SUB-87 '+name+': without the card only a message',()=>{const m=k.make(false);for(let i=0;i<2000;i++){m.runFrame();m.takeAudio();}assert.notEqual(k.ram(m)[k.at+23],0x87);assert.ok(new Set(m.pixels).size>=2);});
 }
+test('RACE SUB-87 ST, the demo: two missions, then the end of the demo; nothing of the other three is in the data',()=>{
+ const k=st(false,'g3p/G3P-Sub87-ST-Demo.js'),text=f=>Buffer.from(un(f)).toString('latin1'),full=text('g3p/G3P-Sub87-ST.js'),demo=text('g3p/G3P-Sub87-ST-Demo.js');for(const w of ['PIPEWORKS','BLACK SMOKERS','ABYSS FINISH LINE']){assert.ok(full.includes(w),w);assert.ok(!demo.includes(w),w);}assert.ok(demo.includes('HARBOUR 87')&&demo.includes('TITAN GRAVEYARD')&&demo.includes('END OF THE DEMO'));
+ const m=k.make(true),p=i=>m.ram[0x600+i],run=n=>{for(let i=0;i<n;i++){m.runFrame();m.takeAudio();if(m.g3p)assert.equal(m.g3p.code,0);}},tap=v=>{m.joystick(1,v);run(6);m.joystick(1,0);run(8);};let n=0;while(!(m.g3p.stats.frames>5&&p(23)===0x87)&&n++<3000)run(1);run(40);for(const v of [U,U,U,D,D,D])tap(v);tap(R);tap(R);tap(U);tap(U);for(let i=0;i<9;i++)tap(R);
+ /* the choice of missions goes round after the second one: nine steps end on it */
+ tap(U);tap(F);for(let i=0;i<200&&p(0)!==1;i++)run(1);assert.deepEqual([p(0),p(1)],[1,1]);
+ let i=0;while(p(0)===1&&i++<24000){const boss=p(12),y=p(4),want=!boss?88:!p(28)?50:!p(29)?126:88;m.joystick(1,(i%14<6?F:0)|(y<want-3?D:y>want+3?U:0));run(1);}assert.equal(p(0),2,'TITAN is beaten');m.joystick(1,0);n=0;while(p(0)===2&&n++<900)run(1);assert.equal(p(0),4,'the end of the demo and not a third mission');run(400);tap(F);run(60);assert.equal(p(0),0,'the menu');
+});
