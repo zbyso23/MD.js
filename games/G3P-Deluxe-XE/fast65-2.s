@@ -1,0 +1,258 @@
+; STINY: the card and multiplication for the 6502 (cc65). GPL-3.0-only. STATUS, DATA come from the machine.
+        .include "machine.inc"
+        .exportzp al,ah,bl,bh
+        .export smul,high,_ready,_put,_putw,_putn,_mulhi,_smul7,tables_init
+        .exportzp p1,p2,p3,p4
+        .import popa,popax
+        .importzp ptr1,ptr2,tmp1,tmp2,tmp3,tmp4
+        .zeropage
+p1:     .res 2
+p2:     .res 2
+p3:     .res 2
+p4:     .res 2
+zsrc:   .res 2
+zcount: .res 1
+zback:  .res 1
+zpos:   .res 1
+ma:     .res 1
+mb:     .res 1
+al:     .res 1
+ah:     .res 1
+bl:     .res 1
+bh:     .res 1
+r0:     .res 1
+r1:     .res 1
+r2:     .res 1
+_view_c: .res 1
+_view_s: .res 1
+_view_r: .res 2
+_view_t: .res 2
+_view_x: .res 2
+_view_z: .res 2
+_view_m: .res 2
+line:   .res 1
+_bones_order: .res 2
+_bones_part: .res 2
+_bones_at: .res 2
+_bones_id: .res 1
+        .segment "TABLES"
+        .align 256
+.ifdef MAKE_TABLES
+sql:    .res 512
+sqh:    .res 512
+nql:    .res 512
+nqh:    .res 512
+.else
+sql:    .repeat 512,i
+        .byte <((i*i)/4)
+        .endrepeat
+sqh:    .repeat 512,i
+        .byte >((i*i)/4)
+        .endrepeat
+nql:    .repeat 512,i
+        .byte <(((i-255)*(i-255))/4)
+        .endrepeat
+nqh:    .repeat 512,i
+        .byte >(((i-255)*(i-255))/4)
+        .endrepeat
+.endif
+        .code
+tables_init:
+        lda #>sql
+        sta p1+1
+        lda #>sqh
+        sta p2+1
+        lda #>nql
+        sta p3+1
+        lda #>nqh
+        sta p4+1
+.ifdef MAKE_TABLES
+        ldy #0                  ; squares of i / 4: from one to the next 2 i + 1 quarters
+        sty p1
+        sty p2
+        sty r0                  ; the square, 18 bits
+        sty r1
+        sty r2
+        sty al                  ; i
+        sty ah
+@sq:    lda r2                  ; / 4
+        sta bh
+        lda r1
+        sta bl
+        lda r0
+        lsr bh
+        ror bl
+        ror
+        lsr bh
+        ror bl
+        ror
+        sta (p1),y
+        lda bl
+        sta (p2),y
+        lda al                  ; + 2 i + 1
+        asl
+        sta bl
+        lda ah
+        rol
+        sta bh
+        lda bl
+        sec
+        adc r0
+        sta r0
+        lda bh
+        adc r1
+        sta r1
+        lda #0
+        adc r2
+        sta r2
+        inc al
+        bne @i
+        inc ah
+@i:     iny
+        bne @sq
+        inc p1+1
+        inc p2+1
+        lda ah
+        cmp #2
+        bne @sq
+        ldx #0                  ; nq(i) = sq(|i - 255|)
+        ldy #255
+@n:     lda sql,y
+        sta nql,x
+        lda sqh,y
+        sta nqh,x
+        dey
+        inx
+        bne @n
+@m:     lda sql+1,x
+        sta nql+256,x
+        lda sqh+1,x
+        sta nqh+256,x
+        inx
+        bne @m
+        lda #>sql
+        sta p1+1
+        lda #>sqh
+        sta p2+1
+.endif
+        rts
+_ready: lda STATUS
+        bmi dead
+        lsr
+        bcc _ready
+        rts
+dead:   inc BORDER              ; the card refused something: a mistake in the program
+        jmp dead
+_put:   sta DATA
+        rts
+_putw:  sta DATA
+        stx DATA
+        rts
+_putn:  sta tmp1
+        jsr popax
+        sta ptr1
+        stx ptr1+1
+        ldy #0
+        ldx tmp1
+@l:     lda (ptr1),y
+        sta DATA
+        iny
+        dex
+        bne @l
+        rts
+.macro set                      ; the first factor for mul8
+        sta p1
+        sta p2
+        eor #255
+        sta p3
+        sta p4
+.endmacro
+.macro mul8                     ; times Y: A high, X low
+        sec
+        lda (p1),y
+        sbc (p3),y
+        tax
+        lda (p2),y
+        sbc (p4),y
+.endmacro
+_mulhi: sta bl                  ; high half of (unsigned a) x (signed b)
+        stx bh
+        jsr popax
+        sta al
+        stx ah
+high:   lda al
+        set                     ; al
+        ldy bl
+        mul8
+        sta r0
+        ldy bh
+        mul8
+        sta r1
+        txa
+        clc
+        adc r0
+        sta r0
+        bcc @a
+        inc r1
+@a:     lda ah
+        set
+        ldy bl
+        mul8
+        sta r2
+        txa
+        clc
+        adc r0
+        lda r2
+        adc r1
+        sta r1
+        lda #0
+        rol
+        sta r2
+        ldy bh
+        mul8
+        sta r0
+        txa
+        clc
+        adc r1
+        tax
+        lda r0
+        adc r2
+        bit bh
+        bpl @p
+        sta r2
+        txa
+        sec
+        sbc al
+        tax
+        lda r2
+        sbc ah
+@p:     stx r1
+        tax
+        lda r1
+        rts
+; a x b / 128, both signed
+_smul7: sta mb
+        jsr popa
+        ldy mb
+        jsr smul
+        ldx #0
+        cmp #0
+        bpl @p
+        dex
+@p:     rts
+smul:   sta ma                  ; A x Y / 128
+        sty mb
+        set
+        mul8
+        bit ma
+        bpl @a
+        sec
+        sbc mb
+@a:     bit mb
+        bpl @b
+        sec
+        sbc ma
+@b:     stx r0
+        asl r0
+        rol
+        rts

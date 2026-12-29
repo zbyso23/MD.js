@@ -4,3 +4,5 @@ zx/roms/*.rom
 !zx/roms/zx48.rom
 .DS_Store
 zx/roms/*.json
+games/*/build/
+/media/

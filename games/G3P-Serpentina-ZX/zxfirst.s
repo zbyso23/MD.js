@@ -1,0 +1,52 @@
+SQ = 0xf600
+RING = 0xfa00
+STACK = 0xfcf0
+; STINY for the ZX Spectrum 48K: the first part of the tape fills the card and returns to BASIC for the second. GPL-3.0-only.
+        .module machine
+        .globl _load,tables_init
+        .area _LOWDATA
+        .area _CODE
+        ld bc,#0xd4bf
+        in a,(c)
+        cp #0x50
+        jr nz,no
+        ld b,#0xd7
+        in a,(c)
+        and #2
+        jr nz,yes
+no:     ld hl,#text
+n1:     ld a,(hl)
+        or a
+        jr z,stop
+        push hl
+        rst 0x10
+        pop hl
+        inc hl
+        jr n1
+stop:   jr stop
+text:   .ascii "KARTA G3P V KONEKTORU CHYBI"
+        .db 13,0
+yes:    di
+        push ix
+        push iy
+        exx
+        push hl
+        exx
+        call tables_init
+        ld bc,#0xd2bf
+        ld a,#1
+        out (c),a
+        ld b,#0xd3
+        out (c),a
+        ld b,#0xd2
+        ld a,#0x88              ; HOLD and BURST
+        out (c),a
+        call _load
+        exx
+        pop hl
+        exx
+        pop iy
+        pop ix
+        ei
+        ret
+        .area _DATA

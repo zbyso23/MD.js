@@ -1,0 +1,134 @@
+; TUNEL pro Atari 7800 Dream, cast pro 6502: nahraje program 68000, prepina rezimy a maluje oblohu z tabulky, kterou ji 68000 chysta. GPL-3.0-only.
+BACKGRND = $20
+WSYNC   = $24
+MSTAT   = $28
+CTRL    = $3c
+DREAM   = $0700
+HEAVEN  = $0800                 ; okno do RAM Dream, stranku voli 68000
+from    = $40
+to      = $42
+pages   = $44
+dli     = $45
+*= $c000
+start:  sei
+        cld
+        ldx #$ff
+        txs
+        lda #$60
+        sta CTRL
+        ldx #0
+        stx dli
+        lda DREAM
+        cmp #68
+        bne @no
+        lda DREAM+1
+        cmp #82
+        beq @yes
+@no:    jmp alone
+@yes:   lda #$80
+        sta DREAM+2
+        stx DREAM+6
+        stx from
+        lda #$40
+        sta from+1
+        ldx #12                 ; 24 KB
+@page:  lda #0
+        sta to
+        lda #$08
+        sta to+1
+        sta pages
+        ldy #0
+@copy:  lda (from),y
+        sta (to),y
+        iny
+        bne @copy
+        inc from+1
+        inc to+1
+        dec pages
+        bne @copy
+        inc DREAM+6
+        dex
+        bne @page
+        lda #$81
+        sta DREAM+2
+@wait:  lda DREAM+5
+        and #2
+        beq @wait
+        lda DREAM+4
+@vis:   bit MSTAT
+        bmi @vis
+@vbl:   bit MSTAT
+        bpl @vbl
+        lda #$40
+        sta CTRL
+sky:    lda dli
+        cmp #2
+        bne sky
+        ldy #64
+@line:  lda HEAVEN-64,y
+        sta WSYNC
+        sta BACKGRND
+        iny
+        bne @line
+        lda #0
+        sta WSYNC
+        sta BACKGRND
+@next:  lda dli
+        cmp #2
+        beq @next
+        jmp sky
+switch: pha
+        txa
+        pha
+        ldx dli
+        inx
+        txa
+        and #3
+        sta dli
+        tax
+        lda modes,x
+        dex
+        bne @one
+        sta WSYNC
+@one:   sta WSYNC
+        sta CTRL
+        pla
+        tax
+        pla
+none:   rti
+modes:  .byte $40,$43,$40,$43
+
+; ---- bez Dreamu jen napis
+alone:  ldx #0
+@list:  lda lists,x
+        sta $1800,x
+        inx
+        cpx #listend-lists
+        bne @list
+        lda #$18
+        sta $2c
+        lda #$00
+        sta $30
+        lda #$a0
+        sta $34
+        lda #$94
+        sta $21
+        lda #$9a
+        sta $22
+        lda #$9f
+        sta $23
+@v:     bit MSTAT
+        bpl @v
+        lda #$50
+        sta CTRL
+@stay:  jmp @stay
+lists:  .byte 15,$18,$60,15,$18,$60,15,$18,$60,15,$18,$60,15,$18,$60,15,$18,$62,15,$18,$60,15,$18,$69,15,$18,$60,15,$18,$60,15,$18,$60,15,$18,$60,15,$18,$60,15,$18,$60,15,$18,$60,15,$18,$60
+        .res 48
+        .byte 0,0,<needs,$60,>needs,12,0,0,0,<needs+20,$60,>needs,12,0,0,0
+listend:
+        .align 256
+needs:
+        .byte 0,40,42,16,24,10,0,16,36,42,0,42,26,18,0,20,10,28,0,0
+        .byte 0,0,2,40,2,36,18,0,68,70,54,54,0,8,36,10,2,26,0,0
+*= $fffa
+        .word switch,start,none

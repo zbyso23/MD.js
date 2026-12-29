@@ -1,0 +1,1 @@
+SECTIONS{. = 0;.text :{*(.vectors)*(.text*)*(.rodata*)*(.data*)} . = ALIGN(4);__bss_start = .;.bss :{*(.bss*)*(COMMON)} . = ALIGN(4);_end = .;}

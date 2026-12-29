@@ -1,0 +1,2601 @@
+; MD.js ULTRA na Apple IIe. Obraz nemá přerušení, tak si ho děláme sami: časovač na kartě Mockingboard se jednou srovná
+; s obrazem a pak tiká přesně po jeho řádcích. Nahoře logo s barevnými pruhy (přepínání stránek na každém řádku),
+; uprostřed plazma v lo-res, dole jemně jedoucí text a k tomu hudba na šesti hlasech. GPL-3.0-only.
+VIA     = $c400
+VIB     = $c480
+stage   = $50
+frame   = $51
+back    = $52                   ; kam se kreslí plazma: 4 první stránka, 8 druhá
+t1      = $53
+t2      = $54
+t3      = $55
+ptr     = $56
+ptr2    = $58
+step    = $5a
+tick    = $5b
+text    = $5c                   ; ukazatel do textu
+bits    = $5e                   ; kolik sloupců písmene zbývá
+row     = $5f
+tmp     = $60
+shown   = $61
+vol     = $62                   ; hlasitosti melodie, rozkladu, basu a bicích
+glyph   = $68                   ; osm řádků písmene
+col     = $70                   ; 40 hodnot pro sloupce plazmy
+seen    = $9a
+*= $6000
+start:  sei
+        cld
+        ldx #$ff
+        txs
+        sta $c000               ; nic z přídavné paměti nezobrazovat
+        sta $c00c
+        lda $c05f
+        lda $c08b               ; místo ROM vlastní paměť, kvůli vektoru přerušení
+        lda $c08b
+        lda #<irq
+        sta $fffe
+        lda #>irq
+        sta $ffff
+        lda #0
+        ldx #$50
+@zero:  sta 0,x
+        inx
+        cpx #$b0
+        bne @zero
+        jsr clear
+        jsr logo
+        lda #<message
+        sta text
+        lda #>message
+        sta text+1
+        lda #1
+        sta tick
+        lda #8
+        sta back
+        lda #$ff                ; Mockingboard: porty ven, čipy vynulovat
+        sta VIA+2
+        sta VIA+3
+        sta VIB+2
+        sta VIB+3
+        lda #0
+        sta VIA
+        sta VIB
+        lda #4
+        sta VIA
+        sta VIB
+        ldy #7
+        lda #$38                ; vlevo tři tóny
+        jsr ay0
+        ldy #7
+        lda #$1c                ; vpravo dva tóny a šum
+        jsr ay1
+        ldy #6
+        lda #6
+        jsr ay1
+        lda $c057               ; hi-res
+        lda $c052
+        lda $c050
+@show:  bit $c019               ; srovnat se s obrazem: konec viditelné části
+        bpl @show
+@blank: bit $c019
+        bmi @blank
+        lda #$40                ; časovač se opakuje sám
+        sta VIA+11
+        lda #$c0
+        sta VIA+14
+        lda #<LEAD
+        sta VIA+4
+        lda #>LEAD
+        sta VIA+5
+        lda #<10398             ; další rozestup se vždycky zapíše dopředu
+        sta VIA+6
+        lda #>10398
+        sta VIA+7
+        lda #0
+        sta stage
+        cli
+
+; ==== hlavní smyčka: plazma. Každý bajt jsou dvě políčka nad sebou
+main:   inc t1
+        inc t1
+        dec t2
+        lda t3
+        clc
+        adc #3
+        sta t3
+        ldx #39                 ; součet dvou vln pro sloupce
+@cols:  txa
+        asl
+        asl
+        adc t1
+        tay
+        lda sine,y
+        sta tmp
+        txa
+        asl
+        adc t2
+        asl
+        tay
+        lda sine,y
+        clc
+        adc tmp
+        sta col,x
+        dex
+        bpl @cols
+        ldx #11
+rows:  stx row
+        lda rowlo,x
+        sta put+1
+        lda rowhi,x
+        clc
+        adc back
+        sta put+2
+        txa
+        asl
+        asl
+        asl
+        asl
+        clc
+        adc t3
+        tay
+        lda sine,y
+        sta top+1
+        lda sine+7,y
+        sta bottom+1
+        ldx #39
+cells:  ldy col,x
+top:    lda low,y
+bottom: ora high,y
+put:    sta $0400,x
+        dex
+        bpl cells
+        ldx row
+        dex
+        bpl rows
+        lda back                ; hotovo: ukázat od příštího obrazu a kreslit do druhé stránky
+        sta shown
+        eor #12
+        sta back
+        lda frame
+@wait:  cmp frame
+        beq @wait
+        jmp main
+
+; ==== přerušení: 0 začátek obrazu, 1 řádek 160, 2 konec obrazu
+irq:    pha
+        lda VIA+4               ; přečtením vyřízeno
+        lda stage
+        beq begin
+        cmp #1
+        beq lines
+        jmp after
+begin:  txa
+        pha
+        tya
+        pha
+        lda #<2078              ; za řádkem 160 přijde konec obrazu
+        sta VIA+6
+        lda #>2078
+        sta VIA+7
+        lda $c057
+        lda frame
+        asl
+        and #63
+        sta bars+1
+        ldx #0
+bars:   ldy stripes,x           ; 64 řádků po 65 taktech: na každém jiná stránka, tedy jiná barva loga
+        lda $c000,y
+        jsr rest
+        jsr rest
+        jsr rest
+        jsr rest
+        nop
+        inx
+        cpx #64
+        bne bars
+        ldy #$54                ; od řádku 64 lo-res a jeho stránka, obojí ještě v zatemnění
+        lda shown
+        and #8
+        beq @one
+        iny
+@one:   lda $c000,y
+        lda $c056
+        inc stage
+        pla
+        tay
+        pla
+        tax
+        pla
+        rti
+rest:   rts
+lines:  jsr rest                ; počkat na konec viditelné části řádku
+        jsr rest
+        jsr rest
+        nop
+        nop
+        lda $c057               ; řádek 160: hi-res s jedoucím textem
+        lda $c054
+        lda #<4548
+        sta VIA+6
+        lda #>4548
+        sta VIA+7
+        inc stage
+        pla
+        rti
+after:  lda #<10398
+        sta VIA+6
+        lda #>10398
+        sta VIA+7
+        lda #0
+        sta stage
+        inc frame
+        txa
+        pha
+        tya
+        pha
+        cli                     ; začátek dalšího obrazu nás smí přerušit
+        jsr music
+        jsr scroll
+        pla
+        tay
+        pla
+        tax
+        pla
+        rti
+
+; ==== text: všech osm řádků o bod doleva, každý je na obrazovce dvakrát
+scroll: lda bits
+        bne @have
+        ldy #0
+        lda (text),y
+        bne @char
+        lda #<message
+        sta text
+        lda #>message
+        sta text+1
+        lda (text),y
+@char:  sec
+        sbc #32
+        sta ptr
+        sty ptr+1
+        asl ptr
+        rol ptr+1
+        asl ptr
+        rol ptr+1
+        asl ptr
+        rol ptr+1
+        lda ptr+1
+        adc #>letters
+        sta ptr+1
+        ldy #7
+@copy:  lda (ptr),y
+        sta glyph,y
+        dey
+        bpl @copy
+        inc text
+        bne @same
+        inc text+1
+@same:  lda #7
+        sta bits
+@have:  dec bits
+        jmp shiftall
+
+; ==== hudba: jeden krok za devět obrazů, v mezičase hlasitosti dohasínají
+music:  dec tick
+        beq @step
+        lda frame
+        and #3
+        bne @noise
+        ldx #2
+@fade:  lda vol,x
+        beq @zero
+        dec vol,x
+@zero:  dex
+        bpl @fade
+@noise: lda vol+3
+        beq @out
+        sec
+        sbc #3
+        bcs @keep
+        lda #0
+@keep:  sta vol+3
+@out:   ldy #8                  ; hlasitosti do obou čipů
+        lda vol
+        jsr ay0
+        ldy #9
+        lda vol+1
+        jsr ay0
+        ldy #10
+        lda vol+2
+        jsr ay0
+        ldy #8
+        lda vol
+        lsr
+        jsr ay1
+        ldy #9
+        lda vol+1
+        jsr ay1
+        ldy #10
+        lda vol+3
+        jmp ay1
+@step:  lda #9
+        sta tick
+        ldx step
+        lda melhi,x
+        cmp #255
+        beq @nomel
+        ldy #1
+        jsr ay0
+        lda mello,x
+        ldy #0
+        jsr ay0
+        ldx step
+        lda melhi,x
+        ldy #1
+        jsr ay1
+        lda mello,x             ; vpravo o chlup rozladěná
+        clc
+        adc #1
+        ldy #0
+        jsr ay1
+        lda #14
+        sta vol
+@nomel: ldx step
+        lda arp,x
+        ldy #2
+        jsr ay0
+        ldx step
+        lda arp+1,x             ; a rozklad o krok napřed
+        ldy #2
+        jsr ay1
+        lda #10
+        sta vol+1
+        ldx step
+        lda basshi,x
+        cmp #255
+        beq @nobass
+        ldy #5
+        jsr ay0
+        ldx step
+        lda basslo,x
+        ldy #4
+        jsr ay0
+        lda #15
+        sta vol+2
+@nobass: ldx step
+        lda beats,x
+        beq @nobeat
+        sta vol+3
+        asl
+        eor #31
+        ldy #6
+        jsr ay1
+@nobeat: inc step
+        jmp @out
+ay0:    sty VIA+1               ; Y registr, A hodnota
+        ldy #7
+        sty VIA
+        ldy #4
+        sty VIA
+        sta VIA+1
+        ldy #6
+        sty VIA
+        ldy #4
+        sty VIA
+        rts
+ay1:    sty VIB+1
+        ldy #7
+        sty VIB
+        ldy #4
+        sty VIB
+        sta VIB+1
+        ldy #6
+        sty VIB
+        ldy #4
+        sty VIB
+        rts
+
+; ==== příprava
+clear:  lda #0
+        tay
+        ldx #$04
+        jsr @fill               ; obě stránky lo-res, $0400 až $0BFF
+        ldx #$20
+        stx ptr+1
+        ldx #$40
+        bne @more
+@fill:  stx ptr+1
+        ldx #$08
+@more:  sty ptr
+@page:  sta (ptr),y
+        iny
+        bne @page
+        inc ptr+1
+        dex
+        bne @page
+        rts
+logo:   lda #<picture           ; bílý tvar vybarvit: první stránka oranžově, druhá modře
+        sta ptr2
+        lda #>picture
+        sta ptr2+1
+        ldx #0
+@line:  lda linelo,x
+        sta ptr
+        lda linehi,x
+        sta ptr+1
+        ldy #39
+@byte:  lda (ptr2),y
+        sta tmp
+        tya
+        lsr
+        lda #$2a
+        bcc @even
+        lda #$55
+@even:  and tmp
+        beq @black
+        ora #$80
+@black: sta (ptr),y
+        tya
+        lsr
+        lda #$55
+        bcc @even2
+        lda #$2a
+@even2: and tmp
+        beq @black2
+        ora #$80
+@black2: pha
+        lda ptr+1
+        eor #$60                ; $20xx -> $40xx
+        sta ptr+1
+        pla
+        sta (ptr),y
+        lda ptr+1
+        eor #$60
+        sta ptr+1
+        dey
+        bpl @byte
+        lda ptr2
+        clc
+        adc #40
+        sta ptr2
+        bcc @same
+        inc ptr2+1
+@same:  inx
+        cpx #48
+        bne @line
+        rts
+shiftall:
+        lsr glyph+0
+        lda 8951
+        bcc *+4
+        ora #$80
+        lsr
+        sta 8951
+        sta 9975
+        lda 8950
+        bcc *+4
+        ora #$80
+        lsr
+        sta 8950
+        sta 9974
+        lda 8949
+        bcc *+4
+        ora #$80
+        lsr
+        sta 8949
+        sta 9973
+        lda 8948
+        bcc *+4
+        ora #$80
+        lsr
+        sta 8948
+        sta 9972
+        lda 8947
+        bcc *+4
+        ora #$80
+        lsr
+        sta 8947
+        sta 9971
+        lda 8946
+        bcc *+4
+        ora #$80
+        lsr
+        sta 8946
+        sta 9970
+        lda 8945
+        bcc *+4
+        ora #$80
+        lsr
+        sta 8945
+        sta 9969
+        lda 8944
+        bcc *+4
+        ora #$80
+        lsr
+        sta 8944
+        sta 9968
+        lda 8943
+        bcc *+4
+        ora #$80
+        lsr
+        sta 8943
+        sta 9967
+        lda 8942
+        bcc *+4
+        ora #$80
+        lsr
+        sta 8942
+        sta 9966
+        lda 8941
+        bcc *+4
+        ora #$80
+        lsr
+        sta 8941
+        sta 9965
+        lda 8940
+        bcc *+4
+        ora #$80
+        lsr
+        sta 8940
+        sta 9964
+        lda 8939
+        bcc *+4
+        ora #$80
+        lsr
+        sta 8939
+        sta 9963
+        lda 8938
+        bcc *+4
+        ora #$80
+        lsr
+        sta 8938
+        sta 9962
+        lda 8937
+        bcc *+4
+        ora #$80
+        lsr
+        sta 8937
+        sta 9961
+        lda 8936
+        bcc *+4
+        ora #$80
+        lsr
+        sta 8936
+        sta 9960
+        lda 8935
+        bcc *+4
+        ora #$80
+        lsr
+        sta 8935
+        sta 9959
+        lda 8934
+        bcc *+4
+        ora #$80
+        lsr
+        sta 8934
+        sta 9958
+        lda 8933
+        bcc *+4
+        ora #$80
+        lsr
+        sta 8933
+        sta 9957
+        lda 8932
+        bcc *+4
+        ora #$80
+        lsr
+        sta 8932
+        sta 9956
+        lda 8931
+        bcc *+4
+        ora #$80
+        lsr
+        sta 8931
+        sta 9955
+        lda 8930
+        bcc *+4
+        ora #$80
+        lsr
+        sta 8930
+        sta 9954
+        lda 8929
+        bcc *+4
+        ora #$80
+        lsr
+        sta 8929
+        sta 9953
+        lda 8928
+        bcc *+4
+        ora #$80
+        lsr
+        sta 8928
+        sta 9952
+        lda 8927
+        bcc *+4
+        ora #$80
+        lsr
+        sta 8927
+        sta 9951
+        lda 8926
+        bcc *+4
+        ora #$80
+        lsr
+        sta 8926
+        sta 9950
+        lda 8925
+        bcc *+4
+        ora #$80
+        lsr
+        sta 8925
+        sta 9949
+        lda 8924
+        bcc *+4
+        ora #$80
+        lsr
+        sta 8924
+        sta 9948
+        lda 8923
+        bcc *+4
+        ora #$80
+        lsr
+        sta 8923
+        sta 9947
+        lda 8922
+        bcc *+4
+        ora #$80
+        lsr
+        sta 8922
+        sta 9946
+        lda 8921
+        bcc *+4
+        ora #$80
+        lsr
+        sta 8921
+        sta 9945
+        lda 8920
+        bcc *+4
+        ora #$80
+        lsr
+        sta 8920
+        sta 9944
+        lda 8919
+        bcc *+4
+        ora #$80
+        lsr
+        sta 8919
+        sta 9943
+        lda 8918
+        bcc *+4
+        ora #$80
+        lsr
+        sta 8918
+        sta 9942
+        lda 8917
+        bcc *+4
+        ora #$80
+        lsr
+        sta 8917
+        sta 9941
+        lda 8916
+        bcc *+4
+        ora #$80
+        lsr
+        sta 8916
+        sta 9940
+        lda 8915
+        bcc *+4
+        ora #$80
+        lsr
+        sta 8915
+        sta 9939
+        lda 8914
+        bcc *+4
+        ora #$80
+        lsr
+        sta 8914
+        sta 9938
+        lda 8913
+        bcc *+4
+        ora #$80
+        lsr
+        sta 8913
+        sta 9937
+        lda 8912
+        bcc *+4
+        ora #$80
+        lsr
+        sta 8912
+        sta 9936
+        lsr glyph+1
+        lda 10999
+        bcc *+4
+        ora #$80
+        lsr
+        sta 10999
+        sta 12023
+        lda 10998
+        bcc *+4
+        ora #$80
+        lsr
+        sta 10998
+        sta 12022
+        lda 10997
+        bcc *+4
+        ora #$80
+        lsr
+        sta 10997
+        sta 12021
+        lda 10996
+        bcc *+4
+        ora #$80
+        lsr
+        sta 10996
+        sta 12020
+        lda 10995
+        bcc *+4
+        ora #$80
+        lsr
+        sta 10995
+        sta 12019
+        lda 10994
+        bcc *+4
+        ora #$80
+        lsr
+        sta 10994
+        sta 12018
+        lda 10993
+        bcc *+4
+        ora #$80
+        lsr
+        sta 10993
+        sta 12017
+        lda 10992
+        bcc *+4
+        ora #$80
+        lsr
+        sta 10992
+        sta 12016
+        lda 10991
+        bcc *+4
+        ora #$80
+        lsr
+        sta 10991
+        sta 12015
+        lda 10990
+        bcc *+4
+        ora #$80
+        lsr
+        sta 10990
+        sta 12014
+        lda 10989
+        bcc *+4
+        ora #$80
+        lsr
+        sta 10989
+        sta 12013
+        lda 10988
+        bcc *+4
+        ora #$80
+        lsr
+        sta 10988
+        sta 12012
+        lda 10987
+        bcc *+4
+        ora #$80
+        lsr
+        sta 10987
+        sta 12011
+        lda 10986
+        bcc *+4
+        ora #$80
+        lsr
+        sta 10986
+        sta 12010
+        lda 10985
+        bcc *+4
+        ora #$80
+        lsr
+        sta 10985
+        sta 12009
+        lda 10984
+        bcc *+4
+        ora #$80
+        lsr
+        sta 10984
+        sta 12008
+        lda 10983
+        bcc *+4
+        ora #$80
+        lsr
+        sta 10983
+        sta 12007
+        lda 10982
+        bcc *+4
+        ora #$80
+        lsr
+        sta 10982
+        sta 12006
+        lda 10981
+        bcc *+4
+        ora #$80
+        lsr
+        sta 10981
+        sta 12005
+        lda 10980
+        bcc *+4
+        ora #$80
+        lsr
+        sta 10980
+        sta 12004
+        lda 10979
+        bcc *+4
+        ora #$80
+        lsr
+        sta 10979
+        sta 12003
+        lda 10978
+        bcc *+4
+        ora #$80
+        lsr
+        sta 10978
+        sta 12002
+        lda 10977
+        bcc *+4
+        ora #$80
+        lsr
+        sta 10977
+        sta 12001
+        lda 10976
+        bcc *+4
+        ora #$80
+        lsr
+        sta 10976
+        sta 12000
+        lda 10975
+        bcc *+4
+        ora #$80
+        lsr
+        sta 10975
+        sta 11999
+        lda 10974
+        bcc *+4
+        ora #$80
+        lsr
+        sta 10974
+        sta 11998
+        lda 10973
+        bcc *+4
+        ora #$80
+        lsr
+        sta 10973
+        sta 11997
+        lda 10972
+        bcc *+4
+        ora #$80
+        lsr
+        sta 10972
+        sta 11996
+        lda 10971
+        bcc *+4
+        ora #$80
+        lsr
+        sta 10971
+        sta 11995
+        lda 10970
+        bcc *+4
+        ora #$80
+        lsr
+        sta 10970
+        sta 11994
+        lda 10969
+        bcc *+4
+        ora #$80
+        lsr
+        sta 10969
+        sta 11993
+        lda 10968
+        bcc *+4
+        ora #$80
+        lsr
+        sta 10968
+        sta 11992
+        lda 10967
+        bcc *+4
+        ora #$80
+        lsr
+        sta 10967
+        sta 11991
+        lda 10966
+        bcc *+4
+        ora #$80
+        lsr
+        sta 10966
+        sta 11990
+        lda 10965
+        bcc *+4
+        ora #$80
+        lsr
+        sta 10965
+        sta 11989
+        lda 10964
+        bcc *+4
+        ora #$80
+        lsr
+        sta 10964
+        sta 11988
+        lda 10963
+        bcc *+4
+        ora #$80
+        lsr
+        sta 10963
+        sta 11987
+        lda 10962
+        bcc *+4
+        ora #$80
+        lsr
+        sta 10962
+        sta 11986
+        lda 10961
+        bcc *+4
+        ora #$80
+        lsr
+        sta 10961
+        sta 11985
+        lda 10960
+        bcc *+4
+        ora #$80
+        lsr
+        sta 10960
+        sta 11984
+        lsr glyph+2
+        lda 13047
+        bcc *+4
+        ora #$80
+        lsr
+        sta 13047
+        sta 14071
+        lda 13046
+        bcc *+4
+        ora #$80
+        lsr
+        sta 13046
+        sta 14070
+        lda 13045
+        bcc *+4
+        ora #$80
+        lsr
+        sta 13045
+        sta 14069
+        lda 13044
+        bcc *+4
+        ora #$80
+        lsr
+        sta 13044
+        sta 14068
+        lda 13043
+        bcc *+4
+        ora #$80
+        lsr
+        sta 13043
+        sta 14067
+        lda 13042
+        bcc *+4
+        ora #$80
+        lsr
+        sta 13042
+        sta 14066
+        lda 13041
+        bcc *+4
+        ora #$80
+        lsr
+        sta 13041
+        sta 14065
+        lda 13040
+        bcc *+4
+        ora #$80
+        lsr
+        sta 13040
+        sta 14064
+        lda 13039
+        bcc *+4
+        ora #$80
+        lsr
+        sta 13039
+        sta 14063
+        lda 13038
+        bcc *+4
+        ora #$80
+        lsr
+        sta 13038
+        sta 14062
+        lda 13037
+        bcc *+4
+        ora #$80
+        lsr
+        sta 13037
+        sta 14061
+        lda 13036
+        bcc *+4
+        ora #$80
+        lsr
+        sta 13036
+        sta 14060
+        lda 13035
+        bcc *+4
+        ora #$80
+        lsr
+        sta 13035
+        sta 14059
+        lda 13034
+        bcc *+4
+        ora #$80
+        lsr
+        sta 13034
+        sta 14058
+        lda 13033
+        bcc *+4
+        ora #$80
+        lsr
+        sta 13033
+        sta 14057
+        lda 13032
+        bcc *+4
+        ora #$80
+        lsr
+        sta 13032
+        sta 14056
+        lda 13031
+        bcc *+4
+        ora #$80
+        lsr
+        sta 13031
+        sta 14055
+        lda 13030
+        bcc *+4
+        ora #$80
+        lsr
+        sta 13030
+        sta 14054
+        lda 13029
+        bcc *+4
+        ora #$80
+        lsr
+        sta 13029
+        sta 14053
+        lda 13028
+        bcc *+4
+        ora #$80
+        lsr
+        sta 13028
+        sta 14052
+        lda 13027
+        bcc *+4
+        ora #$80
+        lsr
+        sta 13027
+        sta 14051
+        lda 13026
+        bcc *+4
+        ora #$80
+        lsr
+        sta 13026
+        sta 14050
+        lda 13025
+        bcc *+4
+        ora #$80
+        lsr
+        sta 13025
+        sta 14049
+        lda 13024
+        bcc *+4
+        ora #$80
+        lsr
+        sta 13024
+        sta 14048
+        lda 13023
+        bcc *+4
+        ora #$80
+        lsr
+        sta 13023
+        sta 14047
+        lda 13022
+        bcc *+4
+        ora #$80
+        lsr
+        sta 13022
+        sta 14046
+        lda 13021
+        bcc *+4
+        ora #$80
+        lsr
+        sta 13021
+        sta 14045
+        lda 13020
+        bcc *+4
+        ora #$80
+        lsr
+        sta 13020
+        sta 14044
+        lda 13019
+        bcc *+4
+        ora #$80
+        lsr
+        sta 13019
+        sta 14043
+        lda 13018
+        bcc *+4
+        ora #$80
+        lsr
+        sta 13018
+        sta 14042
+        lda 13017
+        bcc *+4
+        ora #$80
+        lsr
+        sta 13017
+        sta 14041
+        lda 13016
+        bcc *+4
+        ora #$80
+        lsr
+        sta 13016
+        sta 14040
+        lda 13015
+        bcc *+4
+        ora #$80
+        lsr
+        sta 13015
+        sta 14039
+        lda 13014
+        bcc *+4
+        ora #$80
+        lsr
+        sta 13014
+        sta 14038
+        lda 13013
+        bcc *+4
+        ora #$80
+        lsr
+        sta 13013
+        sta 14037
+        lda 13012
+        bcc *+4
+        ora #$80
+        lsr
+        sta 13012
+        sta 14036
+        lda 13011
+        bcc *+4
+        ora #$80
+        lsr
+        sta 13011
+        sta 14035
+        lda 13010
+        bcc *+4
+        ora #$80
+        lsr
+        sta 13010
+        sta 14034
+        lda 13009
+        bcc *+4
+        ora #$80
+        lsr
+        sta 13009
+        sta 14033
+        lda 13008
+        bcc *+4
+        ora #$80
+        lsr
+        sta 13008
+        sta 14032
+        lsr glyph+3
+        lda 15095
+        bcc *+4
+        ora #$80
+        lsr
+        sta 15095
+        sta 16119
+        lda 15094
+        bcc *+4
+        ora #$80
+        lsr
+        sta 15094
+        sta 16118
+        lda 15093
+        bcc *+4
+        ora #$80
+        lsr
+        sta 15093
+        sta 16117
+        lda 15092
+        bcc *+4
+        ora #$80
+        lsr
+        sta 15092
+        sta 16116
+        lda 15091
+        bcc *+4
+        ora #$80
+        lsr
+        sta 15091
+        sta 16115
+        lda 15090
+        bcc *+4
+        ora #$80
+        lsr
+        sta 15090
+        sta 16114
+        lda 15089
+        bcc *+4
+        ora #$80
+        lsr
+        sta 15089
+        sta 16113
+        lda 15088
+        bcc *+4
+        ora #$80
+        lsr
+        sta 15088
+        sta 16112
+        lda 15087
+        bcc *+4
+        ora #$80
+        lsr
+        sta 15087
+        sta 16111
+        lda 15086
+        bcc *+4
+        ora #$80
+        lsr
+        sta 15086
+        sta 16110
+        lda 15085
+        bcc *+4
+        ora #$80
+        lsr
+        sta 15085
+        sta 16109
+        lda 15084
+        bcc *+4
+        ora #$80
+        lsr
+        sta 15084
+        sta 16108
+        lda 15083
+        bcc *+4
+        ora #$80
+        lsr
+        sta 15083
+        sta 16107
+        lda 15082
+        bcc *+4
+        ora #$80
+        lsr
+        sta 15082
+        sta 16106
+        lda 15081
+        bcc *+4
+        ora #$80
+        lsr
+        sta 15081
+        sta 16105
+        lda 15080
+        bcc *+4
+        ora #$80
+        lsr
+        sta 15080
+        sta 16104
+        lda 15079
+        bcc *+4
+        ora #$80
+        lsr
+        sta 15079
+        sta 16103
+        lda 15078
+        bcc *+4
+        ora #$80
+        lsr
+        sta 15078
+        sta 16102
+        lda 15077
+        bcc *+4
+        ora #$80
+        lsr
+        sta 15077
+        sta 16101
+        lda 15076
+        bcc *+4
+        ora #$80
+        lsr
+        sta 15076
+        sta 16100
+        lda 15075
+        bcc *+4
+        ora #$80
+        lsr
+        sta 15075
+        sta 16099
+        lda 15074
+        bcc *+4
+        ora #$80
+        lsr
+        sta 15074
+        sta 16098
+        lda 15073
+        bcc *+4
+        ora #$80
+        lsr
+        sta 15073
+        sta 16097
+        lda 15072
+        bcc *+4
+        ora #$80
+        lsr
+        sta 15072
+        sta 16096
+        lda 15071
+        bcc *+4
+        ora #$80
+        lsr
+        sta 15071
+        sta 16095
+        lda 15070
+        bcc *+4
+        ora #$80
+        lsr
+        sta 15070
+        sta 16094
+        lda 15069
+        bcc *+4
+        ora #$80
+        lsr
+        sta 15069
+        sta 16093
+        lda 15068
+        bcc *+4
+        ora #$80
+        lsr
+        sta 15068
+        sta 16092
+        lda 15067
+        bcc *+4
+        ora #$80
+        lsr
+        sta 15067
+        sta 16091
+        lda 15066
+        bcc *+4
+        ora #$80
+        lsr
+        sta 15066
+        sta 16090
+        lda 15065
+        bcc *+4
+        ora #$80
+        lsr
+        sta 15065
+        sta 16089
+        lda 15064
+        bcc *+4
+        ora #$80
+        lsr
+        sta 15064
+        sta 16088
+        lda 15063
+        bcc *+4
+        ora #$80
+        lsr
+        sta 15063
+        sta 16087
+        lda 15062
+        bcc *+4
+        ora #$80
+        lsr
+        sta 15062
+        sta 16086
+        lda 15061
+        bcc *+4
+        ora #$80
+        lsr
+        sta 15061
+        sta 16085
+        lda 15060
+        bcc *+4
+        ora #$80
+        lsr
+        sta 15060
+        sta 16084
+        lda 15059
+        bcc *+4
+        ora #$80
+        lsr
+        sta 15059
+        sta 16083
+        lda 15058
+        bcc *+4
+        ora #$80
+        lsr
+        sta 15058
+        sta 16082
+        lda 15057
+        bcc *+4
+        ora #$80
+        lsr
+        sta 15057
+        sta 16081
+        lda 15056
+        bcc *+4
+        ora #$80
+        lsr
+        sta 15056
+        sta 16080
+        lsr glyph+4
+        lda 9079
+        bcc *+4
+        ora #$80
+        lsr
+        sta 9079
+        sta 10103
+        lda 9078
+        bcc *+4
+        ora #$80
+        lsr
+        sta 9078
+        sta 10102
+        lda 9077
+        bcc *+4
+        ora #$80
+        lsr
+        sta 9077
+        sta 10101
+        lda 9076
+        bcc *+4
+        ora #$80
+        lsr
+        sta 9076
+        sta 10100
+        lda 9075
+        bcc *+4
+        ora #$80
+        lsr
+        sta 9075
+        sta 10099
+        lda 9074
+        bcc *+4
+        ora #$80
+        lsr
+        sta 9074
+        sta 10098
+        lda 9073
+        bcc *+4
+        ora #$80
+        lsr
+        sta 9073
+        sta 10097
+        lda 9072
+        bcc *+4
+        ora #$80
+        lsr
+        sta 9072
+        sta 10096
+        lda 9071
+        bcc *+4
+        ora #$80
+        lsr
+        sta 9071
+        sta 10095
+        lda 9070
+        bcc *+4
+        ora #$80
+        lsr
+        sta 9070
+        sta 10094
+        lda 9069
+        bcc *+4
+        ora #$80
+        lsr
+        sta 9069
+        sta 10093
+        lda 9068
+        bcc *+4
+        ora #$80
+        lsr
+        sta 9068
+        sta 10092
+        lda 9067
+        bcc *+4
+        ora #$80
+        lsr
+        sta 9067
+        sta 10091
+        lda 9066
+        bcc *+4
+        ora #$80
+        lsr
+        sta 9066
+        sta 10090
+        lda 9065
+        bcc *+4
+        ora #$80
+        lsr
+        sta 9065
+        sta 10089
+        lda 9064
+        bcc *+4
+        ora #$80
+        lsr
+        sta 9064
+        sta 10088
+        lda 9063
+        bcc *+4
+        ora #$80
+        lsr
+        sta 9063
+        sta 10087
+        lda 9062
+        bcc *+4
+        ora #$80
+        lsr
+        sta 9062
+        sta 10086
+        lda 9061
+        bcc *+4
+        ora #$80
+        lsr
+        sta 9061
+        sta 10085
+        lda 9060
+        bcc *+4
+        ora #$80
+        lsr
+        sta 9060
+        sta 10084
+        lda 9059
+        bcc *+4
+        ora #$80
+        lsr
+        sta 9059
+        sta 10083
+        lda 9058
+        bcc *+4
+        ora #$80
+        lsr
+        sta 9058
+        sta 10082
+        lda 9057
+        bcc *+4
+        ora #$80
+        lsr
+        sta 9057
+        sta 10081
+        lda 9056
+        bcc *+4
+        ora #$80
+        lsr
+        sta 9056
+        sta 10080
+        lda 9055
+        bcc *+4
+        ora #$80
+        lsr
+        sta 9055
+        sta 10079
+        lda 9054
+        bcc *+4
+        ora #$80
+        lsr
+        sta 9054
+        sta 10078
+        lda 9053
+        bcc *+4
+        ora #$80
+        lsr
+        sta 9053
+        sta 10077
+        lda 9052
+        bcc *+4
+        ora #$80
+        lsr
+        sta 9052
+        sta 10076
+        lda 9051
+        bcc *+4
+        ora #$80
+        lsr
+        sta 9051
+        sta 10075
+        lda 9050
+        bcc *+4
+        ora #$80
+        lsr
+        sta 9050
+        sta 10074
+        lda 9049
+        bcc *+4
+        ora #$80
+        lsr
+        sta 9049
+        sta 10073
+        lda 9048
+        bcc *+4
+        ora #$80
+        lsr
+        sta 9048
+        sta 10072
+        lda 9047
+        bcc *+4
+        ora #$80
+        lsr
+        sta 9047
+        sta 10071
+        lda 9046
+        bcc *+4
+        ora #$80
+        lsr
+        sta 9046
+        sta 10070
+        lda 9045
+        bcc *+4
+        ora #$80
+        lsr
+        sta 9045
+        sta 10069
+        lda 9044
+        bcc *+4
+        ora #$80
+        lsr
+        sta 9044
+        sta 10068
+        lda 9043
+        bcc *+4
+        ora #$80
+        lsr
+        sta 9043
+        sta 10067
+        lda 9042
+        bcc *+4
+        ora #$80
+        lsr
+        sta 9042
+        sta 10066
+        lda 9041
+        bcc *+4
+        ora #$80
+        lsr
+        sta 9041
+        sta 10065
+        lda 9040
+        bcc *+4
+        ora #$80
+        lsr
+        sta 9040
+        sta 10064
+        lsr glyph+5
+        lda 11127
+        bcc *+4
+        ora #$80
+        lsr
+        sta 11127
+        sta 12151
+        lda 11126
+        bcc *+4
+        ora #$80
+        lsr
+        sta 11126
+        sta 12150
+        lda 11125
+        bcc *+4
+        ora #$80
+        lsr
+        sta 11125
+        sta 12149
+        lda 11124
+        bcc *+4
+        ora #$80
+        lsr
+        sta 11124
+        sta 12148
+        lda 11123
+        bcc *+4
+        ora #$80
+        lsr
+        sta 11123
+        sta 12147
+        lda 11122
+        bcc *+4
+        ora #$80
+        lsr
+        sta 11122
+        sta 12146
+        lda 11121
+        bcc *+4
+        ora #$80
+        lsr
+        sta 11121
+        sta 12145
+        lda 11120
+        bcc *+4
+        ora #$80
+        lsr
+        sta 11120
+        sta 12144
+        lda 11119
+        bcc *+4
+        ora #$80
+        lsr
+        sta 11119
+        sta 12143
+        lda 11118
+        bcc *+4
+        ora #$80
+        lsr
+        sta 11118
+        sta 12142
+        lda 11117
+        bcc *+4
+        ora #$80
+        lsr
+        sta 11117
+        sta 12141
+        lda 11116
+        bcc *+4
+        ora #$80
+        lsr
+        sta 11116
+        sta 12140
+        lda 11115
+        bcc *+4
+        ora #$80
+        lsr
+        sta 11115
+        sta 12139
+        lda 11114
+        bcc *+4
+        ora #$80
+        lsr
+        sta 11114
+        sta 12138
+        lda 11113
+        bcc *+4
+        ora #$80
+        lsr
+        sta 11113
+        sta 12137
+        lda 11112
+        bcc *+4
+        ora #$80
+        lsr
+        sta 11112
+        sta 12136
+        lda 11111
+        bcc *+4
+        ora #$80
+        lsr
+        sta 11111
+        sta 12135
+        lda 11110
+        bcc *+4
+        ora #$80
+        lsr
+        sta 11110
+        sta 12134
+        lda 11109
+        bcc *+4
+        ora #$80
+        lsr
+        sta 11109
+        sta 12133
+        lda 11108
+        bcc *+4
+        ora #$80
+        lsr
+        sta 11108
+        sta 12132
+        lda 11107
+        bcc *+4
+        ora #$80
+        lsr
+        sta 11107
+        sta 12131
+        lda 11106
+        bcc *+4
+        ora #$80
+        lsr
+        sta 11106
+        sta 12130
+        lda 11105
+        bcc *+4
+        ora #$80
+        lsr
+        sta 11105
+        sta 12129
+        lda 11104
+        bcc *+4
+        ora #$80
+        lsr
+        sta 11104
+        sta 12128
+        lda 11103
+        bcc *+4
+        ora #$80
+        lsr
+        sta 11103
+        sta 12127
+        lda 11102
+        bcc *+4
+        ora #$80
+        lsr
+        sta 11102
+        sta 12126
+        lda 11101
+        bcc *+4
+        ora #$80
+        lsr
+        sta 11101
+        sta 12125
+        lda 11100
+        bcc *+4
+        ora #$80
+        lsr
+        sta 11100
+        sta 12124
+        lda 11099
+        bcc *+4
+        ora #$80
+        lsr
+        sta 11099
+        sta 12123
+        lda 11098
+        bcc *+4
+        ora #$80
+        lsr
+        sta 11098
+        sta 12122
+        lda 11097
+        bcc *+4
+        ora #$80
+        lsr
+        sta 11097
+        sta 12121
+        lda 11096
+        bcc *+4
+        ora #$80
+        lsr
+        sta 11096
+        sta 12120
+        lda 11095
+        bcc *+4
+        ora #$80
+        lsr
+        sta 11095
+        sta 12119
+        lda 11094
+        bcc *+4
+        ora #$80
+        lsr
+        sta 11094
+        sta 12118
+        lda 11093
+        bcc *+4
+        ora #$80
+        lsr
+        sta 11093
+        sta 12117
+        lda 11092
+        bcc *+4
+        ora #$80
+        lsr
+        sta 11092
+        sta 12116
+        lda 11091
+        bcc *+4
+        ora #$80
+        lsr
+        sta 11091
+        sta 12115
+        lda 11090
+        bcc *+4
+        ora #$80
+        lsr
+        sta 11090
+        sta 12114
+        lda 11089
+        bcc *+4
+        ora #$80
+        lsr
+        sta 11089
+        sta 12113
+        lda 11088
+        bcc *+4
+        ora #$80
+        lsr
+        sta 11088
+        sta 12112
+        lsr glyph+6
+        lda 13175
+        bcc *+4
+        ora #$80
+        lsr
+        sta 13175
+        sta 14199
+        lda 13174
+        bcc *+4
+        ora #$80
+        lsr
+        sta 13174
+        sta 14198
+        lda 13173
+        bcc *+4
+        ora #$80
+        lsr
+        sta 13173
+        sta 14197
+        lda 13172
+        bcc *+4
+        ora #$80
+        lsr
+        sta 13172
+        sta 14196
+        lda 13171
+        bcc *+4
+        ora #$80
+        lsr
+        sta 13171
+        sta 14195
+        lda 13170
+        bcc *+4
+        ora #$80
+        lsr
+        sta 13170
+        sta 14194
+        lda 13169
+        bcc *+4
+        ora #$80
+        lsr
+        sta 13169
+        sta 14193
+        lda 13168
+        bcc *+4
+        ora #$80
+        lsr
+        sta 13168
+        sta 14192
+        lda 13167
+        bcc *+4
+        ora #$80
+        lsr
+        sta 13167
+        sta 14191
+        lda 13166
+        bcc *+4
+        ora #$80
+        lsr
+        sta 13166
+        sta 14190
+        lda 13165
+        bcc *+4
+        ora #$80
+        lsr
+        sta 13165
+        sta 14189
+        lda 13164
+        bcc *+4
+        ora #$80
+        lsr
+        sta 13164
+        sta 14188
+        lda 13163
+        bcc *+4
+        ora #$80
+        lsr
+        sta 13163
+        sta 14187
+        lda 13162
+        bcc *+4
+        ora #$80
+        lsr
+        sta 13162
+        sta 14186
+        lda 13161
+        bcc *+4
+        ora #$80
+        lsr
+        sta 13161
+        sta 14185
+        lda 13160
+        bcc *+4
+        ora #$80
+        lsr
+        sta 13160
+        sta 14184
+        lda 13159
+        bcc *+4
+        ora #$80
+        lsr
+        sta 13159
+        sta 14183
+        lda 13158
+        bcc *+4
+        ora #$80
+        lsr
+        sta 13158
+        sta 14182
+        lda 13157
+        bcc *+4
+        ora #$80
+        lsr
+        sta 13157
+        sta 14181
+        lda 13156
+        bcc *+4
+        ora #$80
+        lsr
+        sta 13156
+        sta 14180
+        lda 13155
+        bcc *+4
+        ora #$80
+        lsr
+        sta 13155
+        sta 14179
+        lda 13154
+        bcc *+4
+        ora #$80
+        lsr
+        sta 13154
+        sta 14178
+        lda 13153
+        bcc *+4
+        ora #$80
+        lsr
+        sta 13153
+        sta 14177
+        lda 13152
+        bcc *+4
+        ora #$80
+        lsr
+        sta 13152
+        sta 14176
+        lda 13151
+        bcc *+4
+        ora #$80
+        lsr
+        sta 13151
+        sta 14175
+        lda 13150
+        bcc *+4
+        ora #$80
+        lsr
+        sta 13150
+        sta 14174
+        lda 13149
+        bcc *+4
+        ora #$80
+        lsr
+        sta 13149
+        sta 14173
+        lda 13148
+        bcc *+4
+        ora #$80
+        lsr
+        sta 13148
+        sta 14172
+        lda 13147
+        bcc *+4
+        ora #$80
+        lsr
+        sta 13147
+        sta 14171
+        lda 13146
+        bcc *+4
+        ora #$80
+        lsr
+        sta 13146
+        sta 14170
+        lda 13145
+        bcc *+4
+        ora #$80
+        lsr
+        sta 13145
+        sta 14169
+        lda 13144
+        bcc *+4
+        ora #$80
+        lsr
+        sta 13144
+        sta 14168
+        lda 13143
+        bcc *+4
+        ora #$80
+        lsr
+        sta 13143
+        sta 14167
+        lda 13142
+        bcc *+4
+        ora #$80
+        lsr
+        sta 13142
+        sta 14166
+        lda 13141
+        bcc *+4
+        ora #$80
+        lsr
+        sta 13141
+        sta 14165
+        lda 13140
+        bcc *+4
+        ora #$80
+        lsr
+        sta 13140
+        sta 14164
+        lda 13139
+        bcc *+4
+        ora #$80
+        lsr
+        sta 13139
+        sta 14163
+        lda 13138
+        bcc *+4
+        ora #$80
+        lsr
+        sta 13138
+        sta 14162
+        lda 13137
+        bcc *+4
+        ora #$80
+        lsr
+        sta 13137
+        sta 14161
+        lda 13136
+        bcc *+4
+        ora #$80
+        lsr
+        sta 13136
+        sta 14160
+        lsr glyph+7
+        lda 15223
+        bcc *+4
+        ora #$80
+        lsr
+        sta 15223
+        sta 16247
+        lda 15222
+        bcc *+4
+        ora #$80
+        lsr
+        sta 15222
+        sta 16246
+        lda 15221
+        bcc *+4
+        ora #$80
+        lsr
+        sta 15221
+        sta 16245
+        lda 15220
+        bcc *+4
+        ora #$80
+        lsr
+        sta 15220
+        sta 16244
+        lda 15219
+        bcc *+4
+        ora #$80
+        lsr
+        sta 15219
+        sta 16243
+        lda 15218
+        bcc *+4
+        ora #$80
+        lsr
+        sta 15218
+        sta 16242
+        lda 15217
+        bcc *+4
+        ora #$80
+        lsr
+        sta 15217
+        sta 16241
+        lda 15216
+        bcc *+4
+        ora #$80
+        lsr
+        sta 15216
+        sta 16240
+        lda 15215
+        bcc *+4
+        ora #$80
+        lsr
+        sta 15215
+        sta 16239
+        lda 15214
+        bcc *+4
+        ora #$80
+        lsr
+        sta 15214
+        sta 16238
+        lda 15213
+        bcc *+4
+        ora #$80
+        lsr
+        sta 15213
+        sta 16237
+        lda 15212
+        bcc *+4
+        ora #$80
+        lsr
+        sta 15212
+        sta 16236
+        lda 15211
+        bcc *+4
+        ora #$80
+        lsr
+        sta 15211
+        sta 16235
+        lda 15210
+        bcc *+4
+        ora #$80
+        lsr
+        sta 15210
+        sta 16234
+        lda 15209
+        bcc *+4
+        ora #$80
+        lsr
+        sta 15209
+        sta 16233
+        lda 15208
+        bcc *+4
+        ora #$80
+        lsr
+        sta 15208
+        sta 16232
+        lda 15207
+        bcc *+4
+        ora #$80
+        lsr
+        sta 15207
+        sta 16231
+        lda 15206
+        bcc *+4
+        ora #$80
+        lsr
+        sta 15206
+        sta 16230
+        lda 15205
+        bcc *+4
+        ora #$80
+        lsr
+        sta 15205
+        sta 16229
+        lda 15204
+        bcc *+4
+        ora #$80
+        lsr
+        sta 15204
+        sta 16228
+        lda 15203
+        bcc *+4
+        ora #$80
+        lsr
+        sta 15203
+        sta 16227
+        lda 15202
+        bcc *+4
+        ora #$80
+        lsr
+        sta 15202
+        sta 16226
+        lda 15201
+        bcc *+4
+        ora #$80
+        lsr
+        sta 15201
+        sta 16225
+        lda 15200
+        bcc *+4
+        ora #$80
+        lsr
+        sta 15200
+        sta 16224
+        lda 15199
+        bcc *+4
+        ora #$80
+        lsr
+        sta 15199
+        sta 16223
+        lda 15198
+        bcc *+4
+        ora #$80
+        lsr
+        sta 15198
+        sta 16222
+        lda 15197
+        bcc *+4
+        ora #$80
+        lsr
+        sta 15197
+        sta 16221
+        lda 15196
+        bcc *+4
+        ora #$80
+        lsr
+        sta 15196
+        sta 16220
+        lda 15195
+        bcc *+4
+        ora #$80
+        lsr
+        sta 15195
+        sta 16219
+        lda 15194
+        bcc *+4
+        ora #$80
+        lsr
+        sta 15194
+        sta 16218
+        lda 15193
+        bcc *+4
+        ora #$80
+        lsr
+        sta 15193
+        sta 16217
+        lda 15192
+        bcc *+4
+        ora #$80
+        lsr
+        sta 15192
+        sta 16216
+        lda 15191
+        bcc *+4
+        ora #$80
+        lsr
+        sta 15191
+        sta 16215
+        lda 15190
+        bcc *+4
+        ora #$80
+        lsr
+        sta 15190
+        sta 16214
+        lda 15189
+        bcc *+4
+        ora #$80
+        lsr
+        sta 15189
+        sta 16213
+        lda 15188
+        bcc *+4
+        ora #$80
+        lsr
+        sta 15188
+        sta 16212
+        lda 15187
+        bcc *+4
+        ora #$80
+        lsr
+        sta 15187
+        sta 16211
+        lda 15186
+        bcc *+4
+        ora #$80
+        lsr
+        sta 15186
+        sta 16210
+        lda 15185
+        bcc *+4
+        ora #$80
+        lsr
+        sta 15185
+        sta 16209
+        lda 15184
+        bcc *+4
+        ora #$80
+        lsr
+        sta 15184
+        sta 16208
+        rts
+        .align 256
+sine:
+        .byte 32,32,33,34,35,35,36,37,38,38,39,40,41,41,42,43,44,44,45,46,46,47,48,48,49,50,50,51,51,52,53,53
+        .byte 54,54,55,55,56,56,57,57,58,58,59,59,59,60,60,60,61,61,61,61,62,62,62,62,62,63,63,63,63,63,63,63
+        .byte 63,63,63,63,63,63,63,63,62,62,62,62,62,61,61,61,61,60,60,60,59,59,59,58,58,57,57,56,56,55,55,54
+        .byte 54,53,53,52,51,51,50,50,49,48,48,47,46,46,45,44,44,43,42,41,41,40,39,38,38,37,36,35,35,34,33,32
+        .byte 32,31,30,29,28,28,27,26,25,25,24,23,22,22,21,20,19,19,18,17,17,16,15,15,14,13,13,12,12,11,10,10
+        .byte 9,9,8,8,7,7,6,6,5,5,4,4,4,3,3,3,2,2,2,2,1,1,1,1,1,0,0,0,0,0,0,0
+        .byte 0,0,0,0,0,0,0,0,1,1,1,1,1,2,2,2,2,3,3,3,4,4,4,5,5,6,6,7,7,8,8,9
+        .byte 9,10,10,11,12,12,13,13,14,15,15,16,17,17,18,19,19,20,21,22,22,23,24,25,25,26,27,28,28,29,30,31
+        .byte 31,32,33,34,35,35,36,37
+        .align 256
+low:
+        .byte 0,0,0,0,0,0,0,0,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,6,6,6,6,6,6,6,6
+        .byte 6,6,6,6,6,6,6,6,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,15,15,15,15,15,15,15,15
+        .byte 7,7,7,7,7,7,7,7,14,14,14,14,14,14,14,14,12,12,12,12,12,12,12,12,12,12,12,12,12,12,12,12
+        .byte 4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2
+        .byte 0,0,0,0,0,0,0,0,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,6,6,6,6,6,6,6,6
+        .byte 6,6,6,6,6,6,6,6,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,15,15,15,15,15,15,15,15
+        .byte 7,7,7,7,7,7,7,7,14,14,14,14,14,14,14,14,12,12,12,12,12,12,12,12,12,12,12,12,12,12,12,12
+        .byte 4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2
+        .byte 0,0,0,0,0,0,0,0,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,6,6,6,6,6,6,6,6
+        .byte 6,6,6,6,6,6,6,6,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,15,15,15,15,15,15,15,15
+        .byte 7,7,7,7,7,7,7,7,14,14,14,14,14,14,14,14,12,12,12,12,12,12,12,12,12,12,12,12,12,12,12,12
+        .byte 4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2
+        .byte 0,0,0,0,0,0,0,0,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,6,6,6,6,6,6,6,6
+        .byte 6,6,6,6,6,6,6,6,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,15,15,15,15,15,15,15,15
+        .byte 7,7,7,7,7,7,7,7,14,14,14,14,14,14,14,14,12,12,12,12,12,12,12,12,12,12,12,12,12,12,12,12
+        .byte 4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2
+high:
+        .byte 0,0,0,0,0,0,0,0,32,32,32,32,32,32,32,32,32,32,32,32,32,32,32,32,96,96,96,96,96,96,96,96
+        .byte 96,96,96,96,96,96,96,96,112,112,112,112,112,112,112,112,112,112,112,112,112,112,112,112,240,240,240,240,240,240,240,240
+        .byte 112,112,112,112,112,112,112,112,224,224,224,224,224,224,224,224,192,192,192,192,192,192,192,192,192,192,192,192,192,192,192,192
+        .byte 64,64,64,64,64,64,64,64,64,64,64,64,64,64,64,64,32,32,32,32,32,32,32,32,32,32,32,32,32,32,32,32
+        .byte 0,0,0,0,0,0,0,0,32,32,32,32,32,32,32,32,32,32,32,32,32,32,32,32,96,96,96,96,96,96,96,96
+        .byte 96,96,96,96,96,96,96,96,112,112,112,112,112,112,112,112,112,112,112,112,112,112,112,112,240,240,240,240,240,240,240,240
+        .byte 112,112,112,112,112,112,112,112,224,224,224,224,224,224,224,224,192,192,192,192,192,192,192,192,192,192,192,192,192,192,192,192
+        .byte 64,64,64,64,64,64,64,64,64,64,64,64,64,64,64,64,32,32,32,32,32,32,32,32,32,32,32,32,32,32,32,32
+        .byte 0,0,0,0,0,0,0,0,32,32,32,32,32,32,32,32,32,32,32,32,32,32,32,32,96,96,96,96,96,96,96,96
+        .byte 96,96,96,96,96,96,96,96,112,112,112,112,112,112,112,112,112,112,112,112,112,112,112,112,240,240,240,240,240,240,240,240
+        .byte 112,112,112,112,112,112,112,112,224,224,224,224,224,224,224,224,192,192,192,192,192,192,192,192,192,192,192,192,192,192,192,192
+        .byte 64,64,64,64,64,64,64,64,64,64,64,64,64,64,64,64,32,32,32,32,32,32,32,32,32,32,32,32,32,32,32,32
+        .byte 0,0,0,0,0,0,0,0,32,32,32,32,32,32,32,32,32,32,32,32,32,32,32,32,96,96,96,96,96,96,96,96
+        .byte 96,96,96,96,96,96,96,96,112,112,112,112,112,112,112,112,112,112,112,112,112,112,112,112,240,240,240,240,240,240,240,240
+        .byte 112,112,112,112,112,112,112,112,224,224,224,224,224,224,224,224,192,192,192,192,192,192,192,192,192,192,192,192,192,192,192,192
+        .byte 64,64,64,64,64,64,64,64,64,64,64,64,64,64,64,64,32,32,32,32,32,32,32,32,32,32,32,32,32,32,32,32
+stripes:
+        .byte 85,85,85,85,85,85,85,85,85,85,85,85,85,85,85,85,85,85,85,85,84,84,84,84,84,84,84,84,84,85,85,85
+        .byte 84,84,84,84,84,84,84,85,85,84,84,84,84,84,84,84,84,84,84,84,84,84,84,84,84,84,84,84,84,84,84,84
+        .byte 85,85,85,85,85,85,85,85,85,85,85,85,85,85,85,85,85,85,85,85,84,84,84,84,84,84,84,84,84,85,85,85
+        .byte 84,84,84,84,84,84,84,85,85,84,84,84,84,84,84,84,84,84,84,84,84,84,84,84,84,84,84,84,84,84,84,84
+        .align 256
+mello:
+        .byte 222,255,255,255,148,255,255,255,111,255,255,255,93,255,255,255,222,255,255,255,148,255,255,255,111,255,255,255,93,255,255,255
+        .byte 24,255,255,255,187,255,255,255,140,255,255,255,111,255,255,255,249,255,255,255,166,255,255,255,125,255,255,255,99,255,255,255
+        .byte 111,255,255,255,255,255,99,255,93,255,255,255,99,255,255,255,125,255,255,255,255,255,148,255,125,255,255,255,255,255,255,255
+        .byte 140,255,255,255,255,255,125,255,111,255,255,255,83,255,255,255,99,255,255,255,255,255,255,255,118,255,255,255,148,255,255,255
+        .byte 93,255,255,255,255,255,99,255,111,255,255,255,93,255,255,255,83,255,255,255,255,255,93,255,99,255,255,255,125,255,255,255
+        .byte 111,255,255,255,93,255,255,255,74,255,255,255,255,255,255,255,83,255,255,255,99,255,255,255,125,255,255,255,99,255,255,255
+        .byte 111,255,255,255,255,255,93,255,70,255,255,255,255,255,255,255,74,255,255,255,255,255,83,255,93,255,255,255,125,255,255,255
+        .byte 111,255,255,255,83,255,255,255,93,255,99,255,111,255,255,255,99,255,255,255,255,255,111,255,118,255,255,255,255,255,255,255
+melhi:
+        .byte 0,255,255,255,0,255,255,255,0,255,255,255,0,255,255,255,0,255,255,255,0,255,255,255,0,255,255,255,0,255,255,255
+        .byte 1,255,255,255,0,255,255,255,0,255,255,255,0,255,255,255,0,255,255,255,0,255,255,255,0,255,255,255,0,255,255,255
+        .byte 0,255,255,255,255,255,0,255,0,255,255,255,0,255,255,255,0,255,255,255,255,255,0,255,0,255,255,255,255,255,255,255
+        .byte 0,255,255,255,255,255,0,255,0,255,255,255,0,255,255,255,0,255,255,255,255,255,255,255,0,255,255,255,0,255,255,255
+        .byte 0,255,255,255,255,255,0,255,0,255,255,255,0,255,255,255,0,255,255,255,255,255,0,255,0,255,255,255,0,255,255,255
+        .byte 0,255,255,255,0,255,255,255,0,255,255,255,255,255,255,255,0,255,255,255,0,255,255,255,0,255,255,255,0,255,255,255
+        .byte 0,255,255,255,255,255,0,255,0,255,255,255,255,255,255,255,0,255,255,255,255,255,0,255,0,255,255,255,0,255,255,255
+        .byte 0,255,255,255,0,255,255,255,0,255,0,255,0,255,255,255,0,255,255,255,255,255,0,255,0,255,255,255,255,255,255,255
+basslo:
+        .byte 119,255,255,255,255,255,255,255,255,255,255,255,255,255,255,255,119,255,255,255,255,255,255,255,255,255,255,255,255,255,255,255
+        .byte 24,255,255,24,255,255,24,255,24,255,24,255,255,24,24,255,228,255,255,228,255,255,242,255,228,255,228,255,255,242,228,255
+        .byte 119,255,255,119,255,255,188,255,119,255,119,255,255,188,119,255,234,255,255,234,255,255,117,255,234,255,234,255,255,117,234,255
+        .byte 76,255,255,76,255,255,76,255,76,255,76,255,255,76,76,255,40,255,255,40,255,255,148,255,40,255,40,255,255,148,40,255
+        .byte 24,255,255,24,255,255,24,255,24,255,24,255,255,24,24,255,228,255,255,228,255,255,242,255,228,255,228,255,255,242,228,255
+        .byte 119,255,255,119,255,255,188,255,119,255,119,255,255,188,119,255,40,255,255,40,255,255,148,255,40,255,40,255,255,148,40,255
+        .byte 24,255,255,24,255,255,24,255,24,255,24,255,255,24,24,255,234,255,255,234,255,255,117,255,234,255,234,255,255,117,234,255
+        .byte 76,255,255,76,255,255,76,255,76,255,76,255,255,76,76,255,40,255,255,40,255,255,148,255,40,255,40,255,255,148,40,255
+basshi:
+        .byte 3,255,255,255,255,255,255,255,255,255,255,255,255,255,255,255,3,255,255,255,255,255,255,255,255,255,255,255,255,255,255,255
+        .byte 1,255,255,1,255,255,1,255,1,255,1,255,255,1,1,255,3,255,255,3,255,255,1,255,3,255,3,255,255,1,3,255
+        .byte 3,255,255,3,255,255,1,255,3,255,3,255,255,1,3,255,2,255,255,2,255,255,1,255,2,255,2,255,255,1,2,255
+        .byte 1,255,255,1,255,255,1,255,1,255,1,255,255,1,1,255,1,255,255,1,255,255,0,255,1,255,1,255,255,0,1,255
+        .byte 1,255,255,1,255,255,1,255,1,255,1,255,255,1,1,255,3,255,255,3,255,255,1,255,3,255,3,255,255,1,3,255
+        .byte 3,255,255,3,255,255,1,255,3,255,3,255,255,1,3,255,1,255,255,1,255,255,0,255,1,255,1,255,255,0,1,255
+        .byte 1,255,255,1,255,255,1,255,1,255,1,255,255,1,1,255,2,255,255,2,255,255,1,255,2,255,2,255,255,1,2,255
+        .byte 1,255,255,1,255,255,1,255,1,255,1,255,255,1,1,255,1,255,255,1,255,255,0,255,1,255,1,255,255,0,1,255
+beats:
+        .byte 13,0,0,0,0,0,0,13,0,0,0,0,0,0,0,0,13,0,0,0,0,0,13,0,0,0,0,0,0,0,0,0
+        .byte 13,0,0,0,0,0,0,13,0,0,0,0,0,0,0,0,13,0,0,0,0,0,13,0,0,0,0,0,0,0,0,0
+        .byte 13,0,6,0,12,0,6,13,0,0,6,0,12,0,6,0,13,0,6,0,12,0,13,0,0,0,6,0,12,0,6,0
+        .byte 13,0,6,0,12,0,6,13,0,0,6,0,12,0,6,0,13,0,6,0,12,0,13,0,0,0,6,0,12,0,6,0
+        .byte 13,0,6,0,12,0,6,13,0,0,6,0,12,0,6,0,13,0,6,0,12,0,13,0,0,0,6,0,12,0,6,0
+        .byte 13,0,6,0,12,0,6,13,0,0,6,0,12,0,6,0,13,0,6,0,12,0,13,0,0,0,6,0,12,0,6,0
+        .byte 13,0,6,0,12,0,6,13,0,0,6,0,12,0,6,0,13,0,6,0,12,0,13,0,0,0,6,0,12,0,6,0
+        .byte 13,0,6,0,12,0,6,13,0,0,6,0,12,0,6,0,13,0,6,0,12,0,13,0,0,0,6,0,12,0,6,0
+arp:
+        .byte 111,55,74,47,55,55,47,37,55,47,37,55,47,74,55,111,111,55,74,47,55,55,47,37,55,47,37,55,47,74,55,111
+        .byte 140,70,93,55,70,70,55,47,70,55,47,70,55,93,70,140,125,62,83,49,62,62,49,42,62,49,42,62,49,83,62,125
+        .byte 111,55,74,47,55,55,47,37,55,47,37,55,47,74,55,111,93,62,74,47,62,47,47,37,47,47,37,62,47,74,62,93
+        .byte 111,70,83,55,70,55,55,42,55,55,42,70,55,83,70,111,118,74,99,49,74,59,49,49,59,49,49,74,49,99,74,118
+        .byte 140,70,93,55,70,70,55,47,70,55,47,70,55,93,70,140,125,62,83,49,62,62,49,42,62,49,42,62,49,83,62,125
+        .byte 111,55,74,47,55,55,47,37,55,47,37,55,47,74,55,111,125,74,99,49,74,62,49,49,62,49,49,74,49,99,74,125
+        .byte 140,70,93,55,70,70,55,47,70,55,47,70,55,93,70,140,93,62,74,47,62,47,47,37,47,47,37,62,47,74,62,93
+        .byte 111,70,83,55,70,55,55,42,55,55,42,70,55,83,70,111,118,74,99,49,74,59,49,49,59,49,49,74,49,99,74,118
+        .byte 111
+        .align 256
+letters:
+        .byte 0,0,0,0,0,0,0,0,0,4,4,4,4,0,4,0,0,18,18,0,0,0,0,0,0,18,63,18,18,63,18,0
+        .byte 0,8,62,10,62,40,62,8,0,35,19,8,4,50,49,0,0,4,10,4,42,17,46,0,0,8,4,0,0,0,0,0
+        .byte 0,16,8,8,8,8,16,0,0,2,4,4,4,4,2,0,0,0,20,8,62,8,20,0,0,0,8,8,62,8,8,0
+        .byte 0,0,0,0,0,8,8,4,0,0,0,0,62,0,0,0,0,0,0,0,0,12,12,0,0,0,32,16,8,4,2,0
+        .byte 0,30,49,41,37,35,30,0,0,12,10,8,8,8,62,0,0,30,33,32,30,1,63,0,0,30,33,24,32,33,30,0
+        .byte 0,8,12,10,9,63,8,0,0,63,1,31,32,33,30,0,0,30,1,31,33,33,30,0,0,63,32,16,8,4,4,0
+        .byte 0,30,33,30,33,33,30,0,0,30,33,33,62,32,30,0,0,0,0,4,0,0,4,0,0,0,4,0,0,4,4,2
+        .byte 0,0,16,8,4,8,16,0,0,0,0,62,0,62,0,0,0,0,4,8,16,8,4,0,0,30,33,16,8,0,8,0
+        .byte 0,30,41,53,61,1,30,0,0,30,33,33,63,33,33,0,0,31,33,31,33,33,31,0,0,30,33,1,1,33,30,0
+        .byte 0,15,17,33,33,17,15,0,0,63,1,31,1,1,63,0,0,63,1,31,1,1,1,0,0,30,33,1,57,33,30,0
+        .byte 0,33,33,63,33,33,33,0,0,62,8,8,8,8,62,0,0,32,32,32,33,33,30,0,0,17,9,7,9,17,33,0
+        .byte 0,1,1,1,1,1,63,0,0,33,51,45,33,33,33,0,0,33,35,37,41,49,33,0,0,30,33,33,33,33,30,0
+        .byte 0,31,33,33,31,1,1,0,0,30,33,33,37,41,30,0,0,31,33,33,31,17,33,0,0,30,1,30,32,33,30,0
+        .byte 0,63,4,4,4,4,4,0,0,33,33,33,33,33,30,0,0,33,33,33,33,18,12,0,0,33,33,33,33,45,18,0
+        .byte 0,33,18,12,12,18,33,0,0,32,17,10,4,4,4,0,0,63,16,8,4,2,63,0,0,56,8,8,8,8,56,0
+        .byte 0,0,1,2,4,8,16,0,0,7,4,4,4,4,7,0,0,4,14,21,4,4,4,0,0,0,0,0,0,0,0,127
+        .byte 0,28,34,15,2,2,63,0,0,0,14,16,30,17,62,0,0,2,2,30,34,34,30,0,0,0,28,2,2,2,28,0
+        .byte 0,16,16,30,17,17,62,0,0,0,14,17,15,1,30,0,0,24,4,12,4,4,4,0,0,0,30,17,17,30,16,14
+        .byte 0,1,1,15,17,17,17,0,0,4,0,6,4,4,14,0,0,16,0,16,16,16,18,12,0,2,10,6,6,10,18,0
+        .byte 0,4,4,4,4,4,24,0,0,0,11,21,21,21,21,0,0,0,15,17,17,17,17,0,0,0,14,17,17,17,14,0
+        .byte 0,0,15,17,17,15,1,1,0,0,30,17,17,30,16,48,0,0,28,2,2,2,2,0,0,0,14,1,14,16,15,0
+        .byte 0,4,14,4,4,4,24,0,0,0,17,17,17,17,30,0,0,0,17,17,10,10,4,0,0,0,17,21,21,21,10,0
+        .byte 0,0,17,10,4,10,17,0,0,0,17,17,17,30,16,14,0,0,31,8,4,2,31,0,0,56,8,6,6,8,56,0
+        .byte 0,8,8,8,8,8,8,0,0,7,4,24,24,4,7,0,38,25,0,0,0,0,0,0,42,85,42,85,42,85,42,85
+picture:
+        .byte 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
+        .byte 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
+        .byte 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
+        .byte 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
+        .byte 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
+        .byte 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
+        .byte 0,0,0,56,0,112,120,127,1,0,0,0,0,0,14,0,0,0,0,0,0,56,0,112,56,0,0,120,127,127,120,127,15,64,127,15,0,0,0,0
+        .byte 0,0,0,56,0,112,120,127,1,0,0,0,0,0,14,0,0,0,0,0,0,56,0,112,56,0,0,120,127,127,120,127,15,64,127,15,0,0,0,0
+        .byte 0,0,0,56,0,112,120,127,1,0,0,0,0,0,14,0,0,0,0,0,0,56,0,112,56,0,0,120,127,127,120,127,15,64,127,15,0,0,0,0
+        .byte 0,0,0,56,0,112,120,127,1,0,0,0,0,0,14,0,0,0,0,0,0,56,0,112,56,0,0,120,127,127,120,127,15,64,127,15,0,0,0,0
+        .byte 0,0,0,56,0,112,120,127,1,0,0,0,0,0,14,0,0,0,0,0,0,56,0,112,56,0,0,120,127,127,120,127,15,64,127,15,0,0,0,0
+        .byte 0,0,0,56,0,112,120,127,1,0,0,0,0,0,14,0,0,0,0,0,0,56,0,112,56,0,0,120,127,127,120,127,15,64,127,15,0,0,0,0
+        .byte 0,0,0,120,3,126,56,0,14,0,0,0,0,0,0,64,127,1,0,0,0,56,0,112,56,0,0,0,28,0,56,0,112,56,0,112,0,0,0,0
+        .byte 0,0,0,120,3,126,56,0,14,0,0,0,0,0,0,64,127,1,0,0,0,56,0,112,56,0,0,0,28,0,56,0,112,56,0,112,0,0,0,0
+        .byte 0,0,0,120,3,126,56,0,14,0,0,0,0,0,0,64,127,1,0,0,0,56,0,112,56,0,0,0,28,0,56,0,112,56,0,112,0,0,0,0
+        .byte 0,0,0,120,3,126,56,0,14,0,0,0,0,0,0,64,127,1,0,0,0,56,0,112,56,0,0,0,28,0,56,0,112,56,0,112,0,0,0,0
+        .byte 0,0,0,120,3,126,56,0,14,0,0,0,0,0,0,64,127,1,0,0,0,56,0,112,56,0,0,0,28,0,56,0,112,56,0,112,0,0,0,0
+        .byte 0,0,0,120,3,126,56,0,14,0,0,0,0,0,0,64,127,1,0,0,0,56,0,112,56,0,0,0,28,0,56,0,112,56,0,112,0,0,0,0
+        .byte 0,0,0,56,124,113,56,0,112,0,0,0,0,0,14,56,0,0,0,0,0,56,0,112,56,0,0,0,28,0,56,0,112,56,0,112,0,0,0,0
+        .byte 0,0,0,56,124,113,56,0,112,0,0,0,0,0,14,56,0,0,0,0,0,56,0,112,56,0,0,0,28,0,56,0,112,56,0,112,0,0,0,0
+        .byte 0,0,0,56,124,113,56,0,112,0,0,0,0,0,14,56,0,0,0,0,0,56,0,112,56,0,0,0,28,0,56,0,112,56,0,112,0,0,0,0
+        .byte 0,0,0,56,124,113,56,0,112,0,0,0,0,0,14,56,0,0,0,0,0,56,0,112,56,0,0,0,28,0,56,0,112,56,0,112,0,0,0,0
+        .byte 0,0,0,56,124,113,56,0,112,0,0,0,0,0,14,56,0,0,0,0,0,56,0,112,56,0,0,0,28,0,56,0,112,56,0,112,0,0,0,0
+        .byte 0,0,0,56,124,113,56,0,112,0,0,0,0,0,14,56,0,0,0,0,0,56,0,112,56,0,0,0,28,0,56,0,112,56,0,112,0,0,0,0
+        .byte 0,0,0,56,0,112,56,0,112,0,0,0,0,0,14,64,127,1,0,0,0,56,0,112,56,0,0,0,28,0,120,127,15,120,127,127,0,0,0,0
+        .byte 0,0,0,56,0,112,56,0,112,0,0,0,0,0,14,64,127,1,0,0,0,56,0,112,56,0,0,0,28,0,120,127,15,120,127,127,0,0,0,0
+        .byte 0,0,0,56,0,112,56,0,112,0,0,0,0,0,14,64,127,1,0,0,0,56,0,112,56,0,0,0,28,0,120,127,15,120,127,127,0,0,0,0
+        .byte 0,0,0,56,0,112,56,0,112,0,0,0,0,0,14,64,127,1,0,0,0,56,0,112,56,0,0,0,28,0,120,127,15,120,127,127,0,0,0,0
+        .byte 0,0,0,56,0,112,56,0,112,0,0,0,0,0,14,64,127,1,0,0,0,56,0,112,56,0,0,0,28,0,120,127,15,120,127,127,0,0,0,0
+        .byte 0,0,0,56,0,112,56,0,112,0,0,0,0,0,14,64,127,1,0,0,0,56,0,112,56,0,0,0,28,0,120,127,15,120,127,127,0,0,0,0
+        .byte 0,0,0,56,0,112,56,0,14,0,124,1,0,0,14,0,0,14,0,0,0,56,0,112,56,0,0,0,28,0,56,0,14,56,0,112,0,0,0,0
+        .byte 0,0,0,56,0,112,56,0,14,0,124,1,0,0,14,0,0,14,0,0,0,56,0,112,56,0,0,0,28,0,56,0,14,56,0,112,0,0,0,0
+        .byte 0,0,0,56,0,112,56,0,14,0,124,1,0,0,14,0,0,14,0,0,0,56,0,112,56,0,0,0,28,0,56,0,14,56,0,112,0,0,0,0
+        .byte 0,0,0,56,0,112,56,0,14,0,124,1,0,0,14,0,0,14,0,0,0,56,0,112,56,0,0,0,28,0,56,0,14,56,0,112,0,0,0,0
+        .byte 0,0,0,56,0,112,56,0,14,0,124,1,0,0,14,0,0,14,0,0,0,56,0,112,56,0,0,0,28,0,56,0,14,56,0,112,0,0,0,0
+        .byte 0,0,0,56,0,112,56,0,14,0,124,1,0,0,14,0,0,14,0,0,0,56,0,112,56,0,0,0,28,0,56,0,14,56,0,112,0,0,0,0
+        .byte 0,0,0,56,0,112,120,127,1,0,124,1,64,3,14,120,127,1,0,0,0,64,127,15,120,127,127,0,28,0,56,0,112,56,0,112,0,0,0,0
+        .byte 0,0,0,56,0,112,120,127,1,0,124,1,64,3,14,120,127,1,0,0,0,64,127,15,120,127,127,0,28,0,56,0,112,56,0,112,0,0,0,0
+        .byte 0,0,0,56,0,112,120,127,1,0,124,1,64,3,14,120,127,1,0,0,0,64,127,15,120,127,127,0,28,0,56,0,112,56,0,112,0,0,0,0
+        .byte 0,0,0,56,0,112,120,127,1,0,124,1,64,3,14,120,127,1,0,0,0,64,127,15,120,127,127,0,28,0,56,0,112,56,0,112,0,0,0,0
+        .byte 0,0,0,56,0,112,120,127,1,0,124,1,64,3,14,120,127,1,0,0,0,64,127,15,120,127,127,0,28,0,56,0,112,56,0,112,0,0,0,0
+        .byte 0,0,0,56,0,112,120,127,1,0,124,1,64,3,14,120,127,1,0,0,0,64,127,15,120,127,127,0,28,0,56,0,112,56,0,112,0,0,0,0
+        .byte 0,0,0,0,0,0,0,0,0,0,0,0,0,124,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
+        .byte 0,0,0,0,0,0,0,0,0,0,0,0,0,124,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
+        .byte 0,0,0,0,0,0,0,0,0,0,0,0,0,124,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
+        .byte 0,0,0,0,0,0,0,0,0,0,0,0,0,124,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
+        .byte 0,0,0,0,0,0,0,0,0,0,0,0,0,124,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
+        .byte 0,0,0,0,0,0,0,0,0,0,0,0,0,124,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
+linelo:
+        .byte 128,128,128,128,128,128,128,128,0,0,0,0,0,0,0,0,128,128,128,128,128,128,128,128,0,0,0,0,0,0,0,0
+        .byte 128,128,128,128,128,128,128,128,0,0,0,0,0,0,0,0
+linehi:
+        .byte 32,36,40,44,48,52,56,60,33,37,41,45,49,53,57,61,33,37,41,45,49,53,57,61,34,38,42,46,50,54,58,62
+        .byte 34,38,42,46,50,54,58,62,35,39,43,47,51,55,59,63
+rowlo:
+        .byte 40,168,40,168,40,168,40,168,80,208,80,208
+rowhi:
+        .byte 0,0,1,1,2,2,3,3,0,0,1,1
+message:
+        .byte 32,32,32,32,32,65,72,79,74,44,32,84,65,68,89,32,65,80,80,76,69,32,73,73,101,32,86,32,77,68,46,106
+        .byte 115,32,85,76,84,82,65,33,32,32,32,84,101,110,104,108,101,32,115,116,114,111,106,32,110,101,117,109,105,32,112,114
+        .byte 101,114,117,115,101,110,105,32,111,100,32,111,98,114,97,122,117,44,32,116,97,107,32,115,105,32,104,111,32,100,101,108
+        .byte 97,109,101,32,115,97,109,105,32,99,97,115,111,118,97,99,101,109,32,110,97,32,107,97,114,116,101,32,77,111,99,107
+        .byte 105,110,103,98,111,97,114,100,46,46,46,32,32,32,78,97,104,111,114,101,32,115,101,32,110,97,32,107,97,122,100,101
+        .byte 109,32,114,97,100,107,117,32,112,114,101,112,105,110,97,32,115,116,114,97,110,107,97,44,32,117,112,114,111,115,116,114
+        .byte 101,100,32,98,101,122,105,32,112,108,97,122,109,97,32,118,32,108,111,45,114,101,115,32,97,32,100,111,108,101,32,106
+        .byte 101,100,101,32,116,101,120,116,32,112,111,32,106,101,100,110,111,109,32,98,111,100,117,46,32,32,32,80,114,111,103,114
+        .byte 97,109,32,115,101,32,122,97,118,101,100,108,32,122,32,110,97,115,105,32,118,108,97,115,116,110,105,32,100,105,115,107
+        .byte 101,116,121,32,112,114,101,115,32,110,97,115,105,32,118,108,97,115,116,110,105,32,82,79,77,32,114,97,100,105,99,101
+        .byte 44,32,115,121,115,116,101,109,32,106,101,32,115,118,111,98,111,100,110,97,32,79,112,101,110,73,73,46,32,32,32,90
+        .byte 100,114,97,118,105,32,122,98,121,115,111,32,97,32,67,108,97,117,100,101,33,32,32,32,32,32,32,0

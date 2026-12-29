@@ -1,0 +1,1473 @@
+; SOUMRAK pro Atari 130XE: pet pruhu krajiny v rozsirene RAM, kazdy s vlastni rychlosti a barvami. GPL-3.0-only.
+HPOSP0  = $d000
+HPOSM0  = $d004
+SIZEP0  = $d008
+SIZEP3  = $d00b
+SIZEM   = $d00c
+COLPM0  = $d012
+COLPF0  = $d016
+COLPF3  = $d019
+COLBK   = $d01a
+PRIOR   = $d01b
+GRACTL  = $d01d
+CONSOL  = $d01f
+TRIG0   = $d010
+AUDF1   = $d200
+AUDC1   = $d201
+AUDCTL  = $d208
+RANDOM  = $d20a
+IRQEN   = $d20e
+SKCTL   = $d20f
+PORTA   = $d300
+PORTB   = $d301
+DMACTL  = $d400
+CHACTL  = $d401
+DLISTL  = $d402
+HSCROL  = $d404
+PMBASE  = $d407
+CHBASE  = $d409
+WSYNC   = $d40a
+NMIEN   = $d40e
+; nulta stranka
+state   = $80
+time    = $81
+farlo   = $82
+far     = $83
+farhi   = $84
+speed   = $85
+jump    = $86
+high    = $87
+vylo    = $88
+vyhi    = $89
+air     = $8a
+hurt    = $8b
+lives   = $8c
+wait    = $8d
+fire    = $8e
+oldfire = $8f
+anim    = $90
+part    = $91
+odd     = $92
+row     = $93                   ; radek tabulky svetla
+goal    = $94
+slow    = $95
+index   = $96
+tmp     = $97
+tmp2    = $98
+ptr     = $99
+n       = $9b                   ; poradi preruseni v obraze
+frame   = $9c
+seen    = $9d
+stick   = $9e
+ptr2    = $a0
+step    = $a2
+tick    = $a3
+vol1    = $a4
+vol3    = $a5
+vol4    = $a6
+drum    = $a7
+fx      = $a8
+fxtime  = $a9
+bell    = $aa
+off     = $ac                   ; 5 posunu pruhu v bajtech
+fine    = $b1                   ; 5 jemnych posunu
+kind    = $b6                   ; prekazka
+ex      = $b7
+exf     = $b8
+ey      = $b9
+eage    = $ba
+flyx    = $bc                   ; 4 svetlusky
+flyf    = $c0
+flyy    = $c4
+flyold  = $c8
+eold    = $cc
+foxtop  = $cd
+foxframe = $ce
+missile = $cf
+score   = $d0
+path    = $d3
+record  = $d7
+half    = $da
+quarter = $dc
+sixth   = $de
+sum     = $e0
+isr     = $e2
+ROWS    = $8000                 ; 64 radku svetla po 64 bajtech
+DL      = $9000
+PM      = $9800
+BANDC   = $0600                 ; barvy pruhu pro tento obraz, 5 x 4
+FOXC    = $0620                 ; barva lisky pro kazde preruseni
+FOXT    = $0660                 ; a jejiho ocasu
+*= $2000
+start:  sei
+        lda #0
+        sta NMIEN
+        sta IRQEN
+        sta DMACTL
+        sta AUDCTL
+        ldx #$80
+@z:     sta 0,x
+        inx
+        bne @z
+        lda #3
+        sta SKCTL
+        ldx #0
+@pm:    lda #0
+        sta PM,x
+        sta PM+$100,x
+        sta PM+$200,x
+        sta PM+$300,x
+        sta PM+$400,x
+        sta PM+$500,x
+        sta PM+$600,x
+        sta PM+$700,x
+        inx
+        bne @pm
+        lda #>PM
+        sta PMBASE
+        lda #3
+        sta GRACTL
+        lda #1
+        sta SIZEP3
+        lda #$55
+        sta SIZEM
+        lda #$11                ; hraci pred krajinou, strely maji vlastni barvu
+        sta PRIOR
+        lda #$e0
+        sta CHBASE
+        lda #2
+        sta CHACTL
+        lda #$50                ; hlas 1+2 spojeny a na plnem taktu
+        sta AUDCTL
+        lda #1
+        sta tick
+        lda #24
+        sta speed
+        lda #<vbi
+        sta $0222
+        lda #>vbi
+        sta $0223
+        lda #<dli
+        sta $0200
+        lda #>dli
+        sta $0201
+        jsr titletext
+        jsr shadow
+        lda #<DL
+        sta DLISTL
+        lda #>DL
+        sta DLISTL+1
+        lda #$c0
+        sta NMIEN
+main:   lda frame
+@w:     cmp frame
+        beq @w
+        jsr logic
+        jsr shadow
+        jmp main
+
+; ==== preruseni: kazdy ctvrty radek barva oblohy a lisky, na hranici pruhu vsechno
+dli:    pha
+        txa
+        pha
+        ldx n
+        inc n
+        lda band,x
+        bpl border
+skyread: lda ROWS,x
+        sta WSYNC
+        sta COLBK
+        lda FOXC,x
+        sta COLPM0+1
+        sta COLPM0+2
+        lda FOXT,x
+        sta COLPM0
+        pla
+        tax
+        pla
+        rti
+border: tya
+        pha
+        cpx #49
+        beq panel
+        ldy band,x              ; poradi pruhu x 4
+        sta WSYNC               ; hranice zacina o radek driv, at se vsechno stihne pripravit
+skyread2: lda ROWS,x
+        sta isr
+        stx isr+1
+        ldx BANDC+3,y
+        lda bankof,y
+        sta WSYNC
+        sta PORTB
+        stx HSCROL
+        lda isr
+        sta COLBK
+        lda BANDC,y
+        sta COLPF0
+        lda BANDC+1,y
+        sta COLPF0+1
+        lda BANDC+2,y
+        sta COLPF0+2
+        ldx isr+1
+        lda FOXC,x
+        sta COLPM0+1
+        sta COLPM0+2
+        lda FOXT,x
+        sta COLPM0
+        pla
+        tay
+        pla
+        tax
+        pla
+        rti
+panel:  sta WSYNC
+        lda #0                  ; pod krajinou je panel s textem
+        sta WSYNC
+        ldx #$3e
+        stx DMACTL
+        sta COLBK
+        sta COLPF0+2
+        lda #$1a
+        sta COLPF0+1
+        lda #$b3
+        sta PORTB
+        pla
+        tay
+        pla
+        tax
+        pla
+        rti
+
+; ==== zatemneni: vsechno pripravene pustit do cipu
+vbi:    cld
+        lda #0
+        sta n
+        lda #<DL
+        sta DLISTL
+        lda #>DL
+        sta DLISTL+1
+        lda #$3f                ; siroky obraz az za okraj, hraci po jednom radku
+        sta DMACTL
+        lda #$93                ; prvni pruh: banka 0 pro ANTIC
+        sta PORTB
+        ldx #<SCENE
+        ldy #>SCENE
+        lda state
+        bne @run
+        ldx #<TITLEDL
+        ldy #>TITLEDL
+        lda #3                  ; na titulu je misto prvnich 16 radku napis
+        sta n
+@run:   stx DL+2
+        sty DL+3
+        lda BANDC+3
+        sta HSCROL
+        lda BANDC
+        sta COLPF0
+        lda BANDC+1
+        sta COLPF0+1
+        lda BANDC+2
+        sta COLPF0+2
+        lda #$1c
+        sta COLPF3
+        lda #$1e
+        sta COLPM0
+        lda FOXC
+        sta COLPM0+1
+        sta COLPM0+2
+        lda row                 ; radek svetla: 64 bajtu
+        lsr
+        lsr
+        tax
+        lda row
+        and #3
+        lsr
+        ror
+        ror
+        sta ptr2
+        ora #1
+        sta skyread+1
+        sta skyread2+1
+        txa
+        clc
+        adc #>ROWS
+        sta skyread+2
+        sta skyread2+2
+        sta ptr2+1
+        ldy #0
+        lda (ptr2),y
+        sta COLBK
+        jsr lms                 ; posun vsech radku krajiny
+        jsr sprites
+        jsr music
+        inc frame
+        jmp $e462
+
+; ==== hraci a strely
+sprites: lda foxtop             ; liska: 28 radku a 6 prazdnych nad i pod
+        sec
+        sbc #6
+        sta ptr
+        ldx foxframe
+        lda foxlo,x
+        sta @s0+1
+        clc
+        adc #40
+        sta @s1+1
+        adc #40
+        sta @s2+1
+        lda foxhi,x
+        sta @s0+2
+        sta @s1+2
+        sta @s2+2
+        lda #>PM+4
+        sta ptr+1
+        ldy #39
+@s0:    lda $ffff,y
+        sta (ptr),y
+        dey
+        bpl @s0
+        inc ptr+1
+        ldy #39
+@s1:    lda $ffff,y
+        sta (ptr),y
+        dey
+        bpl @s1
+        inc ptr+1
+        ldy #39
+@s2:    lda $ffff,y
+        sta (ptr),y
+        dey
+        bpl @s2
+        lda hurt
+        and #4
+        beq @show
+        lda #0
+        sta HPOSP0
+        sta HPOSP0+1
+        sta HPOSP0+2
+        beq @enemy
+@show:  lda #88
+        sta HPOSP0
+        lda #96
+        sta HPOSP0+1
+        lda #104
+        sta HPOSP0+2
+@enemy: ldy eold                ; prekazka: smaz a nakresli
+        ldx #15
+        lda #0
+@e0:    sta PM+$700,y
+        iny
+        dex
+        bpl @e0
+        ldx kind
+        beq @none
+        lda enemyc-1,x
+        sta COLPM0+3
+        lda eage
+        lsr
+        lsr
+        lsr
+        and #1
+        clc
+        adc enemyat-1,x
+        tax
+        lda enemylo,x
+        sta @e1+1
+        lda enemyhi,x
+        sta @e1+2
+        lda ey
+        sta eold
+        tay
+        ldx #0
+@e1:    lda $ffff,x
+        sta PM+$700,y
+        iny
+        inx
+        cpx #16
+        bne @e1
+        lda ex
+        jmp @hp
+@none:  lda #0
+@hp:    sta HPOSP0+3
+        ldx #3                  ; svetlusky
+@m0:    ldy flyold,x
+        lda #0
+        sta PM+$300,y
+        sta PM+$301,y
+        sta PM+$302,y
+        sta PM+$303,y
+        sta PM+$304,y
+        dex
+        bpl @m0
+        ldx #3
+@m1:    lda flyx,x
+        sta HPOSM0,x
+        beq @mn
+        ldy flyy,x
+        tya
+        sta flyold,x
+        lda frame
+        and #8
+        beq @big
+        lda PM+$301,y
+        ora mbit,x
+        sta PM+$301,y
+        lda PM+$303,y
+        ora mbit,x
+        sta PM+$303,y
+        bne @mid
+@big:   lda PM+$300,y
+        ora mlow,x
+        sta PM+$300,y
+        lda PM+$301,y
+        ora mbit,x
+        sta PM+$301,y
+        lda PM+$303,y
+        ora mbit,x
+        sta PM+$303,y
+        lda PM+$304,y
+        ora mlow,x
+        sta PM+$304,y
+@mid:   lda PM+$302,y
+        ora mbit,x
+        sta PM+$302,y
+@mn:    dex
+        bpl @m1
+        rts
+mbit:   .byte 3,12,48,192
+mlow:   .byte 1,4,16,64
+
+; ==== priprava dalsiho obrazu: posuny a barvy
+; posun p bodu: bajt (p+3)/4, jemne -p
+shadow: lda farhi               ; polovina, ctvrtina, osmina a sestnactina drahy
+        lsr
+        sta half+1
+        lda far
+        ror
+        sta half
+        lda half+1
+        lsr
+        sta quarter+1
+        lda half
+        ror
+        sta quarter
+        lda quarter+1
+        lsr
+        sta tmp2
+        lda quarter
+        ror
+        ldx #0                  ; mraky 1/8
+        pha
+        lda tmp2
+        sta tmp
+        pla
+        lsr tmp
+        ror
+        sta sixth
+        lda tmp
+        sta sixth+1
+        lda quarter
+        sta tmp
+        lda quarter+1
+        lsr
+        sta tmp2
+        lda tmp
+        ror
+        jsr place
+        lda quarter             ; hory 5/16
+        clc
+        adc sixth
+        pha
+        lda quarter+1
+        adc sixth+1
+        sta tmp2
+        pla
+        ldx #1
+        jsr place
+        lda half                ; les 9/16
+        clc
+        adc sixth
+        sta sum
+        lda half+1
+        adc sixth+1
+        sta sum+1
+        sta tmp2
+        lda sum
+        ldx #2
+        jsr place
+        lda sum                 ; louka 13/16
+        clc
+        adc quarter
+        pha
+        lda sum+1
+        adc quarter+1
+        sta tmp2
+        pla
+        ldx #3
+        jsr place
+        lda farhi               ; zem
+        sta tmp2
+        lda far
+        ldx #4
+        jsr place
+        lda row                 ; barvy pruhu z radku svetla
+        lsr
+        lsr
+        clc
+        adc #>ROWS
+        sta ptr+1
+        lda row
+        and #3
+        lsr
+        ror
+        ror
+        ora #40
+        sta ptr
+        ldy #0
+        ldx #0
+@c:     lda (ptr),y
+        sta BANDC,x
+        iny
+        inx
+        lda (ptr),y
+        sta BANDC,x
+        iny
+        inx
+        lda (ptr),y
+        sta BANDC,x
+        iny
+        inx
+        stx tmp
+        txa
+        lsr
+        lsr
+        tax
+        lda fine,x
+        ldx tmp
+        sta BANDC,x
+        inx
+        cpx #20
+        bne @c
+        lda #164                ; liska: horni radek hrace a barva nohou
+        sec
+        sbc high
+        sta foxtop
+        sec
+        sbc #2                  ; odkud jsou nohy, v radcich sceny
+        lsr
+        lsr
+        sta tmp
+        ldx #49
+@f:     lda #$28
+        ldy #$1e
+        cpx tmp
+        bcc @g
+        lda #$12
+        tay
+@g:     sta FOXC,x
+        tya
+        sta FOXT,x
+        dex
+        bpl @f
+        ldy #6
+        lda air
+        beq @run
+        lda vyhi
+        bmi @down
+        bpl @set
+@down:  iny
+        bne @set
+@run:   ldy anim
+@set:   sty foxframe
+        rts
+place:  sta tmp                 ; A = dolni, tmp2 = horni cast posunu; X = pruh
+        eor #$ff
+        clc
+        adc #1
+        and #3
+        sta fine,x
+        lda tmp
+        clc
+        adc #3
+        sta tmp
+        bcc @n
+        inc tmp2
+@n:     lsr tmp2
+        ror tmp
+        lda tmp
+        lsr
+        sta off,x
+        rts
+
+; ==== pravidla
+logic:  inc time
+        lda PORTA
+        sta stick
+        lda fire
+        sta oldfire
+        lda TRIG0
+        eor #1
+        sta fire
+        lda CONSOL
+        and #1
+        bne @nostart
+        lda state
+        beq @go
+        lda #0
+        sta state
+        sta kind
+        sta row
+        sta goal
+        jsr clear
+        jmp titletext
+@go:    jmp begin
+@nostart:
+        inc slow                ; svetlo se posouva zvolna
+        lda slow
+        and #15
+        bne @lit
+        lda row
+        cmp goal
+        beq @lit
+        clc
+        adc #1
+        and #63
+        sta row
+@lit:   lda state
+        cmp #1
+        beq playing
+        lda #18
+        sta speed
+        jsr travel
+        jsr move
+        lda state
+        beq @can
+        lda wait
+        beq @can
+        dec wait
+        rts
+@can:   lda fire
+        beq @no
+        lda oldfire
+        bne @no
+        jmp begin
+@no:    rts
+playing: lda farhi              ; kazdych 4096 bunek dalsi cast dne
+        and #$30
+        sta goal
+        lda farhi
+        lsr
+        lsr
+        lsr
+        clc
+        adc #24
+        sta tmp
+        lda stick
+        and #8
+        bne @nr
+        lda tmp
+        clc
+        adc #13
+        sta tmp
+@nr:    lda stick
+        and #4
+        bne @nl
+        lda tmp
+        sec
+        sbc #9
+        sta tmp
+@nl:    lda time
+        and #1
+        bne @sp
+        lda speed
+        cmp tmp
+        beq @sp
+        bcs @dn
+        inc speed
+        bne @sp
+@dn:    dec speed
+@sp:    jsr travel
+        lda air
+        bne @fly
+        lda fire
+        beq @land
+        lda oldfire
+        bne @land
+        lda #$40
+        sta vylo
+        lda #$05
+        sta vyhi
+        lda #1
+        sta air
+        sta fx
+        lda #12
+        sta fxtime
+@fly:   ldx #$62
+        lda vyhi
+        bmi @grav
+        ldx #$8a
+        lda fire
+        beq @grav
+        ldx #$45
+@grav:  stx tmp
+        lda vylo
+        sec
+        sbc tmp
+        sta vylo
+        lda vyhi
+        sbc #0
+        sta vyhi
+        lda jump
+        clc
+        adc vylo
+        sta jump
+        lda high
+        adc vyhi
+        sta high
+        bpl @land
+        lda #0
+        sta high
+        sta jump
+        sta air
+@land:  lda hurt
+        beq @nh
+        dec hurt
+@nh:    jsr move
+        lda kind
+        bne @busy
+        dec wait
+        bne @busy
+        jsr spawn
+@busy:  jmp hits
+
+travel: lda speed
+        asl
+        asl
+        asl
+        asl
+        sta tmp
+        lda speed
+        lsr
+        lsr
+        lsr
+        lsr
+        sta tmp2
+        lda farlo
+        clc
+        adc tmp
+        sta farlo
+        lda far
+        adc tmp2
+        sta far
+        bcc @f
+        inc farhi
+@f:     lda part
+        clc
+        adc speed
+        sta part
+        cmp #96
+        bcc @same
+        sbc #96
+        sta part
+        ldx anim
+        inx
+        cpx #6
+        bne @a
+        ldx #0
+@a:     stx anim
+        lda state
+        cmp #1
+        bne @same
+        inc odd
+        lda odd
+        and #1
+        bne @same
+        ldx #3
+@digit: inc path,x
+        lda path,x
+        cmp #10
+        bne @show
+        lda #0
+        sta path,x
+        dex
+        bpl @digit
+@show:  jmp showpath
+@same:  rts
+
+move:   lda kind
+        beq @flies
+        inc eage
+        ldx kind
+        lda speed
+        clc
+        adc extra-1,x
+        jsr split
+        lda exf
+        sec
+        sbc tmp
+        sta exf
+        lda ex
+        sbc tmp2
+        sta ex
+        cmp #34
+        bcs @flies
+        lda #0
+        sta kind
+@flies: lda speed
+        jsr split
+        ldx #3
+@one:   lda flyx,x
+        beq @next
+        lda flyf,x
+        sec
+        sbc tmp
+        sta flyf,x
+        lda flyx,x
+        sbc tmp2
+        cmp #40
+        bcs @keep
+        lda #0
+@keep:  sta flyx,x
+@next:  dex
+        bpl @one
+        rts
+split:  sta tmp2                ; rychlost v sestnactinach na zlomek a bunky
+        asl
+        asl
+        asl
+        asl
+        sta tmp
+        lda tmp2
+        lsr
+        lsr
+        lsr
+        lsr
+        sta tmp2
+        rts
+
+spawn:  lda RANDOM
+        and #15
+        clc
+        adc #8
+        sta wait
+        lda RANDOM
+        and #7
+        tax
+        lda wavekind,x
+        sta kind
+        lda wavey,x
+        sta ey
+        lda #216
+        sta ex
+        ldx #3                  ; svetlusky jen kdyz uz stare zmizely
+@any:   lda flyx,x
+        bne @no
+        dex
+        bpl @any
+        lda RANDOM
+        and #3
+        asl
+        asl
+        tay
+        ldx #3
+@put:   lda flyat,x
+        sta flyx,x
+        lda arcs,y
+        sta flyy,x
+        iny
+        dex
+        bpl @put
+@no:    rts
+
+; liska 92 az 108, nohy na radku 190 (ve svete hracu)
+hits:   lda #190
+        sec
+        sbc high
+        sta index               ; nohy
+        ldx #3
+@fly:   lda flyx,x
+        cmp #86
+        bcc @nf
+        cmp #110
+        bcs @nf
+        lda flyy,x
+        cmp index
+        bcs @nf
+        clc
+        adc #26
+        cmp index
+        bcc @nf
+        lda #0
+        sta flyx,x
+        lda #2
+        sta fx
+        lda #7
+        sta fxtime
+        stx tmp
+        ldx #2
+@digit: inc score,x
+        lda score,x
+        cmp #10
+        bne @shown
+        lda #0
+        sta score,x
+        dex
+        bpl @digit
+@shown: jsr runtext
+        ldx tmp
+@nf:    dex
+        bpl @fly
+        lda kind
+        beq @out
+        lda hurt
+        bne @out
+        lda ex
+        cmp #107
+        bcs @out
+        ldx kind
+        clc
+        adc boxw-1,x
+        cmp #93
+        bcc @out
+        lda ey
+        clc
+        adc #5
+        cmp index
+        bcs @out
+        adc boxh-1,x
+        sta tmp
+        lda index
+        sec
+        sbc #19
+        cmp tmp
+        bcs @out
+        lda #84
+        sta hurt
+        lda #10
+        sta speed
+        lda #3
+        sta fx
+        lda #22
+        sta fxtime
+        dec lives
+        jsr runtext
+        lda lives
+        beq finish
+@out:   rts
+
+finish: sta hurt
+        lda #2
+        sta state
+        lda #75
+        sta wait
+        ldx #0
+@cmp:   lda record,x
+        cmp score,x
+        bcc @new
+        bne @old
+        inx
+        cpx #3
+        bne @cmp
+@old:   ldx #39
+@t:     lda overtext,x
+        sta hud,x
+        dex
+        bpl @t
+        ldx #2
+@s:     lda score,x
+        ora #16
+        sta hud+17,x
+        dex
+        bpl @s
+        jmp showpath
+@new:   ldx #2
+@copy:  lda score,x
+        sta record,x
+        dex
+        bpl @copy
+        bmi @old
+begin:  lda #0
+        ldx #6
+@z:     sta score,x
+        dex
+        bpl @z
+        sta far
+        sta farhi
+        sta row
+        sta goal
+        sta high
+        sta air
+        sta kind
+        jsr clear
+        lda #1
+        sta state
+        lda #3
+        sta lives
+        lda #50
+        sta hurt
+        sta wait
+        jmp runtext
+clear:  ldx #3
+        lda #0
+        sta hurt
+@c:     sta flyx,x
+        dex
+        bpl @c
+        rts
+titletext: ldx #39
+@t:     lda titletxt,x
+        sta hud,x
+        dex
+        bpl @t
+        ldx #2
+@r:     lda record,x
+        ora #16
+        sta hud+37,x
+        dex
+        bpl @r
+        rts
+runtext: ldx #39
+@t:     lda runtxt,x
+        sta hud,x
+        dex
+        bpl @t
+        ldx #2
+@s:     lda score,x
+        ora #16
+        sta hud+10,x
+        dex
+        bpl @s
+        ldx lives
+        beq showpath
+@l:     lda #10                 ; hvezdicka
+        sta hud+23,x
+        dex
+        bne @l
+showpath: ldx #3
+@p:     lda path,x
+        ora #16
+        sta hud+36,x
+        dex
+        bpl @p
+        rts
+
+; ==== hudba: melodie na spojenem hlasu 1+2, rozklad na 3, bas a bici na 4; efekty si pujci trojku
+music:  lda frame
+        and #1
+        beq @env
+        lda vol3
+        beq @v4
+        dec vol3
+@v4:    lda vol4
+        beq @env
+        dec vol4
+@env:   lda frame
+        and #7
+        bne @seq
+        lda vol1
+        cmp #5
+        bcc @seq
+        dec vol1
+@seq:   dec tick
+        bne @drums
+        lda #7                  ; stridave 7 a 8 obrazu, dohromady 0,15 s
+        sta tick
+        lda step
+        and #1
+        clc
+        adc tick
+        sta tick
+        ldx step
+        lda melhi,x
+        beq @arp
+        cmp #255
+        bne @tone
+        lda #0
+        sta vol1
+        beq @arp
+@tone:  sta AUDF1+2
+        lda mello,x
+        sta AUDF1
+        sta bell
+        lda #10
+        sta vol1
+@arp:   lda fxtime
+        bne @bass
+        lda arp,x
+        sta AUDF1+4
+        lda #6
+        sta vol3
+@bass:  lda bassn,x
+        beq @beat
+        sta AUDF1+6
+        lda #11
+        sta vol4
+@beat:  lda beats,x
+        sta drum
+        inc step
+@drums: lda frame               ; lehke vibrato
+        lsr
+        lsr
+        and #1
+        clc
+        adc bell
+        sta AUDF1
+        lda vol1
+        ora #$a0
+        sta AUDC1+2
+        lda #0
+        sta AUDC1
+        lda drum
+        beq @plain
+        dec drum                ; bici: par obrazu sumu misto basu
+        ldx drum
+        lda drumc,x
+        sta AUDC1+6
+        lda drumf,x
+        sta AUDF1+6
+        lda drum
+        and #3
+        bne @three
+        sta drum
+        ldx step
+        dex
+        jsr bassback
+        jmp @three
+@plain: lda vol4
+        ora #$a0
+        sta AUDC1+6
+@three: lda fxtime
+        beq @normal
+        dec fxtime
+        ldx fx
+        lda fxtime
+        asl
+        asl
+        clc
+        adc fxf-1,x
+        sta AUDF1+4
+        lda fxtime
+        lsr
+        clc
+        adc #3
+        ora fxc-1,x
+        sta AUDC1+4
+        rts
+@normal: lda vol3
+        ora #$a0
+        sta AUDC1+4
+        rts
+bassback: lda bassn,x           ; vrat vysku basu
+        bne @got
+        dex
+        jmp bassback
+@got:   sta AUDF1+6
+        rts
+lms:
+        lda off+0
+        sta 36869
+        sta 36872
+        sta 36875
+        sta 36878
+        sta 36881
+        sta 36884
+        sta 36887
+        sta 36890
+        sta 36893
+        sta 36896
+        sta 36899
+        sta 36902
+        sta 36905
+        sta 36908
+        sta 36911
+        sta 36914
+        sta 36917
+        sta 36920
+        sta 36923
+        sta 36926
+        sta 36929
+        sta 36932
+        sta 36935
+        sta 36938
+        sta 36941
+        sta 36944
+        sta 36947
+        sta 36950
+        sta 36953
+        sta 36956
+        sta 36959
+        sta 36962
+        sta 36965
+        sta 36968
+        sta 36971
+        sta 36974
+        sta 36977
+        sta 36980
+        sta 36983
+        sta 36986
+        sta 36989
+        sta 36992
+        sta 36995
+        sta 36998
+        sta 37001
+        sta 37004
+        sta 37007
+        sta 37010
+        lda off+1
+        sta 37013
+        sta 37016
+        sta 37019
+        sta 37022
+        sta 37025
+        sta 37028
+        sta 37031
+        sta 37034
+        sta 37037
+        sta 37040
+        sta 37043
+        sta 37046
+        sta 37049
+        sta 37052
+        sta 37055
+        sta 37058
+        sta 37061
+        sta 37064
+        sta 37067
+        sta 37070
+        sta 37073
+        sta 37076
+        sta 37079
+        sta 37082
+        sta 37085
+        sta 37088
+        sta 37091
+        sta 37094
+        sta 37097
+        sta 37100
+        sta 37103
+        sta 37106
+        sta 37109
+        sta 37112
+        sta 37115
+        sta 37118
+        sta 37121
+        sta 37124
+        sta 37127
+        sta 37130
+        sta 37133
+        sta 37136
+        sta 37139
+        sta 37142
+        lda off+2
+        sta 37145
+        sta 37148
+        sta 37151
+        sta 37154
+        sta 37157
+        sta 37160
+        sta 37163
+        sta 37166
+        sta 37169
+        sta 37172
+        sta 37175
+        sta 37178
+        sta 37181
+        sta 37184
+        sta 37187
+        sta 37190
+        sta 37193
+        sta 37196
+        sta 37199
+        sta 37202
+        sta 37205
+        sta 37208
+        sta 37211
+        sta 37214
+        sta 37217
+        sta 37220
+        sta 37223
+        sta 37226
+        sta 37229
+        sta 37232
+        sta 37235
+        sta 37238
+        sta 37241
+        sta 37244
+        sta 37247
+        sta 37250
+        lda off+3
+        sta 37253
+        sta 37256
+        sta 37259
+        sta 37262
+        sta 37265
+        sta 37268
+        sta 37271
+        sta 37274
+        sta 37277
+        sta 37280
+        sta 37283
+        sta 37286
+        sta 37289
+        sta 37292
+        sta 37295
+        sta 37298
+        sta 37301
+        sta 37304
+        sta 37307
+        sta 37310
+        sta 37313
+        sta 37316
+        sta 37319
+        sta 37322
+        sta 37325
+        sta 37328
+        sta 37331
+        sta 37334
+        lda off+4
+        sta 37337
+        sta 37340
+        sta 37343
+        sta 37346
+        sta 37349
+        sta 37352
+        sta 37355
+        sta 37358
+        sta 37361
+        sta 37364
+        sta 37367
+        sta 37370
+        sta 37373
+        sta 37376
+        sta 37379
+        sta 37382
+        sta 37385
+        sta 37388
+        sta 37391
+        sta 37394
+        sta 37397
+        sta 37400
+        sta 37403
+        sta 37406
+        sta 37409
+        sta 37412
+        sta 37415
+        sta 37418
+        sta 37421
+        sta 37424
+        sta 37427
+        sta 37430
+        sta 37433
+        sta 37436
+        sta 37439
+        sta 37442
+        sta 37445
+        sta 37448
+        sta 37451
+        sta 37454
+        sta 37457
+        sta 37460
+        sta 37463
+        sta 37466
+        rts
+band:
+        .byte 128,128,128,128,128,128,128,128,128,128,128,4,128,128,128,128,128,128,128,128,128,128,8,128
+        .byte 128,128,128,128,128,128,128,12,128,128,128,128,128,128,16,128,128,128,128,128,128,128,128,128
+        .byte 128,0
+bankof:
+        .byte 147,0,0,0,151,0,0,0,155,0,0,0,155,0,0,0,159,0,0,0
+foxlo:
+        .byte 0,128,0,128,0,128,0,128
+foxhi:
+        .byte 160,160,161,161,162,162,163,163
+enemylo:
+        .byte 0,16,32,48,64,80
+enemyhi:
+        .byte 164,164,164,164,164,164
+enemyat:
+        .byte 0,2,4
+enemyc:
+        .byte 20,8,2
+extra:
+        .byte 6,0,15
+boxw:
+        .byte 14,15,14
+boxh:
+        .byte 8,8,4
+wavekind:
+        .byte 1,2,1,3,2,3,1,2
+wavey:
+        .byte 176,177,176,168,177,128,176,177
+flyat:
+        .byte 214,204,194,184
+arcs:
+        .byte 132,138,138,132,166,158,152,148,126,134,142,150,162,162,162,162
+fxc:
+        .byte 160,160,128
+fxf:
+        .byte 60,18,40
+drumc:
+        .byte 0,198,202,206,0,132,136,140,0,0,130,133
+drumf:
+        .byte 0,120,90,60,0,12,10,8,0,1,1,1
+titletxt:
+        .byte 48,33,44,34,33,0,29,0,51,52,33,50,52,0,0,0,0,0,0,0,0,0,0,0
+        .byte 0,0,0,0,0,0,50,37,43,47,50,36,0,16,16,16
+runtxt:
+        .byte 51,54,37,52,44,53,51,43,57,0,16,16,16,0,0,0,0,58,41,54,47,52,57,0
+        .byte 14,14,14,0,0,0,35,37,51,52,33,0,16,16,16,16
+overtext:
+        .byte 43,47,46,37,35,14,0,51,54,37,52,44,53,51,43,57,0,16,16,16,0,0,0,0
+        .byte 0,0,0,0,0,0,35,37,51,52,33,0,16,16,16,16
+hud:
+        .byte 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
+        .byte 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
+logo:
+        .byte 0,0,0,0,0,179,0,175,0,181,0,173,0,178,0,161,0,171,0,0,0,0,0,0
+        .align 256
+mello:
+        .byte 5,0,0,0,4,0,0,0,255,0,0,0,10,0,0,0,5,0,0,0,4,0,0,0,255,0,0,0,10,0,0,0
+        .byte 39,0,0,0,27,0,0,0,144,0,0,0,255,0,0,0,127,0,0,0,0,0,0,0,188,0,0,0,87,0,0,0
+        .byte 255,0,0,0,0,0,87,0,10,0,0,0,87,0,0,0,188,0,0,0,0,0,4,0,188,0,0,0,0,0,0,0
+        .byte 144,0,0,0,0,0,188,0,255,0,0,0,124,0,0,0,87,0,0,0,0,0,0,0,91,0,0,0,4,0,0,0
+        .byte 10,0,0,0,0,0,87,0,255,0,0,0,10,0,0,0,124,0,0,0,0,0,10,0,87,0,0,0,188,0,0,0
+        .byte 255,0,0,0,10,0,0,0,254,0,0,0,0,0,0,0,124,0,0,0,87,0,0,0,188,0,0,0,87,0,0,0
+        .byte 255,0,0,0,0,0,10,0,197,0,0,0,0,0,0,0,254,0,0,0,0,0,124,0,10,0,0,0,188,0,0,0
+        .byte 255,0,0,0,124,0,0,0,10,0,87,0,255,0,0,0,87,0,0,0,0,0,255,0,91,0,0,0,0,0,0,0
+melhi:
+        .byte 12,0,0,0,8,0,0,0,5,0,0,0,5,0,0,0,12,0,0,0,8,0,0,0,5,0,0,0,5,0,0,0
+        .byte 15,0,0,0,10,0,0,0,7,0,0,0,5,0,0,0,13,0,0,0,9,0,0,0,6,0,0,0,5,0,0,0
+        .byte 5,0,0,0,0,0,5,0,5,0,0,0,5,0,0,0,6,0,0,0,0,0,8,0,6,0,0,0,0,0,0,0
+        .byte 7,0,0,0,0,0,6,0,5,0,0,0,4,0,0,0,5,0,0,0,0,0,0,0,6,0,0,0,8,0,0,0
+        .byte 5,0,0,0,0,0,5,0,5,0,0,0,5,0,0,0,4,0,0,0,0,0,5,0,5,0,0,0,6,0,0,0
+        .byte 5,0,0,0,5,0,0,0,3,0,0,0,0,0,0,0,4,0,0,0,5,0,0,0,6,0,0,0,5,0,0,0
+        .byte 5,0,0,0,0,0,5,0,3,0,0,0,0,0,0,0,3,0,0,0,0,0,4,0,5,0,0,0,6,0,0,0
+        .byte 5,0,0,0,4,0,0,0,5,0,5,0,5,0,0,0,5,0,0,0,0,0,5,0,6,0,0,0,0,0,0,0
+arp:
+        .byte 109,54,73,45,54,54,45,36,54,45,36,54,45,73,54,109,109,54,73,45,54,54,45,36,54,45,36,54,45,73,54,109
+        .byte 138,68,92,54,68,68,54,45,68,54,45,68,54,92,68,138,123,61,82,48,61,61,48,40,61,48,40,61,48,82,61,123
+        .byte 109,54,73,45,54,54,45,36,54,45,36,54,45,73,54,109,92,61,73,45,61,45,45,36,45,45,36,61,45,73,61,92
+        .byte 109,68,82,54,68,54,54,40,54,54,40,68,54,82,68,109,116,73,97,48,73,57,48,48,57,48,48,73,48,97,73,116
+        .byte 138,68,92,54,68,68,54,45,68,54,45,68,54,92,68,138,123,61,82,48,61,61,48,40,61,48,40,61,48,82,61,123
+        .byte 109,54,73,45,54,54,45,36,54,45,36,54,45,73,54,109,123,73,97,48,73,61,48,48,61,48,48,73,48,97,73,123
+        .byte 138,68,92,54,68,68,54,45,68,54,45,68,54,92,68,138,92,61,73,45,61,45,45,36,45,45,36,61,45,73,61,92
+        .byte 109,68,82,54,68,54,54,40,54,54,40,68,54,82,68,109,116,73,97,48,73,57,48,48,57,48,48,73,48,97,73,116
+bassn:
+        .byte 219,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,219,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
+        .byte 138,0,0,138,0,0,138,0,138,0,138,0,0,138,138,0,246,0,0,246,0,0,246,0,246,0,246,0,0,246,246,0
+        .byte 219,0,0,219,0,0,219,0,219,0,219,0,0,219,219,0,184,0,0,184,0,0,184,0,184,0,184,0,0,184,184,0
+        .byte 164,0,0,164,0,0,164,0,164,0,164,0,0,164,164,0,146,0,0,146,0,0,73,0,146,0,146,0,0,73,146,0
+        .byte 138,0,0,138,0,0,138,0,138,0,138,0,0,138,138,0,246,0,0,246,0,0,246,0,246,0,246,0,0,246,246,0
+        .byte 219,0,0,219,0,0,219,0,219,0,219,0,0,219,219,0,146,0,0,146,0,0,73,0,146,0,146,0,0,73,146,0
+        .byte 138,0,0,138,0,0,138,0,138,0,138,0,0,138,138,0,184,0,0,184,0,0,184,0,184,0,184,0,0,184,184,0
+        .byte 164,0,0,164,0,0,164,0,164,0,164,0,0,164,164,0,146,0,0,146,0,0,73,0,146,0,146,0,0,73,146,0
+beats:
+        .byte 4,0,0,0,0,0,0,4,0,0,0,0,0,0,0,0,4,0,0,0,0,0,4,0,0,0,0,0,0,0,0,0
+        .byte 4,0,0,0,0,0,0,4,0,0,0,0,0,0,0,0,4,0,0,0,0,0,4,0,0,0,0,0,0,0,0,0
+        .byte 4,0,12,0,8,0,12,4,0,0,12,0,8,0,12,0,4,0,12,0,8,0,4,0,0,0,12,0,8,0,12,0
+        .byte 4,0,12,0,8,0,12,4,0,0,12,0,8,0,12,0,4,0,12,0,8,0,4,0,0,0,12,0,8,0,12,0
+        .byte 4,0,12,0,8,0,12,4,0,0,12,0,8,0,12,0,4,0,12,0,8,0,4,0,0,0,12,0,8,0,12,0
+        .byte 4,0,12,0,8,0,12,4,0,0,12,0,8,0,12,0,4,0,12,0,8,0,4,0,0,0,12,0,8,0,12,0
+        .byte 4,0,12,0,8,0,12,4,0,0,12,0,8,0,12,0,4,0,12,0,8,0,4,0,0,0,12,0,8,0,12,0
+        .byte 4,0,12,0,8,0,12,4,0,0,12,0,8,0,12,0,4,0,12,0,8,0,4,0,0,0,12,0,8,0,12,0

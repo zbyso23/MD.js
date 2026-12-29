@@ -1,0 +1,74 @@
+; Zaváděcí sektor pro naše programy: načte za sebou PAGES stránek od stránky FIRST a skočí na ENTRY.
+; Sektor čte ROM karty; po každém skočí znovu sem na $0801. Vlastní program, GPL-3.0-only.
+index   = $f0
+track   = $f1
+left    = $f2
+where   = $f3
+*= $0800
+        .byte 1                 ; ROM ať načte jen tenhle sektor
+        lda started
+        bne next
+        inc started
+        txa
+        lsr
+        lsr
+        lsr
+        lsr
+        ora #$c0
+        sta read+2
+        lda #0
+        sta index
+        sta track
+        lda #PAGES
+        sta left
+        lda #FIRST
+        sta where
+        lda $c054
+        lda $c051
+next:   lda left
+        beq done
+        dec left
+        inc index
+        lda index
+        cmp #16
+        bcc @same
+        lda #0
+        sta index
+        jsr step                ; další stopa jsou dva půlkroky
+        jsr step
+@same:  ldy index
+        lda order,y
+        sta $3d
+        lda track
+        lsr
+        sta $41
+        lda #0
+        sta $26
+        lda where
+        sta $27
+        inc where
+        ldx $2b
+read:   jmp $c65c
+step:   inc track               ; tady v půlkrocích
+        lda track
+        and #3
+        asl
+        ora $2b
+        tax
+        lda $c081,x             ; cívka zapnout, počkat a vypnout tu minulou
+        lda #$80
+        jsr $fca8
+        lda track
+        clc
+        adc #3
+        and #3
+        asl
+        ora $2b
+        tax
+        lda $c080,x
+        rts
+done:   ldx $2b
+        lda $c088,x             ; motor
+        jmp ENTRY
+started: .byte 0
+order:  .byte 0,2,4,6,8,10,12,14,1,3,5,7,9,11,13,15 ; ob jeden, ať se stihne rozkódovat

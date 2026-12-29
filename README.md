@@ -4,6 +4,8 @@
 
 ## Quick start for learners and teachers
 
+**Sources of the games:** hand-written C and assembler are in `optional/g3p/demo/<game>/` and beside each machine; [`games/`](games/README.md) has the complete sources of every program for every machine with a plain `build.sh`. The `G3P-*.js` files are built games, not sources. `node tools/games.cjs` builds, verifies, tests, runs and exports them.
+
 **Single file:** `index-ultra.html` contains every page, script, style, font and demo; copy it anywhere and open it. It includes the free OpenSE BASIC ROM; **↑ ROM** loads another one. After changing sources run `npm run build:ultra`.
 
 1. Open `examples/index.html` in a browser, choose **∑ KaTeX Showcase**.

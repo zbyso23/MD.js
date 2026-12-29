@@ -1,0 +1,10 @@
+STATUS=$de00
+DATA=$de01
+CONTROL=$de02
+BORDER=$d020
+MAKE_TABLES=1
+.ifdef FIRST
+RING=$7d00
+.else
+RING=$1700
+.endif

@@ -4,6 +4,11 @@
   "private": true,
   "description": "MD.js Ultra: standalone Markdown, Mermaid, Charts and optional ZX, Blockly/Arduino, PC (XT and 286) labs",
   "scripts": {
+    "games": "node tools/games.cjs",
+    "games:build": "node tools/games.cjs build",
+    "games:export": "node tools/games.cjs export",
+    "games:verify": "node tools/games.cjs verify",
+    "games:test": "node tools/games.cjs test",
     "build:ultra": "node tools/build-ultra.cjs",
     "test": "node --test test/*.test.js",
     "test:hw": "node --test test/hw/*.test.cjs optional/pc/tests/system-real.test.cjs zx/tests/machine-real.test.cjs",

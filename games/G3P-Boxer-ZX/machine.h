@@ -1,0 +1,9 @@
+#define WIDE 128
+#define LINE 64
+#define HIGH 96
+#define NARROW 900
+#define FULL 40
+#define FOCUS 100
+#define HP_BAR 52
+#define ST_BAR 86
+#define PROBE ((u8*)0x5b00)
