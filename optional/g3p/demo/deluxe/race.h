@@ -1,0 +1,142 @@
+/* SERPENTINA DELUXE: one race on a show track, shared by the Atari 7800 Dream, Atari ST, STE and Amiga 500. The file of the machine knows the card, the
+ * screen, the sticks and the sound; everything else is here. A car is a place on the line (piece and its part), across it and above it: it stays down as long
+ * as the road pushes it, otherwise it flies, and the same rule makes loops, humps and jumps. Fifty steps in a second. GPL-3.0-only. */
+#define CARS 4
+#define G 113                                /* the arcade kind of gravity, 22 m/s2: 1/256 m/s in a step */
+#define M(d) ((s16)((d)*128/5))              /* decimetres in 8.8 */
+#define LAPS 3
+#define LINE_AT 4                            /* the piece with the line */
+#define TOP 16600                            /* 65 m/s, 234 km/h */
+struct car{u8 k,lap,air,down;u16 f;s16 v,x,vh,want;s32 h;s16 spin;};
+static struct car C[CARS];
+#define effect_(n) effect(n,64)
+static u8 squeal;
+static u16 wait,clock,lap_from,best,shake;static u8 state,place,crashes,driver,hold;static s16 steer;static s16 PIPE[12],EYE_R[9];static s32 EYE[3];static u8 position[PIECES];static s16 T[41][3];
+/* ---- strips of text over the picture, in points of a screen 160 wide everywhere: place, lap, message; what changes all the time is small */
+#define STRIPS 5
+static s16 SHADOW[12];
+static u8 TOP_STRIP[720] __attribute__((aligned(4))),LOW_STRIP[720] __attribute__((aligned(4))),SAY_STRIP[1280] __attribute__((aligned(4))),TIME_STRIP[180] __attribute__((aligned(4))),SPEED_STRIP[108] __attribute__((aligned(4)));
+static const struct{u8 *at;u8 wide,high;u16 size;}strips[STRIPS]={{TOP_STRIP,80,9,720},{LOW_STRIP,80,9,720},{SAY_STRIP,80,16,1280},{TIME_STRIP,20,9,180},{SPEED_STRIP,12,9,108}};
+static u8 dirty,said;static u16 say_time;
+/* small letters lie on even points and cover their cell; a pair of points comes from two bits of the letter and two bits of its shadow */
+static void letters(u8 n,s16 x,const char *s,u8 c){
+ u8 pair[16],i,w=strips[n].wide;for(i=0;i<16;i++)pair[i]=(i&8?c:i&2?0:4)<<4|(i&4?c:i&1?0:4);
+ x>>=1;for(;*s;s++,x+=3){const u8 *g=font+mul(*s-32,7);u8 *q=strips[n].at+x,old=0,r;for(r=0;r<8;r++){u8 v=r<7?*g++<<1:0;q[0]=pair[(v>>4&3)<<2|(old>>5&3)];q[1]=pair[(v>>2&3)<<2|(old>>3&3)];q[2]=pair[(v&3)<<2|(old>>1&3)];old=v;q+=w;}}
+ dirty|=1<<n;
+}
+static void large(s16 x,const char *s,u8 c){for(;*s;s++,x+=8){const u8 *g=font+mul(*s-32,7);s16 r,i,b;for(b=0;b<2;b++)for(r=0;r<14;r++){u8 *q=SAY_STRIP+mul(r+1-b,80),v=g[r>>1];for(i=0;i<5;i++)if(v>>(4-i)&1){s16 a=x+i+1-b;u8 k=b?c:0;q[a>>1]=a&1?q[a>>1]&0xf0|k:q[a>>1]&15|k<<4;}}}}
+static void empty(u8 n){memset(strips[n].at,0x44,strips[n].size);dirty|=1<<n;}
+static s16 middle(const char *s,u8 half){s16 n=0;while(s[n])n++;return (80-mul(n,half))&~1;}
+static void say(const char *s,u8 c,u16 time){empty(2);large(middle(s,4),s,c);said=1;say_time=time;}
+static void line(u8 n,const char *s,u8 c){empty(n);letters(n,middle(s,3),s,c);}
+static void send_strips(void){u8 n;for(n=0;n<STRIPS;n++)if(dirty>>n&1){u16 at,size=strips[n].size;for(at=0;at<size;at+=240)part(3+n,at,strips[n].at+at,size-at>240?240:size-at);}dirty=0;}
+static void lay(u8 n,s16 x,s16 y){ready();B(10);B(10);B(3+n);W(x*(WIDE/160));W(y);W(strips[n].wide*2*(WIDE/160));W(strips[n].high);B(4);}
+static char num[8];
+static void digits(u16 v,u8 n,u8 blank){u8 i=n;num[n]=0;while(i){num[--i]='0'+modu(v,10);v=divu(v,10);}if(blank)for(i=0;i<n-1&&num[i]=='0';i++)num[i]=' ';}
+static void time_text(u8 n,s16 x,u16 t,u8 c){static char q[8];u16 s=divu(t,50);q[0]='0'+divu(s,60);q[1]=':';s=modu(s,60);q[2]='0'+divu(s,10);q[3]='0'+modu(s,10);q[4]='.';q[5]='0'+divu(modu(t,50),5);q[6]=0;letters(n,x,q,c);}
+/* ---- picture */
+static s16 blend(s16 a,s16 b,u16 f){return a+((mul(b-a,f>>1))>>15);}
+static s16 along(const s16 *r,s16 a,s16 b,s16 c){return (mul(r[0],a)+mul(r[1],b)+mul(r[2],c))>>14;}
+static void model(u8 id,u16 at,u16 n){B(0x26);B(5);B(id);W(at);W(n);}
+/* the view turns only, once in a picture; where a piece lies goes with SET_MATRIX and the card does the multiplication */
+static void look(const s16 *t){shift(t[0],t[1],t[2]);}
+static void draw_car(u8 i,const s16 *t){
+ struct car *q=C+i;s16 m[12],j,a=q->spin;u8 k=q->k,n=k==PIECES-1?0:k+1;s16 co=COS(a),si=SIN(a),h=q->h>>8;const s16 *A=axes[k],*E=axes[n];
+ if(i==0&&q->down)h+=mul(mul(q->down,96-q->down),40)>>5;
+ for(j=0;j<3;j++){s16 r=blend(A[j],E[j],q->f)>>6,d=blend(A[3+j],E[3+j],q->f)>>6,f=blend(A[6+j],E[6+j],q->f)>>6,o=mul((s16)(place_at[n][j]-place_at[k][j]),q->f>>1)>>15;o+=mul(r,q->x)>>8;o+=t[j];m[j*4+3]=o-(mul(d,h)>>8);m[j*4+1]=d;m[j*4]=(mul(r,co)-mul(f,si))>>14;m[j*4+2]=(mul(f,co)+mul(r,si))>>14;
+  SHADOW[j*4]=m[j*4];SHADOW[j*4+1]=d;SHADOW[j*4+2]=m[j*4+2];SHADOW[j*4+3]=o-(d>>5);}
+ ready();if(!kind[k]&&!q->down){matrix(0x23,SHADOW);model(1,SHADOW_AT,SHADOW_SIZE);}matrix(0x23,m);model(1,PAINT_AT+mul(i,64),64);model(1,CAR_AT,CAR_SIZE);
+}
+static void draw(u8 title){
+ struct car *q=C+driver;u8 k=q->k,n,i,j,c;u16 f=q->f;const u8 *o;u16 count,at;s16 up=M(28)+(s16)((q->h>>8)-(q->h>>10)),side=q->x-(q->x>>2);u8 after[CARS];
+ begin();
+ /* the eye rides a piece and a half behind the car and looks along the road between them */
+ if(f>=0x8000){f-=0x8000;c=1;}else{f+=0x8000;c=2;}k=k>=c?k-c:k+PIECES-c;n=k==PIECES-1?0:k+1;c=n==PIECES-1?0:n+1;
+ for(i=0;i<9;i++)EYE_R[i]=blend(axes[n][i],axes[c][i],f);
+ if(shake){up+=(shake&2)?M(1)*(s16)shake>>4:-(M(1)*(s16)shake>>4);}
+ for(i=0;i<3;i++)EYE[i]=place_at[k][i]+(mul((s16)(place_at[n][i]-place_at[k][i]),f>>1)>>15)+(mul(EYE_R[i],side)>>14)-(mul(EYE_R[3+i],up)>>14);
+ for(i=0;i<3;i++){PIPE[i]=SQUARE(EYE_R[i]>>6);PIPE[4+i]=EYE_R[3+i]>>6;PIPE[8+i]=EYE_R[6+i]>>6;}
+ {clear(1);B(0x27);B(4);{s16 x=WIDEN(along(EYE_R,40,-100,-50)),y=along(EYE_R+3,40,-100,-50),z=along(EYE_R+6,40,-100,-50);B(x);B(y);B(z);}B(2);PIPE[3]=PIPE[7]=PIPE[11]=0;matrix(0x29,PIPE);model(1,SKY_AT,SKY_SIZE);}
+ o=order+order_from[n];count=order_from[n+1]-order_from[n];
+ for(i=0;i<count;i++){u8 p=o[i];position[p]=i;T[i][0]=place_at[p][0]-EYE[0];T[i][1]=place_at[p][1]-EYE[1];T[i][2]=place_at[p][2]-EYE[2];at=floor_at[p+1]-floor_at[p];if(at&&i+26>count){ready();look(T[i]);model(1,floor_at[p],at);}}
+ /* a car is drawn after the nearest of the pieces it stands on */
+ for(i=0;i<CARS;i++){u8 p=C[i].k,b=position[p],e=255;if(C[i].f<0x7000)e=position[p?p-1:PIECES-1];else if(C[i].f>0x9000)e=position[p==PIECES-1?0:p+1];if(b==255)b=e;else if(e!=255&&e>b)b=e;after[i]=b;}
+ for(i=0;i<count;i++){u8 p=o[i];ready();look(T[i]);model(1,piece_at[p],piece_at[p+1]-piece_at[p]);
+  if(i==after[0]||i==after[1]||i==after[2]||i==after[3])for(j=CARS;j;j--)if(after[j-1]==i&&position[C[j-1].k]!=255)draw_car(j-1,T[position[C[j-1].k]]);}
+ for(i=0;i<count;i++)position[o[i]]=255;
+ ready();model(1,FRAME_AT,FRAME_SIZE);send_strips();if(!title){lay(0,4,8);lay(3,112,8);lay(4,10,HIGH-17);}lay(1,title?0:4,HIGH-17);if(title){ready();B(10);B(10);B(2);W(LOGO_X);W(HIGH/8);W(LOGO_W);W(LOGO_H);B(4);}if(said)lay(2,0,title?HIGH*5/8:HIGH/4);finish();
+}
+/* ---- rules */
+static void ahead(struct car *q){u16 o=q->f;q->f+=q->v;if(q->f<o){q->k=q->k==PIECES-1?0:q->k+1;if(q->k==LINE_AT+1)q->lap++;}} /* a piece has 5 m: v / 256 / 50 / 5 * 65536 is v again */
+static s16 square(s16 v){return mul(v,v)>>16;}
+static void computer(u8 i){
+ struct car *q=C+i,*o;u8 j;s16 want=mul(target[q->k],skill[i]);s16 e;if(want>12900+i*300)want=12900+i*300; /* 181 to 194 km/h */
+ for(j=0;j<CARS;j++){o=C+j;if(j!=i&&!o->down&&(o->k==q->k&&o->f>q->f||o->k==(q->k==PIECES-1?0:q->k+1))){e=o->x-q->x;if(e<M(24)&&e>-M(24)){q->want=o->x>0?o->x-M(30):o->x+M(30);if(want>o->v)want=o->v-200;}}}
+ if(!rnd(200))q->want=(s16)rnd(7)*M(10)-M(30);if(q->want>M(34))q->want=M(34);if(q->want<-M(34))q->want=-M(34);
+ q->v+=q->v<want?(s16)((TOP+600)-q->v)>>7:-((q->v-want)>>4)-10;q->v+=mul(axes[q->k][7],G)>>15;if(q->v<M(200))q->v=M(200);
+ e=q->want-q->x;q->x+=e>16?16:e<-16?-16:e;ahead(q);
+}
+static void boom(const char *s){C[0].down=96;C[0].air=0;C[0].vh=0;crashes++;effect_(2);shake=24;say(s,11,90);}
+static void again(void){u8 i,b=0;struct car *q=C;for(i=0;i<SAFE;i++)if(safe[i]<=q->k)b=safe[i];q->k=b;q->f=0;q->h=0;q->x=0;q->v=0;q->vh=0;q->air=0;q->spin=0;q->down=0;steer=0;}
+static void human(u8 s){
+ struct car *q=C;s16 v=q->v,w,push,a;const s16 *A=axes[q->k];u8 gap=kind[q->k]==1,rail=kind[q->k]==2;
+ if(q->down){q->down--;q->spin+=30;if(q->down==0)again();else{q->v-=q->v>>4;if(kind[q->k]!=1)ahead(q);}return;}
+ w=square(v);push=(mul(w,bend[q->k])>>8)+(mul(A[4],G)>>14);a=(mul(A[1],G)>>14)-(mul(w,aside[q->k])>>8);
+ /* the wheel */
+ if(s&8)steer+=steer<0?14:7;else if(s&4)steer-=steer>0?14:7;else steer=steer>9?steer-10:steer<-9?steer+10:0;if(steer>64)steer=64;if(steer<-64)steer=-64;
+ v+=mul(A[7],G)>>14;
+ if(!q->air){
+  if(s&2)v-=v>220?220:v;else if(s&17)v+=((TOP+600)-v)>>7;else v-=v>>8;
+  if(v<0)v=0;
+  q->x+=mul(steer,v>4600?46:v/100)>>6;q->x+=mul(a,52)>>8;q->spin=steer>>1;
+  if(a>70||a<-70||s&2&&v>2500)squeal=4;
+  if(gap||push<0){q->air=1;q->vh=0;}
+ }else q->x+=mul(a,20)>>8;
+ if(q->air){
+  q->vh-=push;q->h+=mul(q->vh,5);if(q->vh<-15000)q->vh=-15000;
+  if(gap){if(q->h<-M(45)*256L){q->v=v;boom("AU!");return;}}
+  else if(q->h<=0){if(q->h<-M(9)*256L){q->v=v>>1;boom("KRATKY SKOK!");return;}if(q->vh<-1600){effect_(5);shake=-q->vh>>8;if(shake>16)shake=16;v-=v>>4;}q->h=0;q->vh=0;q->air=0;if(q->x>M(62)||q->x<-M(62)){q->v=v;boom("MIMO TRAT!");return;}}
+  if(A[4]<0&&q->h>M(45)*256L||q->h>M(300)*256L){q->v=v>>1;boom("MALO RYCHLOSTI!");return;}
+ }
+ if(!q->air){
+  if(rail){if(q->x>M(43)){if(q->x>M(70)){boom("DO ZABRADLI!");q->v=v>>1;return;}q->x=M(43);v-=v>>6;if(!(hold&7))effect_(4);}if(q->x<-M(43)){if(q->x<-M(70)){boom("DO ZABRADLI!");q->v=v>>1;return;}q->x=-M(43);v-=v>>6;if(!(hold&7))effect_(4);}}
+  else{if(q->x>M(58)||q->x<-M(58)){if(v>5000)v-=150;shake=v>3000?4:0;if(!(hold&7)&&v>1500)effect_(4);}if(q->x>M(95))q->x=M(95);if(q->x<-M(95))q->x=-M(95);}
+ }
+ q->v=v;ahead(q);
+}
+static void contact(void){struct car *q=C,*o;u8 i;if(q->down||q->air)return;for(i=1;i<CARS;i++){s16 e,d;o=C+i;d=o->k-q->k;if(d>1||d<-1)continue;e=o->x-q->x;if(e>M(19)||e<-M(19))continue;d=d*128+((o->f>>9)-(q->f>>9));if(d>108||d<-108)continue; /* 128 is a piece */
+  if(d>60){if(q->v>o->v){q->v=o->v-(o->v>>3);o->v+=500;effect_(4);shake=6;}}else if(d<-60){if(o->v>q->v)o->v=q->v-(q->v>>3);}else{q->x+=e>0?-30:30;o->want=o->x+(e>0?M(12):-M(12));if(!(hold&7))effect_(4);}}}
+static u16 way(const struct car *q){return mul(q->lap,PIECES)+(q->k>LINE_AT?q->k-LINE_AT-1:q->k+PIECES-LINE_AT-1);}
+static void rank(void){u8 i;place=1;for(i=1;i<CARS;i++){u16 a=way(C+i),b=way(C);if(a>b||a==b&&C[i].f>C[0].f)place++;}}
+static void lineup(u8 rolling){u8 i;memset(C,0,sizeof C);memset(position,255,PIECES);for(i=0;i<CARS;i++){struct car *q=C+i;q->k=i?i:0;q->f=0x2000;q->x=q->want=i&1?M(24):-M(24);q->v=rolling?M(300):0;}steer=0;shake=0;wait=clock=lap_from=0;crashes=0;hold=0;}
+/* ---- the evening */
+static void probe(void){volatile u8 *p=(volatile u8*)PROBE;p[0]=state;p[1]=place;p[2]=C[0].lap;p[3]=C[0].k;p[4]=C[0].v>>8;p[5]=C[0].x>>5;p[6]=crashes;p[7]=C[0].air;p[8]=C[0].h>>16;p[9]=C[0].down;}
+static void hud(u8 all){
+ static u8 l,p,s,t;u8 v=mul(C[0].v>>4,58)>>8,u=divu(clock-lap_from,5);
+ if(all){empty(0);empty(1);empty(3);empty(4);letters(0,48,"KOLO",11);letters(1,28,"KM/H",11);num[0]='/';num[1]='0'+LAPS;num[2]=0;letters(0,82,num,7);num[1]='0'+CARS;letters(0,12,num,7);if(best!=0xffff){letters(1,76,"NEJ",11);time_text(1,110,best,7);}}
+ num[1]=0;if(all||p!=place){p=place;num[0]='0'+p;letters(0,6,num,p==1?11:7);}if(all||l!=C[0].lap){l=C[0].lap;num[0]='0'+(l?l>LAPS?LAPS:l:1);letters(0,76,num,7);if(best!=0xffff){letters(1,76,"NEJ",11);time_text(1,110,best,7);}}
+ if(all||u!=t){t=u;time_text(3,2,clock-lap_from,7);}if(all||v!=s){s=v;digits(v,3,1);letters(4,0,num,7);}
+}
+static void race(void){
+ u16 n;u8 s,old=0;state=0;driver=0;squeal=0;if(!RACE_MUSIC){playing=0;quiet();}lineup(0);said=0;place=CARS;hud(1);say("SERPENTINA",11,60);
+ for(;;){
+  n=elapsed();while(n--){hold++;s=sticks();if(shake)shake--;if(squeal)squeal--;if(said&&!--say_time)said=0;wait++;
+   if(state==0){if(wait==80){say("3",10,40);effect_(0);}if(wait==130){say("2",15,40);effect_(0);}if(wait==180){say("1",11,40);effect_(0);}if(wait==230){say("JED!",7,50);effect_(1);state=1;wait=0;}continue;}
+   {u8 i;for(i=1;i<CARS;i++)computer(i);}
+   if(state==1){old=C[0].lap;human(s);contact();clock++;if(C[0].lap!=old&&C[0].lap>1&&!C[0].down){u16 t=clock-lap_from;if(t<best)best=t;lap_from=clock;effect_(1);if(C[0].lap>LAPS){rank();state=2;wait=0;say(place==1?"VYHRAL JSI!":place==2?"DRUHY!":place==3?"TRETI!":"CTVRTY...",place==1?11:7,300);}else say(C[0].lap==LAPS?"POSLEDNI KOLO":"DALSI KOLO",11,70);}}
+   else{computer(0);C[0].h=0;C[0].air=0;C[0].spin=0;C[0].down=0;if(wait>300||wait>80&&s&16)return;}
+  }
+  if(state==1)rank();if(state!=2)hud(0);engine(state==0?(sticks()&17?90+(wait&7)*2:40):40+(C[0].v>>6)+(C[0].air?30:0));brake(squeal);draw(0);probe();
+ }
+}
+static void evening(void){
+ u16 n;u8 i,old=16;best=0xffff;
+ for(;;){state=9;playing=1;engine(0);brake(0);lineup(1);driver=1;empty(0);line(1,"PLYN: PALBA NEBO NAHORU",7);say("PALBA = START",11,0xffff);wait=0;
+  for(;;){n=elapsed();while(n--){u8 s=sticks();hold++;wait++;for(i=0;i<CARS;i++)computer(i);if(s&16&&!(old&16)){old=s;goto go;}old=s;}if(wait>900){wait=0;driver=driver==3?0:driver+1;}draw(1);probe();}
+  go:effect_(1);race();old=16;}
+}
+/* every machine calls this once the card answers */
+static void card_ready(void){
+ u8 i;ready();B(0x21);B(8);W(WIDE/2);W(HORIZON);W(FOCAL);W(160);for(i=0;i<MATERIALS;i++){ready();B(2);B(6);B(materials[i][0]);B(materials[i][1]!=materials[i][2]);B(materials[i][1]);B(materials[i][2]);B(1);B(0);}
+ whole(1,2,TRACK_SIZE,track);whole(2,LOGO_WIDE,40,logo);for(i=0;i<STRIPS;i++)upload(3+i,strips[i].wide*2,strips[i].high);
+}

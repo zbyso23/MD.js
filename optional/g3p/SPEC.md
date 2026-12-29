@@ -258,6 +258,21 @@ Port pro cartridge je jen pro čtení, příkazy se proto posílají jako adresy
 |---|---:|---:|---:|
 | Obrázků za sekundu po startu, při plném poli aut | 16 | 18 | 24 |
 
+### SERPENTINA DELUXE
+
+`demo/deluxe/` je závod ve 3D pro 7800 Dream, ST, STE a Amigu, sestaví ho `node build.cjs`. Hra je jeden soubor `race.h`, stroje mají jen `dream.c`, `st.c` a `amiga.c` s kartou, obrazem a zvukem.
+
+- **Trať** (`track.cjs`) je uzavřená křivka v prostoru rozdělená na 235 dílků po 5 m. Každý dílek má v kartě vlastní seznam trojúhelníků, celkem 58 KB. Pořadí kreslení je pro každé místo spočítané předem.
+- **Procesor násobí málo:** SET_VIEW pošle jednou za obraz jen natočení, posun každého dílku pošle jako SET_MATRIX a vynásobí ho karta.
+- **Fyzika** je jedno pravidlo: auto drží, dokud ho silnice tlačí (gravitace a zakřivení krát čtverec rychlosti). Z toho vychází looping, hrby i skoky.
+- Pozadí jsou trojúhelníky, které se jen otáčejí a neposouvají.
+
+| | 7800 Dream | ST a STE | Amiga 500 |
+|---|---:|---:|---:|
+| Obrázků za sekundu v závodě | 50 | 32 | 34 |
+
+Na Dreamu je to strop, pravidla běží 50krát za sekundu.
+
 ### Ověřit na skutečné Amize
 
 AUTOCONFIG a časování sběrnice podle A500/A2000 Technical Reference Manual, předávání sběrnice mezi 68000 a kartou, skutečná propustnost do chip RAM při zapnutém obrazu, chování vedle jiných zařízení na bočním konektoru a napájení.

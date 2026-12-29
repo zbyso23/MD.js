@@ -54,11 +54,16 @@ def dream(page,url,label):
     page.goto('about:blank');page.goto(url);f=frame(page,"typeof __a7800!=='undefined'&&!!__a7800.machine&&__a7800.running");check(label+': no card at first',f.evaluate("!__a7800.machine.dream.g3p"))
     f.locator('button',has_text='STINY').first.click();f.wait_for_function("__a7800.machine&&__a7800.machine.dream.g3p&&__a7800.machine.dream.g3p.stats.frames>100",timeout=60000);f.locator('.m68-screen').click();page.keyboard.press('Space',delay=200);page.wait_for_timeout(5000);check(label+': the fighters move',f.evaluate("__a7800.machine.dream.g3p.code===0&&__a7800.running"),f.locator('.m68-lights').inner_text());shot(f,'canvas',label.replace(' ','-'))
     f.get_by_label('Rozšiřující konektor').select_option('');f.wait_for_function("__a7800.machine&&!__a7800.machine.dream.g3p",timeout=30000);f.locator('button',has_text='TUNEL').first.click();f.wait_for_function("__a7800.machine&&__a7800.machine.dream.running",timeout=30000);check(label+': card out, TUNEL still runs',True)
+def deluxe(page,url,label,var,card,probe):
+    page.goto('about:blank');page.goto(url);f=frame(page,f"typeof {var}!=='undefined'&&!!{var}.machine&&{var}.running")
+    f.locator('button',has_text='DELUXE').first.click();f.wait_for_function(f"{var}.machine&&{var}.machine{card}&&{var}.machine{card}.stats.frames>20&&{var}.machine{probe}===9",timeout=120000);f.locator('.m68-screen').click();key='Space' if 'Dream' in label else 'ControlRight'
+    page.keyboard.press(key,delay=250);page.wait_for_timeout(5500);page.keyboard.down('ArrowUp');page.wait_for_timeout(4500);check(label+': DELUXE drives',f.evaluate(f"{var}.machine{card}.code===0&&{var}.machine{probe}===1"),f.locator('.m68-lights').inner_text());shot(f,'canvas',label.replace(' ','-')+'-deluxe');page.keyboard.up('ArrowUp')
 with sync_playwright() as p:
     b=p.chromium.launch(executable_path=EXE,args=['--autoplay-policy=no-user-gesture-required','--allow-file-access-from-files']);page=b.new_page(viewport={'width':1100,'height':950});page.on('pageerror',lambda e:errors.append(str(e)))
     base='file://'+str(ROOT)+'/';one=sys.argv[1] if len(sys.argv)>1 else base+'index-ultra.html'
     for kind,make in (('file',lambda q:base+q),('ultra',lambda q:one+'#'+q)):
         eight(page,make('optional/c64/index.html'),kind+' C64','__c64');eight(page,make('optional/atari8/index.html'),kind+' XE','__xe');zx(page,make('zx-ultra.html'),kind+' ZX');amiga(page,make('optional/amiga/index.html'),kind+' Amiga');atari(page,make('optional/atari/index.html'),kind+' ST');dream(page,make('optional/a7800/index.html'),kind+' Dream')
+        deluxe(page,make('optional/a7800/index.html'),kind+' Dream','__a7800','.dream.g3p','.dream.ram[0x100]');deluxe(page,make('optional/atari/index.html'),kind+' ST','__atari','.g3p','.ram[0x600]');deluxe(page,make('optional/amiga/index.html'),kind+' Amiga','__amiga','.g3p','.chip[0x110]')
     b.close()
 check('no page errors',not errors,errors[:3])
 sys.exit(1 if failed else 0)
