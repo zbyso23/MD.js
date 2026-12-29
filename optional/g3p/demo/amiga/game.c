@@ -94,7 +94,7 @@ static u16 elapsed(void){static u16 last;u16 n;while(ticks==last);n=ticks-last;l
 #include "duel.h"
 static void health(u8 i){struct fighter *f=F+i;s16 w=f->hp;if(i){bar(184,16,120-w,8,13);bar(304-w,16,w,8,w>36?9:4);}else{bar(16,16,w,8,w>36?9:4);bar(16+w,16,120-w,8,13);}f->shownhp=w;}
 static void panel(u8 r){s16 i;wipe();text(2,4,"VYSETROVATEL",10,0);text(28,4,"PRISERA",14,0);bar(14,14,124,12,2);bar(182,14,124,12,2);bar(16,16,120,8,13);bar(184,16,120,8,13);for(i=0;i<2;i++){s16 k;health(i);for(k=0;k<2;k++)bar(i?290-k*14:18+k*14,30,8,5,k<F[i].wins?8:2);}(void)r;}
-static void rest_of_card(void){s16 i,k;CONTROL=1;PROFILE=0x12;CONTROL=8;ready();B(0x21);B(8);W(160);W(100);W(200);W(500);for(i=0;i<RAMPS;i++)for(k=0;k<8;k++){u8 a=ramps[i][k*2],b=ramps[i][k*2+1];if(!(k&7))ready();material(8+i*8+k,a==b?0:1,a,b,1);}}
+static void rest_of_card(void){s16 i,k;CONTROL=1;PROFILE=0x12;CONTROL=0x88;ready();B(0x21);B(8);W(160);W(100);W(200);W(500);for(i=0;i<RAMPS;i++)for(k=0;k<8;k++){u8 a=ramps[i][k*2],b=ramps[i][k*2+1];if(!(k&7))ready();material(8+i*8+k,a==b?0:1,a,b,1);}}
 void __attribute__((section(".text.start"))) start(void){
  s16 i,r;u8 *d=STORE;R(0x9a)=0x7fff;R(0x9c)=0x7fff;R(0x96)=0x7fff;memset(&__bss_from,0,(u32)&__bss_to-(u32)&__bss_from);card=*(volatile u8**)0x100;
  memset((void*)VIEW0,0,0x12800);*(u32*)0x7a700=0;paint[0]=paint[1]=black;build_copper();show(0);*(volatile u8*)0xbfe201|=0;*(volatile u8*)0xbfe201&=0x3f;*(volatile u32*)0x6c=(u32)blank;P(0x80)=(u32)COP;R(0x88)=0;

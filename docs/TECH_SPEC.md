@@ -123,9 +123,20 @@ Bity se vyhodnotí v tomto pořadí, všechny v jednom zápisu:
 | 4 | 4 | FREE | HOLD = 0; obraz, který už čeká, dál čeká na COMMIT |
 | 5 | 5 | MAP | jen Atari: připojí okno `$A000–$BFFF` |
 | 6 | 6 | UNMAP | odpojí okno |
-| 7 | 2 | COMMIT | je-li STAGED: STAGED = 0 a začne přenos, na Atari se vymění banky; jinak nic |
+| 7 | 7 | BURST | posílat jen změny, viz níže; spolu s RESET a na Atari a Dreamu nic |
+| 8 | 2 | COMMIT | je-li STAGED: STAGED = 0 a začne přenos, na Atari se vymění banky; jinak nic |
 
-**RESET** vyprázdní FIFO, zruší chybu, STAGED, DONE, HOLD i běžící přenos, materiály nastaví na nulu (plná barva 0), uvolní assety, vrátí profil na výchozí a u V2 nastaví stav z kapitoly 8. **Nesahá** na plátno, paměť hostitele, zobrazenou banku ani na MAP.
+**RESET** vyprázdní FIFO, zruší chybu, STAGED, DONE, HOLD i běžící přenos, BURST vypne, materiály nastaví na nulu (plná barva 0), uvolní assety, vrátí profil na výchozí a u V2 nastaví stav z kapitoly 8. **Nesahá** na plátno, paměť hostitele, zobrazenou banku ani na MAP.
+
+**BURST** potřebuje dvě bitové masky, u V1 bit na bajt (8192 b), u V2 bit na slovo (20 480 b).
+
+1. Převod při PRESENT čte ze STAGE staré slovo dřív, než zapíše nové. Masky se prohodí a do nové se zapíše, kde se slova liší. Pořadové číslo obrazu se zvýší o jedna.
+2. Karta si pamatuje dvě cílové adresy a číslo obrazu, který na každou poslala naposledy.
+3. Na začátku přenosu: cíl je o 1 obraz pozadu → platí nová maska; o 2 → nová NEBO předchozí; jinak se pošle vše.
+4. Slova bez bitu se přeskočí bez cyklu sběrnice. Čítač přenosu je počet bitů; když je nula, nastaví se rovnou DONE.
+5. Zapnutí BURST, RESET a změna profilu obě adresy zapomenou.
+
+Emulátor přeskakuje zadarmo. V obvodu to znamená hledat další jedničku po 16 bitech masky, tedy nejvýš jeden takt na 16 přeskočených slov.
 
 **Zapnutí a reset počítače** udělá totéž a navíc vynuluje celou paměť, zobrazí banku 0, odpojí okno a u V2 zruší adresu desky.
 
@@ -576,7 +587,7 @@ Karta je jako podřízené zařízení dost rychlá, `/DTACK` nechá vyrobit po�
 4. Zapisovat slova běžným cyklem 68000 (8 stavů, 4 takty). Do chip RAM karta čeká na `/DTACK`, tím ji brzdí Agnus.
 5. Po **64 slovech** vypnout budiče, pustit `/BGACK` a nechat procesor aspoň 12 barvových taktů běžet.
 
-Hodnoty `/AS`, `/UDS`, `/LDS` a data drží přesné časy z listu MC68000. Nejvyšší rychlost je slovo za dva barvové takty. Obraz 320×200 je 16 000 slov, tedy 32 000 z 70 980 barvových taktů snímku PAL. Obraz 640×256 má 40 960 slov a do jednoho snímku se nevejde.
+Hodnoty `/AS`, `/UDS`, `/LDS` a data drží přesné časy z listu MC68000. Nejvyšší rychlost je slovo za dva barvové takty. Obraz 320×200 je 16 000 slov, tedy 32 000 z 70 980 barvových taktů snímku PAL. Obraz 640×256 má 40 960 slov a do jednoho snímku se nevejde. S BURST posílají hry na obraz 1 000 až 5 900 slov.
 
 ## 12. Doporučená stavba FPGA
 

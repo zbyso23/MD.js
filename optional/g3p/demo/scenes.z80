@@ -44,7 +44,7 @@ found:  di
         ld bc,PROFILE
         out (c),a
         ld bc,CONTROL
-        ld a,8
+        ld a,$88
         out (c),a
         xor a
         out ($fe),a

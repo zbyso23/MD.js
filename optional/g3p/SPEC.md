@@ -37,11 +37,12 @@ Materiálů je 256, assetů 64. Po resetu je každý materiál plná barva 0.
 - `DONE`: obraz je u hostitele (na Atari už když je připravený). Smaže ho ACK nebo začátek dalšího přenosu (na Atari další PRESENT), aby ho hostitel stihl vidět, i když už posílá další snímek.
 - `ERROR` drží do RESET. Fronta se vyprázdní a další příkazy se zahazují.
 
-**CONTROL:** 1 `RESET`, 2 `ACK`, 4 `COMMIT`, 8 `HOLD`, 16 `FREE`, 32 `MAP`, 64 `UNMAP`.
+**CONTROL:** 1 `RESET`, 2 `ACK`, 4 `COMMIT`, 8 `HOLD`, 16 `FREE`, 32 `MAP`, 64 `UNMAP`, 128 `BURST`.
 
 - Bez HOLD začne přenos hned po PRESENT. S HOLD karta počká na COMMIT, který patří do přerušení na konci obrazu. FREE vrátí výchozí stav.
 - Na Atari se čeká na COMMIT vždycky. MAP a UNMAP připojí a odpojí okno `$A000–$BFFF`, po zapnutí je odpojené.
 - RESET nesahá na paměť hostitele ani na připojení okna.
+- **BURST** posílá do počítače jen to, co se od minulého obrazu změnilo. Karta si při PRESENT porovná nový obraz se starým a u každého bajtu (V2 slova) si poznamená, jestli je jiný. Cílový buffer může být o jeden nebo dva obrazy pozadu, takže funguje i střídání dvou bufferů. Jiný nebo neznámý buffer dostane obraz celý. RESET ho vypne, změna profilu způsobí, že další obraz přijde celý. Podmínka: do míst, kam píše karta, program sám nekreslí (nebo si po takovém zásahu vyžádá celý obraz změnou profilu). Na Atari 8bit, na Dreamu a ST nedělá nic: tam se obraz do paměti počítače neposílá.
 
 **Chyby:** 1 neznámý příkaz, 2 špatná délka, 3 špatný parametr, 4 asset chybí nebo zápis mimo něj, 5 plná paměť assetů, 6 přetečení fronty, 7 špatný profil nebo změna za běhu.
 
@@ -194,6 +195,23 @@ Deska Zorro II, 64 KB I/O, výrobce 2011 (číslo pro prototypy), produkt 1. Adr
 
 Karta zapisuje do chip RAM jako pán sběrnice, nejvýš slovo za dva barvové takty a jen ve volných slotech. Po 64 slovech pustí procesor ke slovu.
 
+**Kde se čekalo:** celý obraz 320×200 má 16 000 slov a po dobu přenosu nemá 68000 sběrnici, takže stál asi 30 % času. Přitom se mezi dvěma obrazy nezmění 58 až 98 % slov. S BURST jde na obraz 2 až 12 KB místo 32. Čipů Amigy se to netýká, Agnus přiděluje kartě sběrnici stejně jako dřív.
+
+| Obrázků za sekundu, 30 sekund hraní | celý obraz | BURST | KB na obraz |
+|---|---:|---:|---:|
+| Amiga: STINY | 34 | 50 | 2 |
+| Amiga: SERPENTINE DELUXE | 33 | 49 | 6 |
+| Amiga: RACE SUB-87 | 33 | 48 | 8 |
+| Amiga: BOXER LEAGUE | 23 | 30 | 12 |
+| C64: STINY | 24 | 31 | 0,2 |
+| C64: SERPENTINA | 18 | 22 | 1,2 |
+| C64: SERPENTINE DELUXE | 13 | 15 | 1,1 |
+| C64: BOXER LEAGUE | 12 | 13 | 1,8 |
+| ZX: STINY | 40 | 50 | 0,1 |
+| ZX: SERPENTINA | 22 | 28 | 0,7 |
+| ZX: SERPENTINE DELUXE | 19 | 22 | 1,1 |
+| ZX: BOXER LEAGUE | 21 | 25 | 1,3 |
+
 ### Příkazy 3D (všechny karty)
 
 | Kód | Název | Data | Délka |
@@ -225,7 +243,7 @@ Hra pro V2 je v `demo/amiga/`, sestaví ji `node build.cjs` a potřebuje 1 MB RA
 - `actor.cjs`: dvě postavy, asi 450 a 500 trojúhelníků, 11 kostí a 9 pohybů.
 - `sound.cjs`: spočítané zvuky a hudba. `game.c`: pravidla, kamery, protihráč.
 
-V emulátoru běží souboj kolem 33 obrázků za sekundu, v nejhorších chvílích kolem 25. Rychlost počítá s kartou na 25 MHz a s odhadem jejích taktů, není to měření hardwaru.
+V emulátoru běží souboj kolem 50 obrázků za sekundu (bez BURST 34). Rychlost počítá s kartou na 25 MHz a s odhadem jejích taktů, není to měření hardwaru.
 
 ### V2 Lite v Atari 7800 Dream
 
@@ -241,7 +259,7 @@ Port pro cartridge je jen pro čtení, příkazy se proto posílají jako adresy
 
 | | C64 | ZX | Atari XE |
 |---|---:|---:|---:|
-| Obrázků za sekundu | 22 | 39 | 40 |
+| Obrázků za sekundu | 31 | 50 | 40 |
 | Trojúhelníků na obě postavy | 694 | 694 | 694 |
 | Póz | 44 | 44 | 38 |
 
@@ -272,7 +290,7 @@ Port pro cartridge je jen pro čtení, příkazy se proto posílají jako adresy
 
 | | 7800 Dream | ST a STE | Amiga 500 |
 |---|---:|---:|---:|
-| Obrázků za sekundu v závodě | 60 | 30 | 32 |
+| Obrázků za sekundu v závodě | 60 | 30 | 49 |
 
 Pravidla běží 50krát za sekundu. Na Dreamu se proto auta kreslí i mezi dvěma kroky, posunutá o jejich část. Kamera jede po hladké křivce přes tři dílky a dohání auto se zpožděním, auto má boční setrvačnost a pérování.
 
@@ -288,7 +306,7 @@ Pravidla běží 50krát za sekundu. Na Dreamu se proto auta kreslí i mezi dvě
 
 | | C64 | ZX | Atari XE |
 |---|---:|---:|---:|
-| Obrázků za sekundu v závodě | 12 | 18 | 18 |
+| Obrázků za sekundu v závodě | 15 | 22 | 18 |
 
 ### RACE SUB-87
 
@@ -305,7 +323,7 @@ Pravidla běží 50krát za sekundu. Na Dreamu se proto auta kreslí i mezi dvě
 - **Zbraně** se otevírají po misích: druhá přidá odrazový laser, třetí laser, nejvyšší úrovně přijdou od čtvrté, nova v páté.
 - V menu třikrát nahoru a třikrát dolů přidá řádek s cheaty a výběr mise.
 
-V emulátoru 50 obrázků za sekundu na 7800, na Amize 23 až 29 při plné palbě.
+V emulátoru 50 obrázků za sekundu na 7800, na Amize kolem 48, při plné palbě méně.
 
 ### BOXER LEAGUE
 
@@ -326,13 +344,19 @@ V emulátoru 50 obrázků za sekundu na 7800, na Amize 23 až 29 při plné palb
 
 | | 7800 Dream | ST a STE | Amiga 500 |
 |---|---:|---:|---:|
-| Obrázků za sekundu v zápase, 3. osoba | 34 až 40 | 20 | 24 |
+| Obrázků za sekundu v zápase, 3. osoba | 34 až 40 | 20 | 30 |
 
 Pravidla běží všude padesátkrát za sekundu.
 
+**Demoverze** vzniká ze stejných zdrojáků: `node build.cjs` sestaví obě, `node build.cjs amiga demo` jen jednu. Rozdíl drží `LOCKED` (kolik míst na vrcholu žebříčku je zamčených) a seznam lidí v `build.cjs`.
+
+- Na výběr je TOMMY a ZOE, hraje se s posledními pěti soupeři. Prvních pět má v datech jen jméno a v tabulce je zašedlých.
+- Obrazovky s kódem se vůbec nepřeloží. Na konci čeká titul DEMO CHAMPION.
+- Na 8 bitech má žebříček jen pět soupeřů, zašedlý je tam šampion.
+
 #### 8 bitů (G3P V1)
 
-`demo/boxer8/` je tatáž liga pro C64, Atari XE a ZX Spectrum 48K: `node build.cjs [c64|xe|zx]`, potřebuje cc65 a sdcc. Assembler si bere ze STINY a při sestavení ho upraví (`parts.cjs`).
+`demo/boxer8/` je tatáž liga pro C64, Atari XE a ZX Spectrum 48K: `node build.cjs [c64|xe|zx] [full|demo]`, potřebuje cc65 a sdcc. Assembler si bere ze STINY a při sestavení ho upraví (`parts.cjs`).
 
 - **V kartě** leží 87 póz po jedenácti kostech, dvě těla a čtyři hlavy (814 trojúhelníků), ring, tělocvična, řady barev i hotové panely. Procesor posílá na postavu jen pohled a dvojice `CALL` pro kosti. Celkem 57 KB z karty.
 - **Pravidla** (`rules8.h`) běží 25krát za sekundu v bajtech. Síť ze 16 bitů je předem vyčíslená pro třicet situací, devět vah se dál učí v zápase.
@@ -343,7 +367,7 @@ Pravidla běží všude padesátkrát za sekundu.
 
 | | C64 | Atari XE | ZX Spectrum |
 |---|---:|---:|---:|
-| Obrázků za sekundu v zápase, 3. osoba | 12 | 20 | 21 |
+| Obrázků za sekundu v zápase, 3. osoba | 13 | 20 | 25 |
 
 ### Ověřit na skutečné Amize
 

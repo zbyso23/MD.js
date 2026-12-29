@@ -72,7 +72,7 @@ setup:  lda #>sql
         sta CONTROL
         lda #PROFILE_ID
         sta PROFILE
-        lda #8
+        lda #$88                ; HOLD and BURST
         sta CONTROL
         lda #<blob
         sta ptr

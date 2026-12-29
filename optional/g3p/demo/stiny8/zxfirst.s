@@ -36,7 +36,7 @@ yes:    di
         ld b,#0xd3
         out (c),a
         ld b,#0xd2
-        ld a,#8
+        ld a,#0x88              ; HOLD and BURST
         out (c),a
         call _load
         exx

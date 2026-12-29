@@ -111,7 +111,7 @@ static void hud(u8 all){
  u8 a,b,c,d,t=T.clock>10?0:T.clock;a=(u16)T.b[0].hp*HP_BAR>>8;b=(u16)T.b[1].hp*HP_BAR>>8;c=(u16)T.b[0].st*ST_BAR>>8;d=(u16)T.b[1].st*ST_BAR>>8;if(!all&&a==h0&&b==h1&&c==s0&&d==s1&&t0==t)return;h0=a;h1=b;s0=c;s1=d;t0=t;
  begin_list(HUD);box(2,1,FULL,5,M_BLACK);box(2,1,a,3,M_ONE);box(2,5,c,1,M_LINE);box(WIDE-2-FULL,1,FULL,5,M_BLACK);box(WIDE-2-b,1,b,3,M_TWO);box(WIDE-2-d,5,d,1,M_LINE);if(t&&T.phase==FIGHTING)text(t>9?WIDE/2-6:WIDE/2-3,1,number(t));end_list();
 }
-static void bout_setup(u8 human_){u8 i;for(i=0;i<4;i++){T.b[0].stat[i]=human_?C_stat[i]:5;T.b[1].stat[i]=foe_stat[foe_][i];}T.level=foe_;dress(0,C_person,C_paint);i=foe_paint[foe_];if(i==C_paint)i=i?0:1;dress(1,4+foe_,i);dress(2,9,0);colours(0);bout_begin(five?5:3,(u16)ticks*77+clock_);}
+static void bout_setup(u8 human_){u8 i;for(i=0;i<4;i++){T.b[0].stat[i]=human_?C_stat[i]:5;T.b[1].stat[i]=foe_stat[foe_][i];}T.level=foe_;dress(0,C_person,C_paint);i=foe_paint[foe_];if(i==C_paint)i=i?0:1;dress(1,PLAYERS+foe_,i);dress(2,JUDGE,0);colours(0);bout_begin(five?5:3,(u16)ticks*77+clock_);}
 /* the end of a bout again: two older states and the sticks since then */
 static struct bout KEEP[2];static s8 KEPT[2][9];static u8 REC[256],rec_n,kept_at[2],kept;
 static void event(u8 *was){char q[8];
@@ -137,7 +137,7 @@ static void corner(void){
 }
 /* the winner. Never more than two and a half flashes in a second */
 static void ceremony(void){
- u8 n,w=T.winner,next=40;u16 t=0;struct boxer *q=T.b+w,*l=T.b+!w;state=WINNER;middle=HIGH/2-8;old=255;size_of[0]=0;said_time=0;T.phase=BOUT_OVER;begin();begin_list(UI);box(0,FOOT-PAD,WIDE,ROWH*2+PAD,M_BLACK);centre(FOOT,"WINNER");centre(HIGH-8,w?people_[4+foe_]:people_[C_person]);end_list();
+ u8 n,w=T.winner,next=40;u16 t=0;struct boxer *q=T.b+w,*l=T.b+!w;state=WINNER;middle=HIGH/2-8;old=255;size_of[0]=0;said_time=0;T.phase=BOUT_OVER;begin();begin_list(UI);box(0,FOOT-PAD,WIDE,ROWH*2+PAD,M_BLACK);centre(FOOT,"WINNER");centre(HIGH-8,w?people_[PLAYERS+foe_]:people_[C_person]);end_list();
  stand(&REF,32,32,128,STAND);stand(q,26,32,128,STAND);stand(l,39,33,128,STAND);shot=V_STAGE;effect(7);
  for(;;){n=steps();while(n--){t++;menu();play(q);play(l);play(&REF);if(t==25){REF.move=RAISE;q->move=RAISED;l->move=LOST;REF.time=q->time=l->time=0;}if(t==130){q->move=WIN;q->time=0;}if(t%75==40)effect(7);
    if(sparks)sparks--;if(!--next){next=11+rnd(12);sparks=3;spark_k=rnd(255);}glow=sparks==3&&t>25;if(t>40&&edge&FIRE||t>900){glow=sparks=0;return;}}
@@ -153,6 +153,7 @@ static void replay(void){
 }
 /* ---- a panel with a few choices */
 static void options(const char *const *l,u8 n,u8 at,u8 y){u8 i;for(i=0;i<n;i++){if(i==at){box(WIDE/2-44,y+i*ROWH-PAD,88,ROWH,M_BAR);text(WIDE/2-40,y+i*ROWH,">");}centre(y+i*ROWH,l[i]);}}
+#if !LOCKED
 /* ---- codes of eleven letters: the boxer, the ladder and what the league has learned */
 static const char letters[33]="ABCDEFGHJKLMNPQRSTUVWXYZ23456789";static u8 code[11],BITS[55],bit_n;
 static void put_bits(u8 v,u8 n){while(n--)BITS[bit_n++]=v>>n&1;}static u8 get_bits(u8 n){u8 v=0;while(n--)v=v<<1|BITS[bit_n++];return v;}
@@ -161,13 +162,16 @@ static void stir(u8 c){u8 i,s=c|128;for(i=0;i<48;i++){s=s>>1^(s&1?0xb8:0);BITS[i
 static void make_code(void){u8 i,c;bit_n=0;put_bits(C_person,2);put_bits(C_paint,3);for(i=0;i<4;i++)put_bits(C_stat[i]-1,3);put_bits(C_rank,3);put_bits(five,1);for(i=0;i<9;i++)put_bits((u8)(learned[i]+112)>>5,3);c=check();stir(c);bit_n=48;put_bits(c,7);bit_n=0;for(i=0;i<11;i++)code[i]=get_bits(5);}
 static u8 read_code(void){u8 i,c,a,b,r,s[4];bit_n=0;for(i=0;i<11;i++)put_bits(code[i],5);bit_n=48;c=get_bits(7);stir(c);if(check()!=c)return 0;bit_n=0;a=get_bits(2);b=get_bits(3);for(i=0;i<4;i++)s[i]=get_bits(3)+1;r=get_bits(3);if(b>5||r>5)return 0;C_person=a;C_paint=b;C_rank=r;for(i=0;i<4;i++)C_stat[i]=s[i];five=get_bits(1);for(i=0;i<9;i++)learned[i]=(s8)(get_bits(3)<<5)-96;career=1;sessions=2;return 1;}
 static void code_panel(u8 at,const char *a,const char *b,const char *c){u8 i,x;char q[2];begin();begin_list(UI);box(0,0,WIDE,HIGH,M_BLACK);box(0,14,WIDE,1,M_ONE);centre(4,a);centre(26,b);q[1]=0;for(i=0;i<11;i++){x=WIDE/2-42+i*7+(i>3?3:0)+(i>7?3:0);if(i==at)box(x-1,47,8,11,M_BAR);q[0]=letters[code[i]];text(x,48,q);}centre(HIGH-12,c);end_list();}
+#endif
 static void flat(void){begin();put(1);put(1);put(0);finish();}
+#if !LOCKED
 static void show_code(void){u8 n;state=CODE;make_code();old=255;for(n=0;n<11;n++)tell(32+n,code[n]);code_panel(99,"GAME CODE","WRITE IT DOWN","FIRE = BACK");for(;;){n=steps();while(n--){menu();if(edge&FIRE)return;}flat();}}
 static u8 enter_code(void){
  u8 n,e,at=0,held=0,bad=0,fresh=1;state=ENTER;old=255;for(n=0;n<11;n++)code[n]=0;
  for(;;){n=steps();while(n--){e=menu();if(old&3){if(++held>10){held=8;e|=old&3;}}else held=0;if(e&31)fresh=1;if(e&1)code[at]=(code[at]+1)&31;if(e&2)code[at]=(code[at]+31)&31;if(e&4){if(!at)return 0;at--;}if(e&8&&at<10)at++;if(e&FIRE){if(at<10)at++;else if(read_code()){effect(5);return 1;}else{bad=1;effect(3);}}else if(e)bad=0;}
   if(fresh){fresh=0;code_panel(at,"ENTER CODE",bad?"THIS CODE IS WRONG":"UP DOWN: LETTER","FIRE = NEXT");}flat();}
 }
+#endif
 /* ---- the gym */
 static const char *const stat_names[4]={"POWER","SPEED","STAMINA","TOUGH"};static const char *const tools[4]={"HEAVY BAG","SPEED BAG","JUMP ROPE","BARBELL"};
 static void stat_bars(u8 y,u8 lit){u8 i;for(i=0;i<4;i++){if(i==lit)box(WIDE/2-52,y+i*8-PAD,46,8,M_BAR);text(WIDE/2-50,y+i*8,stat_names[i]);box(WIDE/2,y+i*8+1,49,5,M_EMPTY);box(WIDE/2,y+i*8+1,C_stat[i]*6,5,M_ONE);}}
@@ -180,7 +184,7 @@ static void tool(u8 k){ /* what hangs or lies there; the rope is a strip of rect
  t=(u8)((u16)T.b[0].time*85/moves[ROPE].length*3)-64;for(i=0;i<8;i++){s16 y0=rope_y[i],y1=rope_y[i+1];ready();put(0x22);put(19);putw(rope_x[i]);putw(((s16)COS(t)*(y0>>4)>>3)-2300);putw((s16)SIN(t)*(y0>>4)>>3);putw(rope_x[i+1]);putw(((s16)COS(t)*(y1>>4)>>3)-2300);putw((s16)SIN(t)*(y1>>4)>>3);putw(rope_x[i+1]+70);putw(((s16)COS(t)*(y1>>4)>>3)-2130);putw((s16)SIN(t)*(y1>>4)>>3);put(M_LINE);}
 }
 static void gym(void){
- static const u8 motion[4]={GUARD,SPEED,ROPE,SQUAT};u8 k=0,go_=0,tries=0,sum=0,mark=9,wait=0,n,q,d,fresh=1;s8 needle=0,dir=3;struct boxer *b=T.b;state=GYMROOM;old=255;said_time=0;size_of[0]=0;dress(0,C_person,C_paint);dress(1,4,0);colours(0);music(1);swing=swinging=0;
+ static const u8 motion[4]={GUARD,SPEED,ROPE,SQUAT};u8 k=0,go_=0,tries=0,sum=0,mark=9,wait=0,n,q,d,fresh=1;s8 needle=0,dir=3;struct boxer *b=T.b;state=GYMROOM;old=255;said_time=0;size_of[0]=0;dress(0,C_person,C_paint);dress(1,PLAYERS,0);colours(0);music(1);swing=swinging=0;
  for(;;){n=steps();while(n--){menu();if(said_time)said_time--;swinging-=swing>>4;swinging-=swinging>>4;swing+=swinging;if(b->move>=JAB&&b->move<=UPPER){play(b);if(finished(b))b->move=GUARD;}else{if(b->move!=motion[k]){b->move=motion[k];b->time=0;}play(b);}
    if(!go_){if(edge&8){k=(k+1)&3;fresh=1;}if(edge&4){k=(k+3)&3;fresh=1;}if(edge&2||(!sessions&&edge&FIRE))return;if(edge&FIRE){go_=1;tries=6;sum=0;needle=0;dir=4;fresh=1;}}
    else if(go_==1){needle+=dir;if(needle>=96){needle=96;dir=-dir;}if(needle<=0){needle=0;dir=-dir;}
@@ -191,27 +195,45 @@ static void gym(void){
   middle=go_==1?HIGH/2-7:33;b->x=b->z=16384;b->turn=k==0?64:k==1?80:128+(SIN(clock_)>>4);gym_view(go_==1?V_CORNER:V_GYM,k==0?8:0,k==0?9600:8800);ready();if(k==2&&SIN((u8)((u16)b->time*85/moves[ROPE].length*3)-64)<0){place_of(0);tool(2);n=0;}else n=1;if(!k)tool(0);people(1,0);if(k==1||k==3||(k==2&&n))tool(k);finish();}
 }
 /* ---- the ladder of six */
-static void ladder_panel(u8 at){static const char *const l[4]={"FIGHT","GYM","SAVE CODE","QUIT"};u8 i,y;begin();begin_list(UI);box(0,0,WIDE,HIGH,M_BLACK);centre(1,"BOXER LEAGUE");box(0,COLOURED?11:9,WIDE,1,M_ONE);for(i=0;i<6;i++){y=(COLOURED?16:12)+i*8;if(i==C_rank)box(4,y-PAD,WIDE-8,8,M_BAR);text(10,y,number(i+1));text(24,y,i==C_rank?people_[C_person]:people_[8-(i<C_rank?i:i-1)]);}if(!COLOURED)box(0,59,WIDE,1,M_TWO);options(l,4,at,COLOURED?64:61);end_list();}
-static u8 ladder(void){u8 n,at=sessions?1:0,fresh=1;state=LADDER;old=255;said_time=0;size_of[0]=0;music(1);for(;;){n=steps();while(n--){menu();if(edge&5){at=at?at-1:3;fresh=1;}if(edge&10){at=at==3?0:at+1;fresh=1;}if(edge&FIRE)return at;}if(fresh){fresh=0;ladder_panel(at);}flat();}}
+static void ladder_panel(u8 at){
+#if LOCKED
+ static const char *const l[3]={"FIGHT","GYM","QUIT"};
+#else
+ static const char *const l[4]={"FIGHT","GYM","SAVE CODE","QUIT"};
+#endif
+ u8 i,y;begin();begin_list(UI);box(0,0,WIDE,HIGH,M_BLACK);centre(1,"BOXER LEAGUE");box(0,COLOURED?11:9,WIDE,1,M_ONE);for(i=0;i<6;i++){y=(COLOURED?16:12)+i*8;if(i==C_rank)box(4,y-PAD,WIDE-8,8,M_BAR);text(10,y,number(i+1));
+#if LOCKED
+  if(!i){text(24,y,CHAMPION_NAME);box(24,y+1,66,1,M_BLACK);box(24,y+3,66,1,M_BLACK);box(24,y+5,66,1,M_BLACK);continue;} /* grey */
+#endif
+  text(24,y,i==C_rank?people_[C_person]:people_[PLAYERS+4-(i<C_rank?i:i-1)]);}if(!COLOURED)box(0,59,WIDE,1,M_TWO);options(l,4-LOCKED,at,COLOURED?64:61);end_list();}
+static u8 ladder(void){u8 n,at=sessions?1:0,fresh=1;state=LADDER;old=255;said_time=0;size_of[0]=0;music(1);for(;;){n=steps();while(n--){menu();if(edge&5){at=at?at-1:3-LOCKED;fresh=1;}if(edge&10){at=at==3-LOCKED?0:at+1;fresh=1;}if(edge&FIRE)return at==3-LOCKED?3:at;}if(fresh){fresh=0;ladder_panel(at);}flat();}}
 static u8 versus(void){
  u8 n,t=0,fresh=1;bout_setup(1);state=VERSUS;middle=HIGH/2-4;old=255;size_of[0]=0;said_time=0;stand(T.b,24,32,0,GUARD);stand(T.b+1,37,32,0,GUARD);measure();T.b[0].turn=to_other;T.b[1].turn=to_other+128;cut=1;music(0);
  for(;;){n=steps();while(n--){menu();if(t<200)t++;play(T.b);play(T.b+1);if(edge&12){view_=edge&8?view_==2?0:view_+1:view_?view_-1:2;fresh=1;cut=1;}if(t>8&&edge&FIRE)return 1;if(t>8&&edge&2)return 0;film(view_);}
-  if(fresh){fresh=0;begin();begin_list(UI);box(0,0,WIDE,ROWH,M_BLACK);text(2,PAD,people_[C_person]);text(WIDE-2-width(people_[4+foe_]),PAD,people_[4+foe_]);view_line(FOOT);box(0,HIGH-ROWH,WIDE,ROWH,M_BLACK);centre(HIGH-8,"FIRE = FIGHT");end_list();}ring(3,shot==V_EYES);}
+  if(fresh){fresh=0;begin();begin_list(UI);box(0,0,WIDE,ROWH,M_BLACK);text(2,PAD,people_[C_person]);text(WIDE-2-width(people_[PLAYERS+foe_]),PAD,people_[PLAYERS+foe_]);view_line(FOOT);box(0,HIGH-ROWH,WIDE,ROWH,M_BLACK);centre(HIGH-8,"FIRE = FIGHT");end_list();}ring(3,shot==V_EYES);}
 }
 static void select(void){
  u8 n,i,fresh=1;struct boxer *b=T.b;state=SELECT;middle=33;old=255;C_person=C_paint=0;size_of[0]=0;said_time=0;
- for(;;){n=steps();while(n--){menu();if(edge&8){C_person=(C_person+1)&3;fresh=1;}if(edge&4){C_person=(C_person+3)&3;fresh=1;}if(edge&3){C_paint=edge&1?C_paint==5?0:C_paint+1:C_paint?C_paint-1:5;fresh=1;}if(edge&FIRE){effect(5);return;}play(b);if(b->move!=GUARD&&finished(b))b->move=GUARD;if(!(clock_&63)){b->move=JAB+(clock_>>6)%5;b->time=0;}}
+ for(;;){n=steps();while(n--){menu();if(edge&8){C_person=C_person==PLAYERS-1?0:C_person+1;fresh=1;}if(edge&4){C_person=C_person?C_person-1:PLAYERS-1;fresh=1;}if(edge&3){C_paint=edge&1?C_paint==5?0:C_paint+1:C_paint?C_paint-1:5;fresh=1;}if(edge&FIRE){effect(5);return;}play(b);if(b->move!=GUARD&&finished(b))b->move=GUARD;if(!(clock_&63)){b->move=JAB+(clock_>>6)%5;b->time=0;}}
   if(fresh){fresh=0;for(i=0;i<4;i++)C_stat[i]=start_stat[C_person][i];dress(0,C_person,C_paint);begin();colours(0);b->move=GUARD;b->time=0;begin_list(UI);box(0,0,WIDE,ROWH,M_BLACK);centre(PAD,"CHOOSE A BOXER");box(0,PANEL,WIDE,HIGH-PANEL,M_BLACK);centre(PANEL+PAD,people_[C_person]);text(WIDE/2-44,PANEL+PAD,"<");text(WIDE/2+38,PANEL+PAD,">");stat_bars(PANEL+ROWH+PAD,9);end_list();}
   b->x=b->z=16384;b->turn=112+(SIN(clock_)>>3);gym_view(V_GYM,0,7800);ready();people(1,0);finish();}
 }
-static void champion(void){u8 n,next=20;u16 t=0;state=CHAMPION;middle=HIGH/2-8;old=255;size_of[0]=0;begin();begin_list(UI);box(0,FOOT-PAD,WIDE,ROWH*2+PAD,M_BLACK);centre(FOOT,"LEAGUE CHAMPION!");centre(HIGH-8,people_[C_person]);end_list();stand(T.b,32,32,128,WIN);T.phase=BOUT_OVER;shot=V_STAGE;
+static void champion(void){u8 n,next=20;u16 t=0;state=CHAMPION;middle=HIGH/2-8;old=255;size_of[0]=0;begin();begin_list(UI);box(0,FOOT-PAD,WIDE,ROWH*2+PAD,M_BLACK);centre(FOOT,LOCKED?"DEMO CHAMPION!":"LEAGUE CHAMPION!");centre(HIGH-8,people_[C_person]);end_list();stand(T.b,32,32,128,WIN);T.phase=BOUT_OVER;shot=V_STAGE;
  for(;;){n=steps();while(n--){t++;menu();play(T.b);if(t%75==1)effect(7);if(sparks)sparks--;if(!--next){next=11+rnd(12);sparks=3;spark_k=rnd(255);}glow=sparks==3;if(t>60&&edge&FIRE){glow=sparks=0;return;}}at_x=at_z=16384;yaw_=t;dist_=6000+NARROW;ring(1,0);}}
-static void season(void){u8 a;for(;;){foe_=C_rank?5-C_rank:4;a=ladder();if(a==3)return;if(a==1){gym();continue;}if(a==2){show_code();continue;}if(!versus())continue;bout(1);if(T.ko){replay();}ceremony();sessions=2;if(!T.winner&&C_rank){C_rank--;if(!C_rank)champion();}}}
-static void title(u8 at){static const char *l[4];l[0]=career?"CONTINUE":"NEW GAME";l[1]=career?"NEW GAME":"DEMO";l[2]="ENTER CODE";l[3]=five?"< 5 ROUNDS >":"< 3 ROUNDS >";begin();begin_list(UI);box(0,0,WIDE,UP(12),M_BLACK);centre(UP(2),"BOXER LEAGUE");if(!COLOURED)box(0,11,WIDE,1,M_ONE);box(0,HIGH-ROWH*4-PAD,WIDE,ROWH*4+PAD,M_BLACK);options(l,4,at,HIGH-ROWH*4);end_list();}
+static void season(void){u8 a;for(;;){foe_=C_rank>LOCKED?5-C_rank:4-LOCKED;a=ladder();if(a==3)return;if(a==1){gym();continue;}
+#if !LOCKED
+  if(a==2){show_code();continue;}
+#endif
+  if(!versus())continue;bout(1);if(T.ko){replay();}ceremony();sessions=2;if(!T.winner&&C_rank>LOCKED){C_rank--;if(C_rank==LOCKED)champion();}}}
+static void title(u8 at){static const char *l[4];l[0]=career?"CONTINUE":"NEW GAME";l[1]=career?"NEW GAME":"DEMO";l[2]="ENTER CODE";l[3]=five?"< 5 ROUNDS >":"< 3 ROUNDS >";if(LOCKED){l[2]=l[3];l[3]="DEMO VERSION";if(at==3)at=2;}begin();begin_list(UI);box(0,0,WIDE,UP(12),M_BLACK);centre(UP(2),"BOXER LEAGUE");if(!COLOURED)box(0,11,WIDE,1,M_ONE);box(0,HIGH-ROWH*4-PAD,WIDE,ROWH*4+PAD,M_BLACK);options(l,4,at,HIGH-ROWH*4);end_list();}
 void game(void){
  u8 n,at=0,pick,i,fresh;u16 idle;struct boxer *b;view_=five=career=0;T.seed=0x1d87;C_rank=5;
- for(;;){state=TITLE;middle=37;old=255;size_of[0]=0;said_time=0;glow=sparks=0;if(!career){C_person=rnd(4);C_paint=rnd(6);}foe_=rnd(5);dress(0,C_person,C_paint);i=foe_paint[foe_];if(i==C_paint)i=i?0:1;dress(1,4+foe_,i);begin();colours(0);music(1);pick=9;idle=0;fresh=1;stand(T.b,26,32,64,GUARD);stand(T.b+1,38,32,192,GUARD);T.phase=BELL;shot=V_CLOSE;
-  while(pick==9){n=steps();while(n--){menu();idle++;if(edge){idle=0;fresh=1;}if(edge&1)at=at?at-1:3;if(edge&2)at=at==3?0:at+1;if(at==3&&edge&28){five^=1;edge=0;}if(edge&FIRE)pick=at;if(idle>600)pick=8;for(i=0;i<2;i++){b=T.b+i;play(b);if(b->move!=GUARD&&finished(b)){b->move=GUARD;b->time=0;}if(b->move==GUARD&&!rnd(45)){b->move=JAB+rnd(5);b->time=0;}}}
+ for(;;){state=TITLE;middle=37;old=255;size_of[0]=0;said_time=0;glow=sparks=0;if(!career){C_person=rnd(PLAYERS);C_paint=rnd(6);}foe_=rnd(5-LOCKED);dress(0,C_person,C_paint);i=foe_paint[foe_];if(i==C_paint)i=i?0:1;dress(1,PLAYERS+foe_,i);begin();colours(0);music(1);pick=9;idle=0;fresh=1;stand(T.b,26,32,64,GUARD);stand(T.b+1,38,32,192,GUARD);T.phase=BELL;shot=V_CLOSE;
+  while(pick==9){n=steps();while(n--){menu();idle++;if(edge){idle=0;fresh=1;}if(edge&1)at=at?at-1:3;if(edge&2)at=at==3?0:at+1;if(LOCKED&&at==2)at=edge&1?1:3;if(at==3&&edge&28){five^=1;edge=0;}if(edge&FIRE)pick=at;if(idle>600)pick=8;for(i=0;i<2;i++){b=T.b+i;play(b);if(b->move!=GUARD&&finished(b)){b->move=GUARD;b->time=0;}if(b->move==GUARD&&!rnd(45)){b->move=JAB+rnd(5);b->time=0;}}}
    if(fresh){fresh=0;title(at);}at_x=at_z=16384;yaw_=SIN(clock_)>>3;dist_=5600+NARROW;ring(3,0);}
-  if(pick==8||(pick==1&&!career)){bout(0);continue;}if(pick==2){if(enter_code())season();continue;}if(pick||!career){for(i=0;i<9;i++)learned[i]=0;select();C_rank=5;career=1;sessions=2;}season();}
+  if(pick==8||(pick==1&&!career)){bout(0);continue;}
+#if !LOCKED
+  if(pick==2){if(enter_code())season();continue;}
+#endif
+  if(pick||!career){for(i=0;i<9;i++)learned[i]=0;select();C_rank=5;career=1;sessions=2;}season();}
 }

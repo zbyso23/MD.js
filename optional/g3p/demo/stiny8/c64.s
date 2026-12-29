@@ -64,7 +64,7 @@ start:  sei
         sta CONTROL
         lda #2
         sta $de03
-        lda #8
+        lda #$88                ; HOLD and BURST
         sta CONTROL
         jsr _load
         lda #0                  ; variables, then the picture

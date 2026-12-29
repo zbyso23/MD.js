@@ -12,25 +12,27 @@ const LITE={size:0x20000,stage:0x4000,bank:0x4000,pool:0xc000,poolSize:0x12000,f
 /* V2 Lite for the Atari ST: one picture of 320 x 160 ready for the processor */
 const LITE_ST={...LITE,stage:0x6400,bank:0,pool:0xc800,poolSize:0x12800,fifo:0x1f000,fifoSize:0x1000};
 const ERROR={OPCODE:1,LENGTH:2,PARAMETER:3,ASSET:4,POOL:5,OVERFLOW:6,PROFILE:7};
-const S={READY:1,BUSY:2,DONE:4,STAGED:8,ERROR:128},C={RESET:1,ACK:2,COMMIT:4,HOLD:8,FREE:16,MAP:32,UNMAP:64};
+const S={READY:1,BUSY:2,DONE:4,STAGED:8,ERROR:128},C={RESET:1,ACK:2,COMMIT:4,HOLD:8,FREE:16,MAP:32,UNMAP:64,BURST:128};
 /* opcode: length of its data, -1 = checked by the command */
 const LENGTH={1:1,2:6,3:9,4:7,5:7,6:13,7:5,8:-1,9:6,10:10,11:14,12:0,13:11,15:0,0x20:4,0x21:8,0x22:19,0x23:24,0x24:14,0x25:14,0x26:5,0x27:4,0x28:22,0x29:24};
 /* 0, 1, 3, 6 ... mod 256 visits every value once, the table is easy to make in any language */
 const HASH=Uint8Array.from({length:256},(_,i)=>i*(i+1)/2&255^0xa5);
 const hash=(x,y,seed)=>HASH[HASH[HASH[seed^x&255]^y&255]^(x>>8)+(y>>8)&255];
 const sat=v=>v<-32768?-32768:v>32767?32767:v;
-const STATE=['profile','front','mapped','last','gate','head','count','code','budget','converting','staged','done','hold','dmaLeft','dmaAt','poolAt','target','staging','cx','cy','focal','near'];
+const STATE=['profile','front','mapped','last','gate','head','count','code','budget','converting','staged','done','hold','dmaLeft','dmaAt','poolAt','target','staging','cx','cy','focal','near','burst','skip','serial','toA','atA','toB','atB'];
+/* what a state from an older version does not know */
+const NEWER={burst:false,skip:0,serial:0,toA:-1,atA:0,toB:-1,atB:0};
 class G3P{
  constructor({host,hostClock,clock=CLOCK}){
-  if(!HOSTS[host])throw new Error('G3P nezná hostitele '+host);this.host=host;this.ratio=clock/hostClock;this.v2=!!HOSTS[host].v2;this.lite=!!HOSTS[host].lite;this.L=host==='st'?LITE_ST:this.lite?LITE:this.v2?V2:HOSTS[host].scanout?V1:V1ONE;this.sram=new Uint8Array(this.L.size);this.materials=new Uint8Array(this.L.materials*5);this.view=new Int16Array(12);this.matrix=new Int16Array(12);this.stats={clocks:0,frames:0,bytes:0};this.last=0;this.power();
+  if(!HOSTS[host])throw new Error('G3P nezná hostitele '+host);this.host=host;this.ratio=clock/hostClock;this.v2=!!HOSTS[host].v2;this.lite=!!HOSTS[host].lite;this.L=host==='st'?LITE_ST:this.lite?LITE:this.v2?V2:HOSTS[host].scanout?V1:V1ONE;this.sram=new Uint8Array(this.L.size);this.materials=new Uint8Array(this.L.materials*5);this.view=new Int16Array(12);this.matrix=new Int16Array(12);this.fresh=new Uint8Array(5120);this.older=new Uint8Array(5120);this.stats={clocks:0,frames:0,bytes:0};this.last=0;this.power();
  }
  get profiles(){return HOSTS[this.host].profiles;}
  power(){this.gate=0;this.sram.fill(0);this.front=0;this.mapped=false;this.last=0;this.reset();}
  reset(){ // the picture memory of the host and the window of the cartridge stay as they are
-  this.head=this.count=0;this.code=0;this.budget=0;this.converting=this.staged=this.done=this.hold=false;this.dmaLeft=0;this.dmaAt=0;this.materials.fill(0);this.freeAssets();this.reset3();this.select(+Object.keys(this.profiles)[0]);
+  this.head=this.count=0;this.code=0;this.budget=0;this.converting=this.staged=this.done=this.hold=this.burst=false;this.skip=this.serial=this.atA=this.atB=0;this.dmaLeft=0;this.dmaAt=0;this.materials.fill(0);this.freeAssets();this.reset3();this.select(+Object.keys(this.profiles)[0]);
  }
  freeAssets(){this.assets=new Array(this.L.assets).fill(null);this.poolAt=0;}
- select(id){this.profile=id;const p=this.profiles[id];if(this.v2&&!this.lite){const l=p.width>320?V2HIGH:V2;if(l!==this.L){this.L=l;this.freeAssets();}}this.width=p.width;this.height=p.height;this.stride=p.width>>1;this.out=p.bytes;}
+ select(id){this.profile=id;const p=this.profiles[id];if(this.v2&&!this.lite){const l=p.width>320?V2HIGH:V2;if(l!==this.L){this.L=l;this.freeAssets();}}this.width=p.width;this.height=p.height;this.stride=p.width>>1;this.out=p.bytes;this.toA=this.toB=-1;}
  fail(code){if(!this.code)this.code=code;this.head=this.count=0;this.converting=this.staged=false;this.budget=0;}
  // --- time and the bus
  sync(now){const t=now-this.last;this.last=now;if(t>0)this.run(t*this.ratio);}
@@ -46,9 +48,17 @@ class G3P{
   }
   if(this.budget>0)this.budget=0;
  }
- transfer(){this.done=false;this.dmaLeft=this.out;this.dmaAt=0;}
+ /* BURST: while a picture is converted, the card marks what is not the same as in the picture before; one bit for a byte, for V2 for a word. The host has a
+  * buffer that is one or two pictures old, so it gets only what one or two sets of marks show. Any other buffer gets the whole picture. */
+ marks(old){const now=this.L.stage,s=this.v2?1:0,m=this.older;this.older=this.fresh;this.fresh=m;m.fill(0);for(let i=0;i<old.length;i++)if(old[i]!==this.sram[now+i])m[i>>s>>3]|=1<<(i>>s&7);}
+ marked(o){o>>=this.v2?1:0;const a=o>>3,v=this.skip===2?this.fresh[a]|this.older[a]:this.fresh[a];return v>>(o&7)&1;}
+ transfer(){
+  this.done=false;this.dmaLeft=this.out;this.dmaAt=0;this.skip=0;const to=this.v2?this.staging:HOSTS[this.host].base;
+  if(this.burst){const age=to===this.toA?this.serial-this.atA:to===this.toB?this.serial-this.atB:9;if(age===1||age===2){this.skip=age;let n=0;for(let i=0;i<5120;i++){let v=age===2?this.fresh[i]|this.older[i]:this.fresh[i];while(v){n++;v&=v-1;}}this.dmaLeft=this.v2?n*2:n;if(!n)this.done=true;}
+   if(to===this.toA)this.atA=this.serial;else if(to===this.toB)this.atB=this.serial;else{this.toB=this.toA;this.atB=this.atA;this.toA=to;this.atA=this.serial;}}
+ }
  /* the host moves one byte in one of its bus cycles: value here, address in dmaTo */
- dmaByte(){const o=HOSTS[this.host].order(this.dmaAt++,this.profile);this.dmaTo=(this.v2?this.staging:HOSTS[this.host].base)+o;if(!--this.dmaLeft)this.done=true;this.stats.bytes++;return this.sram[this.L.stage+o];}
+ dmaByte(){if(this.skip)while(this.dmaAt<this.out&&!this.marked(HOSTS[this.host].order(this.dmaAt,this.profile)))this.dmaAt++;const o=HOSTS[this.host].order(this.dmaAt++,this.profile);this.dmaTo=(this.v2?this.staging:HOSTS[this.host].base)+o;if(!--this.dmaLeft)this.done=true;this.stats.bytes++;return this.sram[this.L.stage+o];}
  window(a){return this.sram[this.L.stage+(this.front?this.L.bank:0)|a&this.L.bank-1];}
  // --- registers
  read(r){
@@ -60,7 +70,7 @@ class G3P{
  write(r,v){
   switch(r&7){
    case 1:if(this.code)return;if(this.count===this.L.fifoSize){this.fail(ERROR.OVERFLOW);return;}this.sram[this.L.fifo+(this.head+this.count&this.L.fifoSize-1)]=v;this.count++;return;
-   case 2:if(v&C.RESET)this.reset();if(v&C.ACK)this.done=false;if(v&C.HOLD)this.hold=true;if(v&C.FREE)this.hold=false;if(v&C.MAP)this.mapped=!!HOSTS[this.host].scanout;if(v&C.UNMAP)this.mapped=false;
+   case 2:if(v&C.RESET)this.reset();if(v&C.ACK)this.done=false;if(v&C.HOLD)this.hold=true;if(v&C.FREE)this.hold=false;if(v&C.MAP)this.mapped=!!HOSTS[this.host].scanout;if(v&C.UNMAP)this.mapped=false;if(v&C.BURST&&!(v&C.RESET)&&!this.burst&&!HOSTS[this.host].scanout){this.burst=true;this.toA=this.toB=-1;}
     if(v&C.COMMIT&&this.staged){this.staged=false;if(HOSTS[this.host].scanout)this.front^=1;else this.transfer();}return;
    case 3:if(this.code)return;if(!this.profiles[v]||this.read(0)&S.BUSY||this.staged){this.fail(ERROR.PROFILE);return;}this.select(v);
   }
@@ -84,7 +94,7 @@ class G3P{
    case 11:{const a=this.assets[b(0)],sx=s(9),sy=s(11),m=(v,k)=>(v%k+k)%k;if(!a)return bad(ERROR.ASSET);if(!key(13))return bad(ERROR.PARAMETER);return this.copy(a,s(1),s(3),u(5),u(7),b(13),i=>m(i+sx,a.w),i=>m(i+sy,a.h));}
    case 12:this.freeAssets();return 0;
    case 13:if(!mat(7))return bad(ERROR.PARAMETER);return this.wall(s(0),s(2),s(4),b(6),b(7),b(8),u(9));
-   case 15:if(HOSTS[this.host].scanout)this.done=false;this.converting=true;if(this.v2&&!HOSTS[this.host].scanout){if(!this.target){return bad(ERROR.PARAMETER);}this.staging=this.target;}return this.profiles[this.profile].pack(this.sram,CANVAS,this.L.stage+(HOSTS[this.host].scanout&&!this.front?this.L.bank:0),this.profiles[this.profile]);
+   case 15:if(HOSTS[this.host].scanout)this.done=false;this.converting=true;if(this.v2&&!HOSTS[this.host].scanout){if(!this.target){return bad(ERROR.PARAMETER);}this.staging=this.target;}this.serial=this.serial+1&0xffffff;{const old=this.burst&&this.sram.slice(this.L.stage,this.L.stage+this.out),cost=this.profiles[this.profile].pack(this.sram,CANVAS,this.L.stage+(HOSTS[this.host].scanout&&!this.front?this.L.bank:0),this.profiles[this.profile]);if(old)this.marks(old);return cost;}
    default:return this.execute3(op,b,u,s,bad,mat,key);
   }
  }
@@ -126,11 +136,13 @@ class G3P{
   for(let y=t;y<e;y++,v+=dv){const c=this.colour(m,u,v>>8);for(let i=l;i<r;i++)this.put(i,y,c);}return 8+(e-t)*(2+r-l);
  }
  /* everything as plain values, for snapshots of pages that have their own format */
- state(){const s={};for(const k of STATE)s[k]=this[k];return {...s,assets:this.assets.map(a=>a&&{...a}),materials:[...this.materials],view:[...this.view],matrix:[...this.matrix],light:[...this.light],sram:this.sram.slice()};}
+ state(){const s={};for(const k of STATE)s[k]=this[k];return {...s,assets:this.assets.map(a=>a&&{...a}),materials:[...this.materials],view:[...this.view],matrix:[...this.matrix],light:[...this.light],fresh:[...this.fresh],older:[...this.older],sram:this.sram.slice()};}
  restore(s){
+  if(s&&typeof s==='object')s={...NEWER,fresh:new Array(5120).fill(0),older:new Array(5120).fill(0),...s};
   if(!s||!this.profiles[s.profile]||!(s.sram instanceof Uint8Array)||s.sram.length!==V1.size||[s.view,s.matrix].some(m=>!Array.isArray(m)||m.length!==12||!m.every(Number.isInteger))||!Array.isArray(s.light)||s.light.length!==4||!s.light.every(Number.isInteger)||!Array.isArray(s.assets)||s.assets.length!==V1.assets||!Array.isArray(s.materials)||s.materials.length!==V1.materials*5||STATE.some(k=>typeof s[k]!==typeof this[k]||typeof s[k]==='number'&&!Number.isFinite(s[k])))throw new Error('Poškozený stav karty G3P');
   const n=(v,max)=>Number.isInteger(v)&&v>=0&&v<=max;if(!n(s.head,V1.fifoSize-1)||!n(s.count,V1.fifoSize)||!n(s.dmaLeft,8192)||!n(s.dmaAt,8192)||!n(s.poolAt,this.L.poolSize)||!s.assets.every(a=>a===null||n(a.at,V1.fifo)&&a.at>=this.L.pool&&n(a.w,65535)&&n(a.h,65535)&&a.size===(a.w+1>>1)*a.h&&a.at+a.size<=V1.fifo))throw new Error('Poškozený stav karty G3P');
   this.select(s.profile);for(const k of STATE)this[k]=s[k];this.assets=s.assets.map(a=>a&&{...a});this.materials.set(s.materials);this.view.set(s.view);this.matrix.set(s.matrix);this.light=[...s.light];this.sram.set(s.sram);
+  if([s.fresh,s.older].some(m=>!Array.isArray(m)||m.length!==5120))throw new Error('Poškozený stav karty G3P');this.fresh.set(s.fresh);this.older.set(s.older);
  }
  // --- space, light, stored lists of commands, textured spans
  reset3(){this.target=this.staging=0;this.cx=160;this.cy=128;this.focal=256;this.near=128;this.light=[0,0,0,7];for(const m of [this.view,this.matrix]){m.fill(0);m[0]=m[5]=m[10]=256;}}

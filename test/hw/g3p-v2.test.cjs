@@ -109,3 +109,10 @@ test('Amiga: burst port in both byte orders, price of a transfer, the 68000 and 
 test('Amiga: a snapshot in the middle of a transfer goes on to the same picture',()=>{
  const m=bare();start(m,PROGRAM);let n=0;while(!m.g3p.dmaLeft&&n++<1e6)m.cpu.step(),m.sync();for(let i=0;i<40;i++)m.cpu.step(),m.sync();assert.ok(m.g3p.dmaLeft>0);const s=JSON.parse(JSON.stringify(State.save(m,{roms:[rom]}))),q=new AmigaMachine({rom,g3p:true});State.load(q,s,{roms:[rom]});run(m,3);run(q,3);assert.deepEqual(q.chip,m.chip);assert.equal(q.g3p.stats.bytes,40960);
 });
+test('BURST on the V2: two buffers in turn, a third one, another resolution',()=>{
+ const g=make(),p=make(),mem=[new Map(),new Map()],at=i=>[0x40000,0x50000,0x60000][i],draw=(q,i,to)=>{send(q,target(at(to)),packet(1,1),solid(2,2),packet(3,...w(20+i*2,30,60+i*2,90),2),packet(15));if(q.staged)q.write(2,C.COMMIT);},go=(q,m)=>{const n=q.dmaLeft;while(q.dmaLeft){const v=q.dmaByte();m.set(q.dmaTo,v);}q.write(2,C.ACK);return n;};
+ g.write(2,C.HOLD|C.BURST);const sizes=[];for(let i=0;i<12;i++){draw(g,i,i&1);draw(p,i,i&1);sizes.push(go(g,mem[0]));assert.equal(go(p,mem[1]),40960);for(const [a,v] of mem[1])if(mem[0].get(a)!==v)assert.fail('picture '+i+' address '+a);}
+ assert.deepEqual(sizes.slice(0,2),[40960,40960]);assert.ok(sizes.slice(2).every(n=>n>0&&n<4000&&n%2===0),sizes.join());
+ draw(g,12,2);assert.equal(go(g,mem[0]),40960,'a buffer it has not seen');draw(g,13,2);assert.ok(go(g,mem[0])<4000);
+ g.write(3,18);draw(g,14,2);assert.equal(go(g,mem[0]),32000,'another resolution');
+});

@@ -72,3 +72,18 @@ test('golden vectors: the scene of the specification gives the same bytes for ev
  assert.deepEqual({zx:sum('zx',1),c64:sum('c64',2),xe:sum('xe',4)},GOLDEN);
 });
 const GOLDEN={zx:'75f79ff615e29a4f',c64:'601f6df764b1cf50',xe:'0d2a6f62f1ff5ef5'};
+test('BURST: only what is new goes to the host, for two buffers too; whatever the card cannot know goes whole',()=>{
+ const frame=(g,i)=>[packet(1,1),solid(2,2),packet(3,...w(10+i*3,20,18+i*3,40),2)],show=(g,mem)=>{send(g,packet(15));if(g.staged)g.write(2,C.COMMIT);const n=g.dmaLeft;for(const [a,v] of drain(g))mem.set(a,v);assert.ok(g.done);g.write(2,C.ACK);return n;};
+ for(const host of ['c64','zx']){
+  const g=make(host),p=make(host),a=new Map(),b=new Map();g.write(2,C.HOLD|C.BURST);let whole=0,most=0;
+  for(let i=0;i<20;i++){send(g,...frame(g,i));send(p,...frame(p,i));const n=show(g,a),full=show(p,b);if(!i)assert.equal(n,full,'the first picture whole');else most=Math.max(most,n);whole=full;assert.deepEqual([...a].sort((x,y)=>x[0]-y[0]),[...b].sort((x,y)=>x[0]-y[0]),host+' picture '+i);}
+  assert.ok(most>0&&most<whole/8,host+' '+most+' of '+whole);send(g,...frame(g,19));assert.equal(show(g,a),0,'the same picture is no work, but it is DONE');
+  /* a reset forgets and turns it off */
+  g.write(2,C.RESET);send(g,...frame(g,3));assert.equal(show(g,a),whole);send(g,...frame(g,3));assert.equal(show(g,a),whole);}
+ /* a snapshot in the middle of a short transfer; a state from the time before BURST */
+ const g=make();g.write(2,C.HOLD|C.BURST);send(g,...frame(g,0));show(g,new Map());send(g,...frame(g,4),packet(15));g.write(2,C.COMMIT);for(let i=0;i<5;i++)g.dmaByte();assert.ok(g.dmaLeft>0);const q=make();q.restore(g.state());assert.deepEqual([...drain(q)],[...drain(g)]);
+ const old=g.state();for(const k of ['burst','skip','serial','toA','atA','toB','atB','fresh','older'])delete old[k];const o=make();o.restore(old);assert.equal(o.burst,false);
+ assert.throws(()=>o.restore({...g.state(),fresh:[1]}));
+ /* the Atari shows the memory of the card, there is nothing to send */
+ const x=make('xe');x.write(2,C.BURST);assert.equal(x.burst,false);
+});

@@ -84,5 +84,5 @@ void __attribute__((section(".text.start"))) start(void){
  memset((void*)VIEW0,0,0x12800);*(u32*)0x7a700=0;paint[0]=paint[1]=palette;build_copper();turn_to(0);*(volatile u8*)0xbfe201&=0x3f;*(volatile u32*)0x6c=(u32)blank;RL(0x80)=(u32)COP;RG(0x88)=0;
  for(i=0;i<4;i++)RG(0xa8+i*16)=0;RG(0x9e)=0x00ff;RG(0x34)=0xc000;RG(0x96)=0x83c0;
  if(!card){note(96,"THIS GAME NEEDS THE CARD G3P V2");RG(0x9a)=0xc020;__asm__ volatile("move.w #0x2000,%sr");for(;;);}
- CONTROL=1;PROFILE=0x12;CONTROL=8;card_ready();shown=1;RG(0x9a)=0xc020;__asm__ volatile("move.w #0x2000,%sr");evening();
+ CONTROL=1;PROFILE=0x12;CONTROL=0x88;card_ready();shown=1;RG(0x9a)=0xc020;__asm__ volatile("move.w #0x2000,%sr");evening();
 }
