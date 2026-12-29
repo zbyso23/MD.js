@@ -26,7 +26,7 @@ static void quiet(void){s16 i;for(i=0;i<2;i++){level(&LEFT(0),i,0);level(&RIGHT(
 static const u8 RANKS[]={2,5,4,3,2,3,1,4,9,9,9};
 static void sound(u8 n){const struct voice *v=voices+n;u32 *d=(u32*)0x80000L;const u32 *s;s16 k=(v->size+3)>>2;if(REG(16)&1&&RANKS[n]<rank_now)return;rank_now=RANKS[n];CON(0x8000)=v->bank;s=(const u32*)(0x108000L+v->at);REG(16)=0;while(--k>=0)*d++=*s++;REG(17)=v->rate;REG(18)=v->size>>8;REG(19)=v->size;REG(22)=n>=V_WARNING?63:n==TING?30:54;REG(16)=1;}
 static void zap(u8 k){zap_k=k;zap_t=k==5?16:k==2?7:9;}
-static void music(u8 n){song_=0;song_from=songs[n].at;song_end=songs[n].at+songs[n].size;beat=0;song_=song_from;vol[0]=vol[1]=vol[2]=0;}
+static void music(u8 n){const u8 *p=(const u8*)(0x108000L+songs[n].at);s16 i,k=songs[n].size;song_=0;CON(0x8000)=songs[n].bank;for(i=0;i<k;i++)song_room[i]=p[i];song_from=song_room;song_end=song_room+k;beat=0;vol[0]=vol[1]=vol[2]=0;song_=song_from;}
 static void hush(void){song_=0;vol[0]=vol[1]=vol[2]=0;quiet();}
 static void quiet_all(void){hush();}
 static u8 sixths;

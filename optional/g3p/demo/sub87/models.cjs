@@ -54,9 +54,15 @@ put4('FISH',o=>{loft(o,[{x:-3.9,r:1.5,z:1.9,cy:-.75},{x:-2.6,r:2.45,z:2.6,cy:-.3
  plate(o,[[4.5,0,0],[6.9,-2.3,0],[6.2,0,0]],'red');plate(o,[[4.5,0,0],[6.2,0,0],[6.9,2.2,0]],'red');
  for(let i=0;i<7;i++){const a=(i+.5)/7*Math.PI,z=Math.cos(a)*1.75,q=-.65-Math.sin(a)*.35;tri(o,[-3.95,q,z-.24],[-3.95,q,z+.24],[-4.15,q+1.05,z*.95],[-3,q+.3,z],'hull');}});
 put4('CHIN',o=>{loft(o,[{x:.2,r:.5,z:2.2,cy:.2},{x:-1.6,r:.75,z:2.15,cy:.1},{x:-3.1,r:.45,z:1.5,cy:-.15},{x:-3.7,r:.15,z:.7,cy:-.25}],7,k=>k===2?'dark':'rock',.5);for(let i=0;i<6;i++){const a=(i+.5)/6*Math.PI,z=Math.cos(a)*1.5,x=-2.4-Math.sin(a)*1.2;tri(o,[x,-.3,z-.22],[x,-.3,z+.22],[x-.05,-1.35,z*.95],[x+.8,-.3,z],'hull');}});}
+/* the finish: two pieces of a tunnel seen from inside, a ring to fly through (from behind), and a third of a ring around the heart */
+const FINISH={};{const put5=(n,f)=>{const o=[];f(o);FINISH[n]=o;},R=9,at=(i,r=R)=>[Math.sin((i+.5)/8*2*Math.PI)*r,Math.cos((i+.5)/8*2*Math.PI)*r];
+for(const [n,odd] of [['TUBE_A',0],['TUBE_B',1]])put5(n,o=>{for(let i=0;i<8;i++){const [a,b]=at(i),[c,d]=at(i+1),m=(i+odd)&1?'steel':'rock',far=[.5,(a+c)*2,(b+d)*2];tri(o,[0,a,b],[0,c,d],[1,c,d],far,i===(odd?1:5)?'glass':m);tri(o,[0,a,b],[1,c,d],[1,a,b],far,m);}});
+put5('GATE_RING',o=>{const n=10;for(let i=0;i<n;i++){const p=(k,r,x=0)=>[x,Math.sin(k/n*2*Math.PI)*r,Math.cos(k/n*2*Math.PI)*r],m=i&1?'glow':'red';tri(o,p(i,3),p(i+1,3),p(i+1,3.8),[1,0,0],m);tri(o,p(i,3),p(i+1,3.8),p(i,3.8),[1,0,0],m);const f=p(i+.5,9,.4);tri(o,p(i,3),p(i+1,3),p(i+1,3,.8),f,i&1?'gold':'red');tri(o,p(i,3),p(i+1,3,.8),p(i,3,.8),f,i&1?'gold':'red');}});
+/* sixty degrees at a distance of four units, thick to the viewer */
+put5('ARC',o=>{const n=3,p=(k,r,z)=>{const a=(k/n-.5)*Math.PI/3;return [Math.cos(a)*r,Math.sin(a)*r,z];};for(let i=0;i<n;i++){const c=p(i+.5,4,0),quad=(a,b,d,e,m)=>{tri(o,a,b,d,c,m);tri(o,a,d,e,c,m);};quad(p(i,3.62,-.4),p(i+1,3.62,-.4),p(i+1,4.38,-.4),p(i,4.38,-.4),i===1?'gold':'rock');quad(p(i,4.38,-.4),p(i+1,4.38,-.4),p(i+1,4.38,.4),p(i,4.38,.4),'hull');quad(p(i,3.62,-.4),p(i+1,3.62,-.4),p(i+1,3.62,.4),p(i,3.62,.4),'dark');}});}
 const packets=(l)=>l.flatMap(t=>[0x28,22,...t.p.flatMap(v=>v.flatMap(c=>w16(c*256))),mat(t.m),...t.n.map(v=>Math.round(v*127)&255)]);
 const parts=[],blob=[];for(const n in MODELS){const q=packets(MODELS[n]);parts.push([n,blob.length,q.length]);blob.push(...q);}
-const KEEPER=[],keepers=[TITAN,DRAGON,LANTERN].map(M=>{const all=[];for(const n in M){const q=packets(M[n]);KEEPER.push([n,all.length,q.length]);all.push(...q);}return all;}),keeper=keepers[0];
+const KEEPER=[],keepers=[TITAN,DRAGON,LANTERN,FINISH].map(M=>{const all=[];for(const n in M){const q=packets(M[n]);KEEPER.push([n,all.length,q.length]);all.push(...q);}return all;}),keeper=keepers[0];
 const materials=[];NAMES.forEach((n,r)=>ROW[n].forEach((c,i)=>{const [a,b]=Array.isArray(c)?c:[c,c];materials.push([r*8+i,a===b?0:1,a,b,1,0]);}));const FLAT=128;for(let i=0;i<16;i++)materials.push([FLAT+i,0,i,i,1,0]);
 const MIX={DIM:[0,9],HEAT:[13,14],BEAM:[15,11],WARN:[0,13],SEA:[1,2]};Object.entries(MIX).forEach(([,[a,b]],i)=>materials.push([FLAT+16+i,1,a,b,1,0]));
 /* the rival is the same boat in other colours: three rows for the time he is drawn */

@@ -30,5 +30,11 @@ for(const [name,k] of Object.entries(MACHINES)){
   const q=start(),{m,p,run}=q;cheat(q,2,3);let i=0,hp=0,bad=0,was=0,breaks=0;while(p(0)===1&&i++<26000){const boss=p(12),y=p(4),x=p(3)*2,wx=!boss?50:p(48)?60:Math.max(22,Math.min(120,([146,206,266][p(49)]||206)-130));m.joystick(1,(i%14<6?F:0)|(y<85?D:y>91?U:0)|(x<wx-4?R:x>wx+4?L:0));run(1);if(boss){if(p(14)&&!was)breaks++;if(hp&&p(13)<hp&&!p(14)&&!was)bad++;hp=p(13);was=p(14);}}
   assert.equal(p(0),2,'the angler is beaten');assert.ok(breaks>=1);assert.equal(bad,0);
  });
+ test('RACE SUB-87 '+name+': the race in the middle, NOVA for the winner, a keeper with three lives, the finale and back to the menu',()=>{
+  const q=start(),{m,p,run}=q,s8=v=>v<<24>>24;cheat(q,2,4);let i=0,raced=0,f=0,hp=0,bad=0,was=0,nova=0;const lives=new Set();while(p(0)===1&&i++<26000){if(p(52)){const x=s8(p(56)),y=s8(p(57)),X=s8(p(58)),Y=s8(p(59));m.joystick(1,(X>x+6?R:X<x-6?L:0)|(Y>y+6?D:Y<y-6?U:0)|(i%200<90?F:0));const a=q.g.stats.frames;run(1);raced++;f+=q.g.stats.frames-a;if(!p(52)){assert.equal(p(53),1,'SUB-86 is beaten');nova=p(60);}continue;}
+   const boss=p(12),y=p(4),w=boss?Math.max(20,Math.min(156,p(51))):88;m.joystick(1,((p(60)>1?i%130<96:i%14<6)?F:0)|(y<w-3?D:y>w+3?U:0));run(1);if(boss){lives.add(p(61));if(hp&&p(13)<hp&&!p(14)&&!was)bad++;hp=p(13);was=p(14);}}
+  assert.equal(p(0),2,'the last keeper is beaten');assert.ok(raced>30*k.hz&&raced<70*k.hz,'the race took '+raced);assert.ok(f/raced*k.hz>=k.fps,'pictures a second '+f/raced*k.hz);assert.equal(nova,2);assert.deepEqual([...lives],[0,1,2]);assert.equal(bad,0);
+  m.joystick(1,0);let n=0;while(p(0)===2&&n++<900)run(1);assert.equal(p(0),4,'the finale');q.loud.v=0;run(300);assert.ok(q.loud.v>.05,'the fanfare');q.tap(F);run(60);assert.equal(p(0),0,'the menu');
+ });
  test('RACE SUB-87 '+name+': without the card only a message',()=>{const m=k.make(false);for(let i=0;i<2000;i++){m.runFrame();m.takeAudio();}assert.notEqual(k.ram(m)[k.at+23],0x87);assert.ok(new Set(m.pixels).size>=2);});
 }
