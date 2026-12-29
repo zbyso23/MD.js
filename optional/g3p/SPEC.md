@@ -266,10 +266,13 @@ Port pro cartridge je jen pro čtení, příkazy se proto posílají jako adresy
 - **Procesor násobí málo:** SET_VIEW pošle jednou za obraz jen natočení, posun každého dílku pošle jako SET_MATRIX a vynásobí ho karta.
 - **Fyzika** je jedno pravidlo: auto drží, dokud ho silnice tlačí (gravitace a zakřivení krát čtverec rychlosti). Z toho vychází looping, hrby i skoky.
 - Pozadí jsou trojúhelníky, které se jen otáčejí a neposouvají.
+- **Zvuk Dreamu:** motor a brzdy hraje TIA, ADPCM k tomu přidává charakter motoru, v menu bicí. Hudbu hrají dva POKEYe.
+- **Generátor a editor** (`gen.h`): trať je jedno číslo tvaru (0 až 99) a šest prvků, takže stejné nastavení dá na všech strojích stejnou trať. 68000 projde uzavřený okruh po metrech, rozdělí ho na 235 dílků, spočítá osy, klopení, pořadí kreslení a trojúhelníky pošle rovnou do karty. Na Dreamu to trvá asi 6 sekund, na ST 11 a na Amize 12. Trať se neukládá, po vypnutí zmizí.
+- Na Dreamu leží modely parádní trati v bankách cartridge, v RAM jsou jen tabulky.
 
 | | 7800 Dream | ST a STE | Amiga 500 |
 |---|---:|---:|---:|
-| Obrázků za sekundu v závodě | 60 | 32 | 34 |
+| Obrázků za sekundu v závodě | 60 | 30 | 32 |
 
 Pravidla běží 50krát za sekundu. Na Dreamu se proto auta kreslí i mezi dvěma kroky, posunutá o jejich část. Kamera jede po hladké křivce přes tři dílky a dohání auto se zpožděním, auto má boční setrvačnost a pérování.
 

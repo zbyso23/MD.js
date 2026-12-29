@@ -8,6 +8,7 @@ const add=(a,b,k=1)=>a.map((v,i)=>v+b[i]*k),dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*
 const M={sky:1,ground:2,patch:3,road:4,road2:5,white:6,red:7,black:8,grey:9,post:10,tree:11,leaf:12,trunk:13,yellow:14,blue:15,car:16,car2:24,car3:32,car4:40,glass:48,tyre:56,hill:64,hill2:65,cloud:66,roadside:67,shade:68,border:69};
 const MATERIALS=[[1,1,1],[2,3,3],[3,3,2],[4,5,5],[5,5,6],[6,7,7],[7,10,10],[8,0,0],[9,6,6],[10,6,5],[11,2,2],[12,2,3],[13,9,9],[14,11,11],[15,14,14],[64,13,14],[65,2,13],[66,7,7],[67,9,9],[68,0,0],[69,13,13]];
 const RAMPS=[[16,[[0,9],[9,9],[9,10],[10,10],[10,10],[10,15],[15,15],[15,11]]],[24,[[0,13],[13,13],[13,13],[13,14],[14,14],[14,14],[14,7],[14,7]]],[32,[[9,15],[9,15],[15,15],[15,11],[11,11],[11,11],[11,7],[11,7]]],[40,[[0,6],[6,6],[6,6],[6,7],[6,7],[7,7],[7,7],[7,7]]],[48,[[0,0],[0,13],[0,13],[13,13],[13,13],[13,14],[13,14],[14,7]]],[56,[[0,0],[0,0],[0,0],[0,0],[0,5],[0,5],[0,5],[5,5]]]];
+const PAINTS=[...RAMPS.slice(0,4).map(r=>r[1]),[[0,2],[2,2],[2,2],[2,3],[3,3],[3,3],[3,11],[3,11]],[[0,0],[0,0],[0,5],[0,5],[5,5],[5,6],[5,6],[6,7]],[[9,9],[9,15],[15,15],[15,15],[15,15],[15,11],[15,11],[11,11]],[[0,9],[9,13],[9,13],[13,10],[10,14],[10,14],[10,7],[10,7]]];
 const STEP=5,HALF=5.4,LANE=4.7,R_LOOP=12,R_CORK=6.5;
 /* ---- the line: [x, height, z] */
 /* a number between two points is the slope of a jump: the road ends there, the line goes on as the flight of a car at the right speed */
@@ -58,6 +59,26 @@ function pieces(T){
   if(i%2===0)for(const k of [-1,1]){const d=9+rnd(22),R=unit([s.r[0],0,s.r[2]]),F=unit([s.f[0],0,s.f[2]]),c=add([s.p[0],0,s.p[2]],R,k*d),w=2+rnd(4),l=2+rnd(4);floor.push(...tri(o,[add(c,R,-w),add(c,F,l),add(c,R,w)],M.patch),...tri(o,[add(c,R,-w),add(c,R,w),add(c,F,-l)],M.patch));}
   return {o,out,floor,gap,rail};});
 }
+/* a formula car: boxes with a wider and a narrower end, from the nose to the wing behind; every side has its light */
+function formula(){
+ const o=[],lit=(p,m,c)=>{let [a,b,d]=p;const n=cross(add(b,a,-1),add(d,a,-1)),l=Math.hypot(...n);if(l<1e-7)return;const mid=p.reduce((q,v)=>add(q,v,1/3),[0,0,0]),out=dot(n,add(mid,c,-1))>0?1:-1;if(out>0)[b,d]=[d,b];o.push(...packet(0x28,...[a,b,d].flatMap(v=>v.flatMap(q=>w16(q*256))),m,...n.map(v=>Math.round(v/l*out*127)&255)));};
+ /* two ends: [z, left, right, top, bottom] */
+ const block=(A,B,m,faces=[1,1,1,1,1])=>{const P=([z,l,r,t,b])=>[[l,t,z],[r,t,z],[r,b,z],[l,b,z]],a=P(A),b=P(B),c=add(a.reduce((q,v)=>add(q,v,.125),[0,0,0]),b.reduce((q,v)=>add(q,v,.125),[0,0,0])),four=(p,q,r,s)=>{lit([p,q,r],m,c);lit([p,r,s],m,c);};if(faces[0])four(...a);for(let i=0;i<4;i++)if(faces[i+1])four(a[i],a[(i+1)%4],b[(i+1)%4],b[i]);};
+ const both=f=>{f(-1);f(1);},w=(k,x0,x1)=>k<0?[-x1,-x0]:[x0,x1];
+ block([2.15,-.85,.85,-.2,-.1],[2.5,-.8,.8,-.17,-.1],M.car,[1,1,0,0,0]);
+ both(k=>{const [l,r]=w(k,.62,.98);block([1.15,l,r,-.62,0],[1.75,l,r,-.62,0],M.tyre,[1,1,1,0,1]);});
+ block([.9,-.26,.26,-.55,-.16],[2.45,-.1,.1,-.3,-.14],M.car,[1,1,1,0,1]);
+ both(k=>{const [l,r]=w(k,.24,.78);block([-1.05,k<0?-.5:.2,k<0?-.2:.5,-.5,-.1],[.55,l,r,-.52,-.1],M.car,[1,1,1,0,1]);});
+ block([-1.7,-.2,.2,-.5,-.12],[.95,-.3,.3,-.6,-.12],M.car,[1,1,1,0,1]);
+ block([.02,-.15,.15,-.9,-.58],[.34,-.13,.13,-.86,-.58],M.glass,[1,1,1,0,1]);
+ block([-1.35,-.07,.07,-.55,-.4],[0,-.17,.17,-1,-.5],M.car,[1,1,1,0,1]);
+ both(k=>{const [l,r]=w(k,.52,.98);block([-1.85,l,r,-.68,0],[-1.15,l,r,-.68,0],M.tyre,[1,1,1,0,1]);});
+ block([-2.15,-.3,.3,-.32,-.14],[-1.8,-.3,.3,-.36,-.14],M.tyre,[1,1,0,0,0]);
+ both(k=>{const [l,r]=w(k,.7,.76);block([-2.25,l,r,-1.02,-.42],[-1.75,l,r,-1,-.42],M.car,[1,1,1,0,1]);});
+ block([-2.2,-.7,.7,-1,-.86],[-1.8,-.7,.7,-.92,-.86],M.car,[1,1,0,1,0]);
+ o.push(...packet(0x22,...[[-.08,-.3,-2.17],[.08,-.3,-2.17],[.08,-.18,-2.17]].flatMap(v=>v.flatMap(q=>w16(q*256))),M.red));
+ return o;
+}
 /* the world far away: only directions, 100 m around the eye */
 function backdrop(){
  const o=[0,0,0],out=[],W=(a,h,r=100)=>[Math.sin(a)*r,-h,Math.cos(a)*r],K=12,P=2*Math.PI;for(let i=0;i<K;i++)out.push(...tri(o,[W(i/K*P,-.4),W((i+1)/K*P,-.4),[0,100,0]],M.ground));
@@ -67,5 +88,5 @@ function backdrop(){
 }
 /* what the camera behind piece i sees, from the farthest */
 function order(T,max=40){const {S,N}=T;return S.map((s,i)=>{const b=S[(i-1+N)%N],eye=add(b.p,s.d,-2.6);return S.map((q,k)=>{const c=add(q.p,S[(k+1)%N].p).map(v=>v/2),v=add(c,eye,-1),z=dot(v,s.f),x=dot(v,s.r),d=Math.hypot(...v);return {k,d,ok:d<118&&(d<14?z>-9:z>Math.abs(x)*.62-6)};}).filter(q=>q.ok).sort((a,b)=>a.d-b.d).slice(0,max).reverse().map(q=>q.k);});}
-module.exports={M,MATERIALS,RAMPS,STEP,HALF,LANE,build,pieces,backdrop,order,car,packet,w16,add,dot,cross,unit,mix};
+module.exports={M,MATERIALS,RAMPS,PAINTS,STEP,HALF,LANE,build,pieces,backdrop,order,car,formula,packet,w16,add,dot,cross,unit,mix};
 if(require.main===module){const T=build(),p=pieces(T),o=order(T);console.log('dílků',T.N,'délka',T.L.toFixed(3),'bajtů',p.reduce((s,q)=>s+q.out.length,0),'zem',p.reduce((s,q)=>s+q.floor.length,0),'pozadí',backdrop().length,'největší',Math.max(...p.map(q=>q.out.length)),'nejvíc vidět',Math.max(...o.map(q=>q.length)),'rozsah',[0,1,2].map(k=>T.S.reduce((a,s)=>[Math.min(a[0],s.p[k]|0),Math.max(a[1],s.p[k]|0)],[0,0]).join('..')).join(' '));console.log('kn',T.S.map(s=>(s.kn*100).toFixed(0)).join(' '));console.log('kl',T.S.map(s=>(s.kl*100).toFixed(0)).join(' '));console.log(T.S.map((s,i)=>s.kind[0]).join(''));}

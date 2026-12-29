@@ -68,6 +68,10 @@ static void note(s16 y,const char *s){s16 n=0,x,r;while(s[n])n++;for(x=20-(n>>1)
 #define PROBE 0x110
 #define SQUARE(v) (v)
 #define WIDEN(d) (d)
+/* the show track stays aside when a new one is written over it */
+static u8 KEEP[34000];static void keep(u8 back_){s16 i;u8 *k=KEEP;for(i=0;i<CHANGING;i++){if(back_)memcpy(changing[i].at,k,changing[i].size);else memcpy(k,changing[i].at,changing[i].size);k+=changing[i].size;}}
+static void show_track(void){keep(1);}
+static void load_track(void){whole(1,2,TRACK_SIZE,track);}
 #define RACE_MUSIC 0
 static void brake(u8 on){static u8 n;if(on&&!(++n&3))effect(3,30);}
 #include "race.h"
@@ -76,5 +80,5 @@ void __attribute__((section(".text.start"))) start(void){
  memset((void*)VIEW0,0,0x12800);*(u32*)0x7a700=0;paint[0]=paint[1]=palette;build_copper();show(0);*(volatile u8*)0xbfe201&=0x3f;*(volatile u32*)0x6c=(u32)blank;P(0x80)=(u32)COP;R(0x88)=0;
  for(i=0;i<4;i++)R(0xa8+i*16)=0;R(0x9e)=0x00ff;R(0x96)=0x83c0;
  if(!card){note(96,"TAHLE HRA POTREBUJE KARTU G3P V2");R(0x9a)=0xc020;__asm__ volatile("move.w #0x2000,%sr");for(;;);}
- CONTROL=1;PROFILE=0x12;CONTROL=8;card_ready();shown=1;R(0x9a)=0xc020;__asm__ volatile("move.w #0x2000,%sr");evening();
+ CONTROL=1;PROFILE=0x12;CONTROL=8;keep(0);card_ready();shown=1;R(0x9a)=0xc020;__asm__ volatile("move.w #0x2000,%sr");evening();
 }

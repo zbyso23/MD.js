@@ -80,6 +80,10 @@ static void note(s16 y,const char *s){s16 n=0,x,r;while(s[n])n++;for(x=20-(n>>1)
 #define PROBE 0x600
 #define SQUARE(v) (v)
 #define WIDEN(d) (d)
+/* the show track stays aside when a new one is written over it */
+static u8 KEEP[34000];static void keep(u8 back_){s16 i;u8 *k=KEEP;for(i=0;i<CHANGING;i++){if(back_)memcpy(changing[i].at,k,changing[i].size);else memcpy(k,changing[i].at,changing[i].size);k+=changing[i].size;}}
+static void show_track(void){keep(1);}
+static void load_track(void){whole(1,2,TRACK_SIZE,track);}
 #define RACE_MUSIC 0
 static void brake(u8 on){static u8 n;if(on&&!(++n&3))effect(3,30);}
 #include "race.h"
@@ -89,5 +93,5 @@ void __attribute__((section(".text.start"))) start(void){
  ym(14,7);ym(7,0xfc);ym(8,0);ym(9,0);ym(10,0);ym(11,0);*(volatile u32*)0x70=(u32)blank;*(volatile u32*)0x118=(u32)keys;IO8(0xfa17)=0x40;IO8(0xfa1b)=0;IO8(0xfa09)=0x40;IO8(0xfa15)=0x40;
  IO8(0xfc00)=0x96;while(!(IO8(0xfc00)&2));IO8(0xfc02)=0x14;(void)IO8(0xfc02);__asm__ volatile("move.w #0x2300,%sr");
  if(*(volatile u16*)0xfa8602L!=0x5003){note(90,"TAHLE HRA POTREBUJE KARTU G3P V2 LITE");for(;;);}
- CONTROL(1);card_ready();(void)i;evening();
+ CONTROL(1);keep(0);card_ready();(void)i;evening();
 }

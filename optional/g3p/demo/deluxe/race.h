@@ -1,7 +1,7 @@
 /* SERPENTINA DELUXE: one race on a show track, shared by the Atari 7800 Dream, Atari ST, STE and Amiga 500. The file of the machine knows the card, the
  * screen, the sticks and the sound; everything else is here. A car is a place on the line (piece and its part), across it and above it: it stays down as long
  * as the road pushes it, otherwise it flies, and the same rule makes loops, humps and jumps. Fifty steps in a second. GPL-3.0-only. */
-#define CARS 4
+#define CARS 7                               /* the player and six others, from slow to fast */
 #define G 113                                /* the arcade kind of gravity, 22 m/s2: 1/256 m/s in a step */
 #define M(d) ((s16)((d)*128/5))              /* decimetres in 8.8 */
 #define LAPS 3
@@ -10,7 +10,7 @@
 struct car{u8 k,lap,air,down;u16 f;s16 v,x,vh,want;s32 h;s16 spin;};
 static struct car C[CARS];
 #define effect_(n) effect(n,64)
-static u8 squeal;
+static u8 my_paint,my_model,safe_count=SAFE;static u8 squeal,asking,choice,quit,asked;static u16 ask_time;
 /* weight: speed across the road, how far the body leans, dives and sits on its springs, where the eye is on the way to the car */
 static s16 across,lean,dive,spring,springing,pushed,eye_x,eye_h;static struct car KEPT[CARS];
 static u16 wait,clock,lap_from,best,shake;static u8 state,place,crashes,driver,hold;static s16 steer;static s16 PIPE[12],EYE_R[9];static s32 EYE[3];static u8 position[PIECES];static s16 T[41][3];
@@ -49,7 +49,7 @@ static void draw_car(u8 i,const s16 *t){
  if(i==0&&q->down)h+=mul(mul(q->down,96-q->down),40)>>5;
  for(j=0;j<3;j++){s16 r=blend(A[j],E[j],q->f)>>6,d=blend(A[3+j],E[3+j],q->f)>>6,f=blend(A[6+j],E[6+j],q->f)>>6,o=mul((s16)(place_at[n][j]-place_at[k][j]),q->f>>1)>>15;o+=mul(r,q->x)>>8;o+=t[j];if(i==0&&!q->down){SHADOW[j*4]=(mul(r,co)-mul(f,si))>>14;SHADOW[j*4+1]=d;SHADOW[j*4+2]=(mul(f,co)+mul(r,si))>>14;SHADOW[j*4+3]=o-(d>>5);m[j*4+3]=o-(mul(d,h)>>8);{s16 r2=SHADOW[j*4],f2=SHADOW[j*4+2];m[j*4]=r2+(mul(d,le)>>8);m[j*4+2]=f2+(mul(d,di)>>8);m[j*4+1]=d-(mul(r2,le)>>8)-(mul(f2,di)>>8);}continue;}m[j*4+3]=o-(mul(d,h)>>8);m[j*4+1]=d;m[j*4]=(mul(r,co)-mul(f,si))>>14;m[j*4+2]=(mul(f,co)+mul(r,si))>>14;
   SHADOW[j*4]=m[j*4];SHADOW[j*4+1]=d;SHADOW[j*4+2]=m[j*4+2];SHADOW[j*4+3]=o-(d>>5);}}
- ready();if(!kind[k]&&!q->down){matrix(0x23,SHADOW);model(1,SHADOW_AT,SHADOW_SIZE);}matrix(0x23,m);model(1,PAINT_AT+mul(i,64),64);model(1,CAR_AT,CAR_SIZE);
+ ready();if(kind[k]!=1&&!q->down){matrix(0x23,SHADOW);model(1,SHADOW_AT,SHADOW_SIZE);}matrix(0x23,m);model(1,PAINT_AT+mul(my_paint+i&7,64),64);if(i?i&1:my_model)model(1,FORMULA_AT,FORMULA_SIZE);else model(1,CAR_AT,CAR_SIZE);
 }
 static void draw(u8 title){
  struct car *q=C+driver;u8 k=q->k,n,i,j,c;u16 f=q->f;const u8 *o;u16 count,at;s16 up=M(28)+(eye_h>>3)-(spring>>4),side=eye_x>>3;u8 after[CARS];
@@ -67,7 +67,7 @@ static void draw(u8 title){
  /* a car is drawn after the nearest of the pieces it stands on */
  for(i=0;i<CARS;i++){u8 p=C[i].k,b=position[p],e=255;if(C[i].f<0x7000)e=position[p?p-1:PIECES-1];else if(C[i].f>0x9000)e=position[p==PIECES-1?0:p+1];if(b==255)b=e;else if(e!=255&&e>b)b=e;after[i]=b;}
  for(i=0;i<count;i++){u8 p=o[i];ready();look(T[i]);model(1,piece_at[p],piece_at[p+1]-piece_at[p]);
-  if(i==after[0]||i==after[1]||i==after[2]||i==after[3])for(j=CARS;j;j--)if(after[j-1]==i&&position[C[j-1].k]!=255)draw_car(j-1,T[position[C[j-1].k]]);}
+  for(j=CARS;j;j--)if(after[j-1]==i&&position[C[j-1].k]!=255)draw_car(j-1,T[position[C[j-1].k]]);}
  for(i=0;i<count;i++)position[o[i]]=255;
  ready();model(1,FRAME_AT,FRAME_SIZE);send_strips();if(!title){lay(0,4,8);lay(3,112,8);lay(4,10,HIGH-17);}lay(1,title?0:4,HIGH-17);if(title){ready();B(10);B(10);B(2);W(LOGO_X);W(HIGH/8);W(LOGO_W);W(LOGO_H);B(4);}if(said)lay(2,0,title?HIGH*5/8:HIGH/4);finish();
 }
@@ -81,18 +81,25 @@ static void picture(u8 title){
 /* ---- rules */
 static void ahead(struct car *q){u16 o=q->f;q->f+=q->v;if(q->f<o){q->k=q->k==PIECES-1?0:q->k+1;if(q->k==LINE_AT+1)q->lap++;}} /* a piece has 5 m: v / 256 / 50 / 5 * 65536 is v again */
 static s16 square(s16 v){return mul(v,v)>>16;}
+static const s16 fastest[CARS]={13000,13500,11600,12900,10400,12300,9000}; /* 126 to 190 km/h */
 static void computer(u8 i){
- struct car *q=C+i,*o;u8 j;s16 want=mul(target[q->k],skill[i]);s16 e;if(want>12900+i*300)want=12900+i*300; /* 181 to 194 km/h */
+ struct car *q=C+i,*o;u8 j;s16 want=mul(target[q->k],skill[i]);s16 e;if(want>fastest[i])want=fastest[i];
  for(j=0;j<CARS;j++){o=C+j;if(j!=i&&!o->down&&(o->k==q->k&&o->f>q->f||o->k==(q->k==PIECES-1?0:q->k+1))){e=o->x-q->x;if(e<M(24)&&e>-M(24)){q->want=o->x>0?o->x-M(30):o->x+M(30);if(want>o->v)want=o->v-200;}}}
  if(!rnd(200))q->want=(s16)rnd(7)*M(10)-M(30);if(q->want>M(34))q->want=M(34);if(q->want<-M(34))q->want=-M(34);
  q->v+=q->v<want?(s16)((TOP+600)-q->v)>>7:-((q->v-want)>>4)-10;q->v+=mul(axes[q->k][7],G)>>15;if(q->v<M(200))q->v=M(200);
  e=q->want-q->x;q->x+=e>16?16:e<-16?-16:e;ahead(q);
 }
 static void boom(const char *s){C[0].down=96;C[0].air=0;C[0].vh=0;crashes++;effect_(2);shake=24;say(s,11,90);}
-static void again(void){u8 i,b=0;struct car *q=C;for(i=0;i<SAFE;i++)if(safe[i]<=q->k)b=safe[i];q->k=b;q->f=0;q->h=0;q->x=0;q->v=0;q->vh=0;q->air=0;q->spin=0;q->down=0;steer=across=lean=dive=0;eye_x=eye_h=0;}
+static void again(void){u8 i,b=0;struct car *q=C;for(i=0;i<safe_count;i++)if(safe[i]<=q->k)b=safe[i];q->k=b;q->f=0;q->h=0;q->x=0;q->v=0;q->vh=0;q->air=0;q->spin=0;q->down=0;steer=across=lean=dive=0;eye_x=eye_h=0;}
+static void offer(void){say(choice?"ZNOVU > MENU <":"> ZNOVU < MENU",choice?7:11,0xffff);}
+/* after a crash: another go or the menu; silence means another go */
+static void answer(u8 s){
+ u8 new_=s&~asked;asked=s;ask_time++;if(ask_time<16)return; /* the last movements at the wheel do not choose */
+ if(new_&12){choice^=1;effect_(0);offer();}if(new_&16||ask_time>200){asking=0;said=0;if(choice&&new_&16)quit=1;else again();}
+}
 static void human(u8 s){
  struct car *q=C;s16 v=q->v,w,push,a;const s16 *A=axes[q->k];u8 gap=kind[q->k]==1,rail=kind[q->k]==2;
- if(q->down){q->down--;q->spin+=30;if(q->down==0)again();else{q->v-=q->v>>4;if(kind[q->k]!=1)ahead(q);}return;}
+ if(q->down){if(q->down==1){if(!asking){asking=1;choice=0;ask_time=0;asked=s;offer();}return;}q->down--;q->spin+=30;{q->v-=q->v>>4;if(kind[q->k]!=1)ahead(q);}return;}
  w=square(v);push=(mul(w,bend[q->k])>>8)+(mul(A[4],G)>>14);a=(mul(A[1],G)>>14)-(mul(w,aside[q->k])>>8);
  /* the wheel */
  if(s&8)steer+=steer<0?9:5;else if(s&4)steer-=steer>0?9:5;else steer=steer>6?steer-7:steer<-6?steer+7:0;if(steer>64)steer=64;if(steer<-64)steer=-64;
@@ -108,7 +115,7 @@ static void human(u8 s){
   q->vh-=push;q->h+=mul(q->vh,5);if(q->vh<-15000)q->vh=-15000;
   if(gap){if(q->h<-M(45)*256L){q->v=v;boom("AU!");return;}}
   else if(q->h<=0){if(q->h<-M(9)*256L){q->v=v>>1;boom("KRATKY SKOK!");return;}if(q->vh<-1600){effect_(5);v-=v>>5;}springing+=q->vh<-6000?300:-q->vh/20;q->h=0;q->vh=0;q->air=0;if(q->x>M(74)||q->x<-M(74)){q->v=v;boom("MIMO TRAT!");return;}}
-  if(A[4]<0&&q->h>M(45)*256L||q->h>M(300)*256L){q->v=v>>1;boom("MALO RYCHLOSTI!");return;}
+  if(A[4]<0&&(q->h>M(45)*256L||v<3840)||q->h>M(300)*256L){q->v=v>>1;boom("MALO RYCHLOSTI!");return;}
  }
  if(!q->air){
   if(rail){if(q->x>M(43)){if(q->x>M(70)){boom("DO ZABRADLI!");q->v=v>>1;return;}q->x=M(43);v-=v>>6;if(!(hold&7))effect_(4);}if(q->x<-M(43)){if(q->x<-M(70)){boom("DO ZABRADLI!");q->v=v>>1;return;}q->x=-M(43);v-=v>>6;if(!(hold&7))effect_(4);}}
@@ -124,9 +131,10 @@ static void contact(void){struct car *q=C,*o;u8 i;if(q->down||q->air)return;for(
   if(d>60){if(q->v>o->v){q->v=o->v-(o->v>>3);o->v+=500;effect_(4);shake=6;}}else if(d<-60){if(o->v>q->v)o->v=q->v-(q->v>>3);}else{q->x+=e>0?-30:30;o->want=o->x+(e>0?M(12):-M(12));if(!(hold&7))effect_(4);}}}
 static u16 way(const struct car *q){return mul(q->lap,PIECES)+(q->k>LINE_AT?q->k-LINE_AT-1:q->k+PIECES-LINE_AT-1);}
 static void rank(void){u8 i;place=1;for(i=1;i<CARS;i++){u16 a=way(C+i),b=way(C);if(a>b||a==b&&C[i].f>C[0].f)place++;}}
-static void lineup(u8 rolling){u8 i;across=lean=dive=spring=springing=eye_h=0;pushed=G;eye_x=-M(18)<<3;memset(C,0,sizeof C);memset(position,255,PIECES);for(i=0;i<CARS;i++){struct car *q=C+i;q->k=i?i:0;q->f=0x2000;q->x=q->want=i&1?M(24):-M(24);q->v=rolling?M(300):0;}steer=0;shake=0;wait=clock=lap_from=0;crashes=0;hold=0;}
+static void lineup(u8 rolling){u8 i;asking=quit=0;across=lean=dive=spring=springing=eye_h=0;pushed=G;eye_x=-M(18)<<3;memset(C,0,sizeof C);memset(position,255,PIECES);for(i=0;i<CARS;i++){struct car *q=C+i;q->k=(i+1)>>1;q->f=i&1?0x3000:0x1000;q->x=q->want=i&1?M(24):-M(24);q->v=rolling?M(300):0;}steer=0;shake=0;wait=clock=lap_from=0;crashes=0;hold=0;}
+#include "gen.h"
 /* ---- the evening */
-static void probe(void){volatile u8 *p=(volatile u8*)PROBE;p[0]=state;p[1]=place;p[2]=C[0].lap;p[3]=C[0].k;p[4]=C[0].v>>8;p[5]=C[0].x>>5;p[6]=crashes;p[7]=C[0].air;p[8]=C[0].h>>16;p[9]=C[0].down;}
+static void probe(void){volatile u8 *p=(volatile u8*)PROBE;p[0]=state;p[1]=place;p[2]=C[0].lap;p[3]=C[0].k;p[4]=C[0].v>>8;p[5]=C[0].x>>5;p[6]=crashes;p[7]=C[0].air;p[8]=C[0].h>>16;p[9]=C[0].down;p[10]=asking;p[11]=built;p[12]=my_paint|my_model<<3;}
 static void hud(u8 all){
  static u8 l,p,s,t;u8 v=mul(C[0].v>>4,58)>>8,u=divu(clock-lap_from,5);
  if(all){empty(0);empty(1);empty(3);empty(4);letters(0,48,"KOLO",11);letters(1,28,"KM/H",11);num[0]='/';num[1]='0'+LAPS;num[2]=0;letters(0,82,num,7);num[1]='0'+CARS;letters(0,12,num,7);if(best!=0xffff){letters(1,76,"NEJ",11);time_text(1,110,best,7);}}
@@ -134,26 +142,55 @@ static void hud(u8 all){
  if(all||u!=t){t=u;time_text(3,2,clock-lap_from,7);}if(all||v!=s){s=v;digits(v,3,1);letters(4,0,num,7);}
 }
 static void race(void){
- u16 n;u8 s,old=0;state=0;squeal=0;if(!RACE_MUSIC){playing=0;quiet();}driver=0;lineup(0);said=0;place=CARS;hud(1);say("SERPENTINA",11,60);
+ u16 n;u8 s,old=0;state=0;squeal=0;if(!RACE_MUSIC){playing=0;quiet();}else playing=1;driver=0;lineup(0);said=0;place=CARS;hud(1);say("SERPENTINA",11,60);
  for(;;){
   n=elapsed();while(n--){hold++;s=sticks();if(shake)shake--;if(squeal)squeal--;if(said&&!--say_time)said=0;wait++;
    if(state==0){if(wait==80){say("3",10,40);effect_(0);}if(wait==130){say("2",15,40);effect_(0);}if(wait==180){say("1",11,40);effect_(0);}if(wait==230){say("JED!",7,50);effect_(1);state=1;wait=0;}continue;}
    {u8 i;for(i=1;i<CARS;i++)computer(i);}
-   if(state==1){old=C[0].lap;human(s);contact();clock++;if(C[0].lap!=old&&C[0].lap>1&&!C[0].down){u16 t=clock-lap_from;if(t<best)best=t;lap_from=clock;effect_(1);if(C[0].lap>LAPS){rank();state=2;wait=0;say(place==1?"VYHRAL JSI!":place==2?"DRUHY!":place==3?"TRETI!":"CTVRTY...",place==1?11:7,300);}else say(C[0].lap==LAPS?"POSLEDNI KOLO":"DALSI KOLO",11,70);}}
+   if(state==1){old=C[0].lap;if(asking){answer(s);if(quit)return;}else human(s);contact();clock++;if(C[0].lap!=old&&C[0].lap>1&&!C[0].down){u16 t=clock-lap_from;if(t<best)best=t;lap_from=clock;effect_(1);if(C[0].lap>LAPS){rank();state=2;wait=0;say(place==1?"VYHRAL JSI!":place==2?"DRUHY!":place==3?"TRETI!":"CTVRTY...",place==1?11:7,300);}else say(C[0].lap==LAPS?"POSLEDNI KOLO":"DALSI KOLO",11,70);}}
    else{across=lean=dive=0;computer(0);C[0].h=0;C[0].air=0;C[0].spin=0;C[0].down=0;if(wait>300||wait>80&&s&16)return;}
    settle();
   }
   if(state==1)rank();if(state!=2)hud(0);engine(state==0?(sticks()&17?90+(wait&7)*2:40):40+(C[0].v>>6)+(C[0].air?30:0));brake(squeal);if(state)picture(0);else draw(0);probe();
  }
 }
+/* the garage: colours to the sides, models up and down */
+static void garage(void){
+ u8 old=16,s,go=0;u16 turning_=0,n;line(1,"VLEVO VPRAVO BARVA",7);
+ while(!go){n=elapsed();while(n--){turning_++;s=sticks();{u8 d=s&~old;old=s;if(d&8)my_paint=my_paint+1&7;if(d&4)my_paint=my_paint-1&7;if(d&3)my_model^=1;if(d&15)effect_(0);if(d&16)go=1;}}
+  {s16 a=mul(SIN(turning_*3),190)>>14,si=SIN(a),co=COS(a),m[12];begin();clear(MAT_night);ready();B(3);B(9);W(0);W(HIGH*5/8);W(WIDE);W(HIGH*3/8);B(MAT(road));B(3);B(9);W(0);W(HIGH*5/8);W(WIDE);W(2);B(MAT(white));memset(m,0,sizeof m);
+   m[0]=SQUARE(256);m[5]=248;m[6]=-62;m[7]=M(15);m[9]=62;m[10]=248;m[11]=M(46);matrix(0x29,m);{s8 x=WIDEN(-50),y=-90,z=-70;B(0x27);B(4);B(x);B(y);B(z);B(1);}
+   memset(m,0,sizeof m);m[0]=co>>6;m[2]=si>>6;m[5]=256;m[8]=-si>>6;m[10]=co>>6;ready();matrix(0x23,m);model(1,SHADOW_AT,SHADOW_SIZE);model(1,PAINT_AT+mul(my_paint,64),64);if(my_model)model(1,FORMULA_AT,FORMULA_SIZE);else model(1,CAR_AT,CAR_SIZE);
+   ready();model(1,FRAME_AT,FRAME_SIZE);send_strips();lay(1,0,HIGH-17);finish();probe();}}
+ effect(1,64);
+}
+/* the editor: a map of the ring, seven things to change */
+static const char *const names[TRICKS]={"NIC","SMYCKA","VYVRTKA","SKOK","HRBY","MOST"};static const u8 marks[TRICKS]={MAT_grey,MAT_red,MAT_yellow,MAT_white,MAT_road2,MAT_blue};
+static void dot(s16 x,s16 z,u8 size,u8 m){B(3);B(9);W(WIDE/2+(SQUARE(mul(x,5)>>3)>>8)-size/2);W(HIGH/2+4-(mul(z,5)>>11)-size/2);W(WIDE==160?(size+1)/2:size);W(size);B(m);}
+static void editor(void){
+ u8 old=16,s,go=0,at=0,held=0,fresh=1;u16 n,i;static char t[16];form_ring(8);line(1,"NAHORU A DOLU MENI",7);
+ while(!go){n=elapsed();while(n--){s=sticks();{u8 d=s&~old;old=s;held=s&3?held+1:0;if(held>25){held=21;d|=s&3;}if(d&8)at=at==SLOTS?0:at+1;if(d&4)at=at?at-1:SLOTS;
+   if(d&3){if(!at){plan_shape=d&1?(plan_shape==99?0:plan_shape+1):(plan_shape?plan_shape-1:99);form_ring(8);}else plan[at-1]=d&1?(plan[at-1]==TRICKS-1?0:plan[at-1]+1):(plan[at-1]?plan[at-1]-1:TRICKS-1);}
+   if(d&15){fresh=1;effect_(0);}if(d&16)go=1;}}
+  if(fresh){const char *p=at?names[plan[at-1]]:"TVAR";s16 k=0;fresh=0;if(at){t[k++]='0'+at;t[k++]=':';t[k++]=' ';}while(*p)t[k++]=*p++;if(!at){t[k++]=' ';digits(plan_shape,2,0);t[k++]=num[0];t[k++]=num[1];}t[k]=0;say(t,11,0xffff);}
+  begin();clear(MAT_night);for(i=0;i<128;i++){s16 x,z;ring((u32)i<<9,&x,&z);if(!(i&15))ready();dot(x,z,4,MAT(grey));}
+  {s16 x,z;ring(0,&x,&z);ready();dot(x,z,8,MAT(white));for(i=0;i<SLOTS;i++){u32 a=divu((u32)(trick_at[i]+(plan[i]==LOOP?0:40))<<12,around);ring(a<<4,&x,&z);ready();if(at==i+1)dot(x,z,16,MAT(white));dot(x,z,12,marks[plan[i]]);}}
+  ready();model(1,FRAME_AT,FRAME_SIZE);send_strips();lay(2,0,HIGH/2-5);lay(1,0,HIGH-17);finish();probe();}
+ said=0;
+}
+static void any_track(void){u8 i,k;plan_shape=rnd(100);for(i=0;i<SLOTS;i++)plan[i]=i<TRICKS-1?i+1:1+rnd(TRICKS-1);for(i=SLOTS-1;i;i--){u8 t=plan[k=rnd(i+1)];plan[k]=plan[i];plan[i]=t;}}
+static void code_line(void){static char t[24];static const char sign[TRICKS+1]="-SVKHM";u8 i;const char *p="TRAT ";s16 k=0;if(!built){line(1,"PLYN: PALBA NEBO NAHORU",7);return;}while(*p)t[k++]=*p++;digits(plan_shape,2,0);t[k++]=num[0];t[k++]=num[1];t[k++]=' ';for(i=0;i<SLOTS;i++)t[k++]=sign[plan[i]];t[k]=0;line(1,t,7);}
 static void evening(void){
- u16 n;u8 i,old=16;best=0xffff;
- for(;;){state=9;playing=1;engine(0);brake(0);lineup(1);driver=1;empty(0);line(1,"PLYN: PALBA NEBO NAHORU",7);say("PALBA = START",11,0xffff);wait=0;
-  for(;;){n=elapsed();while(n--){u8 s=sticks();hold++;wait++;for(i=0;i<CARS;i++)computer(i);settle();if(s&16&&!(old&16)){old=s;goto go;}old=s;}if(wait>900){wait=0;driver=driver==3?0:driver+1;}picture(1);probe();}
-  go:effect_(1);race();old=16;}
+ static const char *const items[5]={"< ZAVOD >","< GARAZ >","< NAHODNA TRAT >","< EDITOR >","< PARADNI TRAT >"};
+ u16 n;u8 i,old=16,item=0;best=0xffff;
+ for(;;){state=9;playing=2;engine(0);brake(0);lineup(1);driver=1;code_line();say(items[item],11,0xffff);wait=0;old=16;
+  for(;;){n=elapsed();while(n--){u8 s=sticks(),d=s&~old;old=s;hold++;wait++;for(i=0;i<CARS;i++)computer(i);settle();if(d&8)item=item==4?0:item+1;if(d&4)item=item?item-1:4;if(d&12){say(items[item],11,0xffff);effect_(0);}if(d&16)goto go;}if(wait>900){wait=0;driver=driver==CARS-1?0:driver+1;}picture(1);probe();}
+  go:effect_(1);if(item==1){state=8;garage();item=0;continue;}
+  if(item==2){any_track();state=7;}if(item==3){state=7;probe();editor();}if(item==2||item==3){probe();construct();best=0xffff;}if(item==4&&built){progress(1);show_track();load_track();built=0;best=0xffff;}
+  race();item=0;}
 }
 /* every machine calls this once the card answers */
 static void card_ready(void){
  u8 i;ready();B(0x21);B(8);W(WIDE/2);W(HORIZON);W(FOCAL);W(160);for(i=0;i<MATERIALS;i++){ready();B(2);B(6);B(materials[i][0]);B(materials[i][1]!=materials[i][2]);B(materials[i][1]);B(materials[i][2]);B(1);B(0);}
- whole(1,2,TRACK_SIZE,track);whole(2,LOGO_WIDE,40,logo);for(i=0;i<STRIPS;i++)upload(3+i,strips[i].wide*2,strips[i].high);
+ load_track();whole(2,LOGO_WIDE,40,logo);for(i=0;i<STRIPS;i++)upload(3+i,strips[i].wide*2,strips[i].high);
 }
