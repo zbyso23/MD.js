@@ -299,6 +299,21 @@ Pravidla běží 50krát za sekundu. Na Dreamu se proto auta kreslí i mezi dvě
 
 Pravidla běží všude padesátkrát za sekundu.
 
+#### 8 bitů (G3P V1)
+
+`demo/boxer8/` je tatáž liga pro C64, Atari XE a ZX Spectrum 48K: `node build.cjs [c64|xe|zx]`, potřebuje cc65 a sdcc. Assembler si bere ze STINY a při sestavení ho upraví (`parts.cjs`).
+
+- **V kartě** leží 87 póz po jedenácti kostech, dvě těla a čtyři hlavy (814 trojúhelníků), ring, tělocvična, řady barev i hotové panely. Procesor posílá na postavu jen pohled a dvojice `CALL` pro kosti. Celkem 57 KB z karty.
+- **Pravidla** (`rules8.h`) běží 25krát za sekundu v bajtech. Síť ze 16 bitů je předem vyčíslená pro třicet situací, devět vah se dál učí v zápase.
+- **V zápase** jsou přes obraz jen dva tenké proužky, čas až posledních deset sekund.
+- **Replay** po K.O. vychází ze zálohy stavu a sticků od té doby.
+- **C64** má jeden zabalený PRG (`crunch.cjs`, `c64first.s`). XE plní kartu už při nahrávání.
+- **ZX:** nahrávací obraz počítá `loading.cjs` (koule a kapsle, paprsky, rozptyl), `intro.s` ho kreslí od středu černobíle a pak zvenčí barví. Text drží v buňkách 8 × 8.
+
+| | C64 | Atari XE | ZX Spectrum |
+|---|---:|---:|---:|
+| Obrázků za sekundu v zápase, 3. osoba | 12 | 20 | 21 |
+
 ### Ověřit na skutečné Amize
 
 AUTOCONFIG a časování sběrnice podle A500/A2000 Technical Reference Manual, předávání sběrnice mezi 68000 a kartou, skutečná propustnost do chip RAM při zapnutém obrazu, chování vedle jiných zařízení na bočním konektoru a napájení.
