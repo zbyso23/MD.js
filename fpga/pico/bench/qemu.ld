@@ -1,0 +1,1 @@
+SECTIONS{ . = BASE; .text : {KEEP(*(.vectors)) *(.text* .rodata* .ARM.*)} .init_array : {KEEP(*(.init*)) KEEP(*(.fini*))} . = ALIGN(8); .data : {*(.data*)} . = ALIGN(8); __bss_start__ = .; .bss (NOLOAD) : {*(.bss* COMMON)} . = ALIGN(8); __bss_end__ = .; end = .; _estack = TOP; }
