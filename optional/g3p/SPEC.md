@@ -278,15 +278,15 @@ Pravidla běží 50krát za sekundu. Na Dreamu se proto auta kreslí i mezi dvě
 
 ### RACE SUB-87
 
-`demo/sub87/` je střílečka pro 7800 Dream (cartridge 512 KB) a Amigu 500 (disketa, 1 MB). Sestaví ji `node build.cjs`. Hotové jsou tři mise z pěti.
+`demo/sub87/` je střílečka pro 7800 Dream (cartridge 512 KB) a Amigu 500 (disketa, 1 MB). Sestaví ji `node build.cjs`. Hotové jsou čtyři mise z pěti.
 
 - `maps.cjs`: mapy všech pěti misí jako data a výpočet, že se dají proplout. `plan.cjs` je nakreslí.
 - `game.h`, `view.h`: pravidla a obraz, společné pro oba stroje, 50 kroků za sekundu. `dream.c` a `amiga.c` mají kartu, obraz a zvuk.
 - **Skála** se počítá po sloupcích 16 bodů a čeká v kartě ve 22 assetech dokola. Posun obrazu tak nic nekopíruje.
 - `art.cjs`: barvy, sprity, pozadí a povrch skal jako funkce bodu. `models.cjs`: ponorka, nepřátelé a věž, dohromady kolem 660 trojúhelníků.
-- `music.cjs`: takt trvá 80 kroků hry. První boss se otevírá v druhé půlce každých čtyř taktů své hudby, druhý, když se zastaví obě turbíny. Drakovi jde rozbít jen svítící článek venku z trubky. Dráhu počítá jen hlava, články čtou, kudy proplula.
+- `music.cjs`: takt trvá 80 kroků hry. První boss se otevírá v druhé půlce každých čtyř taktů své hudby, druhý, když se zastaví obě turbíny. Drakovi jde rozbít jen svítící článek venku z trubky. Dráhu počítá jen hlava, články čtou, kudy proplula. Ďas s lucernou drží odstup od ponorky, a tak se dá nalákat nad erupci, která mu rozbije krunýř.
 - `sound.cjs`: spočítané efekty, hlas je espeak-ng.
-- **Scény:** v kartě je vždy jen to, co potřebuje titulní obrazovka nebo právě hraná mise. Při změně se assety zahodí a nahrají znovu.
+- **Scény:** v kartě je vždy jen to, co potřebuje titulní obrazovka nebo právě hraná mise. Při změně se assety zahodí a nahrají znovu. Na Amize jsou obrázky zabalené, rozbalí se až při nahrávání do karty (asi vteřina).
 - **Zbraně** se otevírají po misích: druhá přidá odrazový laser, třetí laser, nejvyšší úrovně přijdou od čtvrté.
 - V menu třikrát nahoru a třikrát dolů přidá řádek s cheaty a výběr mise.
 

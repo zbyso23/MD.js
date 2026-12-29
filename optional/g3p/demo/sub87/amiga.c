@@ -65,7 +65,9 @@ static void finish(u8 flash){paint[next]=flash?palettes_flash[colours_]:palettes
 static u16 elapsed(void){static u16 last;u16 n;while(ticks==last);n=ticks-last;last=ticks;return n>5?5:n;}
 static void note(s16 y,const char *s){s16 n=0,x,r;while(s[n])n++;for(x=20-(n>>1);*s;s++,x++)for(r=0;r<8;r++)((u8*)VIEW0)[mul(y+r,40)+x]=font8[((*s-32)<<3)+r];}
 static u8 sticks(void){return stick[0];}
-static void load_sheet(const struct sheet *s){u16 at=0,size=((s->w+1)>>1)*s->h;upload(s->id,s->w,s->h);while(at<size){u16 n=size-at>240?240:size-at;part(s->id,at,pictures+s->at+at,n);at+=n;}}
+/* pictures are packed as in ../boxer8/crunch.cjs, unpacked whole and then sent */
+static u8 room_[BIGGEST] __attribute__((aligned(4)));
+static void load_sheet(const struct sheet *s){const u8 *p=pictures+s->at,*r;u8 *d=room_,c;s16 n;while((c=*p++)){if(c<128){n=c;do *d++=*p++;while(--n);}else{n=(c&63)+2;r=d-*p++;if(c&64)r-=(u16)*p++<<8;do *d++=*r++;while(--n);}}whole(s->id,s->w,s->h,room_);}
 #define PROBE 0x110
 #define WIDE_ 1
 #define WIDE 320

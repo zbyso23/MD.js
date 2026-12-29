@@ -1,7 +1,7 @@
 'use strict';
 /* RACE SUB-87: music. A song is a row of bars of sixteen steps, a step is a fiftieth of a second five times, so a bar lasts 80 steps of the game: the keepers open by it. Voices: lead, arpeggio, bass, drums. GPL-3.0-only. */
 const N=v=>({C:0,'C#':1,D:2,'D#':3,E:4,F:5,'F#':6,G:7,'G#':8,A:9,'A#':10,B:11})[v.slice(0,-1)]+12*v.slice(-1)+1;
-const CH={Em:[4,7,11],Am:[9,0,4],Bm:[11,2,6],C:[0,4,7],D:[2,6,9],G:[7,11,2],B:[11,3,6],F:[5,9,0],Dm:[2,5,9],E:[4,8,11],Fd:[5,8,11],Cm:[0,3,7],As:[10,2,5],Gs:[8,0,3],A:[9,1,4]};
+const CH={Em:[4,7,11],Am:[9,0,4],Bm:[11,2,6],C:[0,4,7],D:[2,6,9],G:[7,11,2],B:[11,3,6],F:[5,9,0],Dm:[2,5,9],E:[4,8,11],Fd:[5,8,11],Cm:[0,3,7],As:[10,2,5],Gs:[8,0,3],A:[9,1,4],Fs:[6,10,1],Gm_:[8,11,3],Ds:[3,7,10]};
 const line=s=>{const v=s.trim().split(/\s+/).map(t=>t==='-'?0:t==='.'?255:N(t));if(v.length!==16)throw new Error('takt '+v.length+': '+s);return v;};
 /* arp: which tone of the chord in which octave; bass: distance from the root, x is silence; drums: k kick, s snare, h hat, o open hat */
 const ARP={run:'0123210123212321',up:'0120120120120121',pulse:'0-1-2-1-0-1-2-3-',wide:'0---1---2---3---',stab:'0-00-0--0-00-0-0',none:'----------------'},BASS={gallop:'0-000-000-000-7c',eight:'0-0-0-0-0-0-7-c-',drive:'00c000c000c07ac0',long:'0.......0...7...',hunt:'0--0--0-1--1--0-',pound:'0-0-c-0-0-0-c-7-'},DRUM={race:'k-h-s-h-k-k-s-ho',fast:'k-hks-h-k-hks-hs',half:'k-------s-----h-',hunt:'k--k--h-s--k--h-',open:'k-s-k-s-k-s-kssss'.slice(0,16),none:'----------------'};
@@ -26,6 +26,12 @@ const R_='- - - - - - - - - - - - - - - -',S={};
 /* the dragon: E phrygian dominant, the tail whips in thirty-seconds */
 {const A=['E5 . F5 . G#5 . F5 E5 F5 . E5 . D5 . B4 .','E5 . F5 . G#5 . A5 B5 C6 . B5 . A5 . G#5 .','A5 . G#5 . F5 . E5 F5 G#5 . F5 . E5 . D5 .','F5 E5 D5 C5 B4 . C5 . D5 . F5 . E5 . . .'],B2=['B5 . . C6 B5 . A5 . G#5 . . A5 G#5 . F5 .','C6 . . D6 C6 . B5 . A5 . . B5 A5 . G5 .','B5 . . . E6 . . . D6 . C6 . B5 . A5 .','G#5 A5 G#5 F5 E5 F5 E5 D5 E5 . . . E6 . . .'],c=['E','Fd','Am','E'],d=['E','F','Am','E'];
  S.BOSS3=[...c.map((q,i)=>bar(q,A[i],'none','drive','fast')),...c.map((q,i)=>bar(q,A[i],'pulse','gallop','race')),...d.map((q,i)=>bar(q,B2[i],'run','drive','fast')),...d.map((q,i)=>bar(q,B2[i],'up','pound','fast'))];}
-const list=['TITLE','HARBOUR','GRAVEYARD','PIPEWORKS','BOSS1','BOSS2','BOSS3'];
+/* the smokers: drums of the deep in B minor, embers above them */
+{const A=['B4 . . . - - F#4 - B4 . D5 . C#5 . . .','A4 . . . - - E4 - A4 . C#5 . B4 . . .','G4 . . . - - D5 - G5 . F#5 . D5 . . .','F#4 . . . A#4 . . . C#5 . . . F#5 . E5 .'],B2=['D5 - D5 F#5 . D5 - B4 F#5 . . E5 . D5 C#5 .','E5 - E5 G5 . E5 - C#5 G5 . . F#5 . E5 D5 .','F#5 - F#5 B5 . F#5 - D5 B5 . . A5 . G5 F#5 .','F#5 . . C#6 . . A#5 . F#5 . . E5 . . C#5 .'],c=['Bm','A','G','Fs'],d=['Bm','Em','Bm','Fs'];
+ S.SMOKERS=[...c.map((q,i)=>bar(q,R_,'none','hunt',i<2?'half':'hunt')),...c.map((q,i)=>bar(q,A[i],'wide','hunt','hunt')),...c.map((q,i)=>bar(q,A[i],'pulse','drive','race')),...d.map((q,i)=>bar(q,B2[i],'run','drive','race')),...d.map((q,i)=>bar(q,B2[i],'up','gallop','fast')),...c.map((q,i)=>bar(q,['B5 . . . . . . . F#5 . . . . . . .','A5 . . . . . . . E5 . . . . . . .','G5 . . . . . . . D5 . . . . . . .','F#5 . . . . . . . - - F#4 A#4 C#5 E5 F#5 A#5'][i],'wide','pound','half'))];}
+/* LANTERN: a lullaby that bites, G sharp minor against D */
+{const A=['G#5 . . . D#5 . . . B4 . . . D#5 . . .','G5 . . . D5 . . . A#4 . . . D5 . . .','G#5 - G5 - G#5 - B5 - D#6 . . . B5 . . .','D6 . A#5 . G5 . D5 . A#4 - - - G5 . F#5 .'],B2=['G#5 G#5 - B5 - G#5 - D#5 F#5 . E5 . D#5 . B4 .','E5 E5 - G#5 - E5 - B4 D#5 . C#5 . B4 . G#4 .','F#5 F#5 - A#5 - F#5 - C#5 E5 . D#5 . C#5 . A#4 .','D#5 . G5 . A#5 . D#6 . G6 . D#6 . A#5 . G5 .'],c=['Gm_','G','Gm_','D'],d=['Gm_','E','Fs','Ds'];
+ S.BOSS4=[...c.map((q,i)=>bar(q,A[i],'none','hunt','hunt')),...c.map((q,i)=>bar(q,A[i],'wide','drive','race')),...d.map((q,i)=>bar(q,B2[i],'pulse','drive','fast')),...d.map((q,i)=>bar(q,B2[i],'run','pound','fast'))];}
+const list=['TITLE','HARBOUR','GRAVEYARD','PIPEWORKS','SMOKERS','BOSS1','BOSS2','BOSS3','BOSS4'];
 module.exports={songs:list.map(n=>({name:n,steps:S[n].flat()})),N};
 if(require.main===module)for(const s of module.exports.songs)console.log(s.name,s.steps.length/16,'taktů');

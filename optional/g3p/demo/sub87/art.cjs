@@ -8,7 +8,8 @@ const rgb=i=>[COLOURS[i]&255,COLOURS[i]>>8&255,COLOURS[i]>>16&255],far_=(a,b)=>{
 const FIXED={9:[50,58,84],10:[122,138,166],11:[246,250,255],13:[218,40,40],14:[255,198,52],15:[70,230,240]};
 const WATER=[{1:[8,34,70],2:[16,78,118],3:[70,156,178],5:[46,38,46],6:[108,90,74],7:[186,164,120]},
  {1:[10,40,40],2:[22,90,74],3:[112,176,122],5:[56,32,30],6:[136,74,48],7:[222,142,84]},
- {1:[44,30,18],2:[112,74,28],3:[214,158,70],5:[44,42,54],6:[98,98,112],7:[186,184,178]}];
+ {1:[44,30,18],2:[112,74,28],3:[214,158,70],5:[44,42,54],6:[98,98,112],7:[186,184,178]},
+ {1:[24,18,52],2:[74,40,92],3:[178,96,118],5:[34,26,38],6:[88,64,74],7:[176,128,120]}];
 const palettes=WATER.map(w=>{const c={...w,...FIXED};return {dream:table(16,i=>c[i]?nearest(c[i]):0),amiga:table(16,i=>c[i]?c[i].reduce((a,v)=>a<<4|Math.round(v/17),0):0)};});
 /* ---- dots */
 const B8=table(64,i=>{let v=0,x=i&7,y=i>>3;for(let b=0;b<3;b++){v=v<<2|((x^y)&1)<<1|y&1;x>>=1;y>>=1;}return v;}).map((_,i)=>{const M=[[0,32,8,40,2,34,10,42],[48,16,56,24,50,18,58,26],[12,44,4,36,14,46,6,38],[60,28,52,20,62,30,54,22],[3,35,11,43,1,33,9,41],[51,19,59,27,49,17,57,25],[15,47,7,39,13,45,5,37],[63,31,55,23,61,29,53,21]];return M[i>>3][i&7]/64;});
@@ -83,6 +84,14 @@ const works=(x,y,X,Y)=>{const h=96-y,u=((x%320)+320)%320,pipe=(v,r)=>{const e=Ma
  for(const px of [150,186,300,4])if(h<84){const p=pipe(u-px,4);if(h%22<3&&Math.abs(u-px)<6)return u<px?2:0;if(p!==null)return p;}
  if(Math.hypot(u-168,h-48)<8.5){const d=Math.hypot(u-168,h-48),a=Math.atan2(h-48,u-168);return d>6.5||Math.abs(Math.sin(a*2))<.25?13:null;}
  return h<7?(h>5.6?2:0):null;};middle.push(works);
+/* the black smokers: no light from above, a glow from the bottom; chimneys with smoke and veins of fire */
+back.push((x,y,X,Y)=>{const d=y/176,w=wrap(q=>Math.sin(q*3+y*.03)+.6*Math.sin(q*5-y*.045+1)+.4*Math.sin(q*9+y*.02),x)/2,plume=clamp(w-.25)*(.35+d*.35);return pick(R.water,clamp(.1+d*d*.46+plume*.55),X,Y);});
+const CHIMNEYS=[[34,46,17],[84,70,22],[132,38,14],[190,62,20],[238,80,24],[290,44,16]];
+const smokers=(x,y,X,Y)=>{const h=96-y,u=((x%320)+320)%320;
+ for(const [c,t,r] of CHIMNEYS){let v=u-c;if(v>160)v-=320;if(v<-160)v+=320;const lean=Math.sin(h*.07+c)*2.6,w=r*(.34+.66*(1-Math.min(1,h/t))**1.5)+Math.sin(h*.55+c)*1.1+Math.sin(h*.21+c*3)*1.4;v-=lean;
+  if(h<t){if(Math.abs(v)<w){const vein=Math.abs(v-Math.sin(h*.33+c)*w*.42);if(vein<.75&&h<t*.8&&hash(Math.floor(h/5),c)>.3)return vein<.35?14:13;if(h>t-2)return 14;return v<-w*.62?2:pick([1,0,0],clamp((v/w+1)*.5),X,Y);}}
+  else if(h<t+34){const k=(h-t)/34,q=r*.36+k*10,s=v-Math.sin(h*.19+c)*k*6;if(Math.abs(s)<q){const n=fog(s*.16+c,h*.13);if(n>.34+k*.3)return k<.05?13:pick([0,1],n*.8,X,Y);}}}
+ const hill=9+3*Math.sin(x*TAU/320*2)+3*Math.sin(x*TAU/320*9+2);if(h<hill)return h>hill-1.2?13:pick([1,0],1-h/hill*.6,X,Y);return null;};middle.push(smokers);
 /* the dragon: rings of plates, smaller to the tail */
 for(const [i,r] of [13,12,10,7.5].entries())sprite('SCALE'+i,r*2+3&~1,r*2+1|0,(x,y,X,Y)=>{const v=ball(x,y,r,0,{shine:16});if(v===null)return null;const d=Math.hypot(x,y)/r,a=Math.atan2(y,x);if(Math.abs(d-.62)<.07)return 0;if(d>.62&&Math.abs(Math.sin(a*4))<.16)return 0;return pick(d<.55?[9,15,15,11]:[0,9,10,15,11],v*1.05+.06,X,Y);},2);
 /* ---- rock: 64 x 64 heights and a table from (distance from the surface, height) to a colour */

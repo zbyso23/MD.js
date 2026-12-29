@@ -46,12 +46,20 @@ put3('SKULL',o=>{loft(o,[{x:-1.9,r:1.2,z:1.25},{x:-.6,r:1.5,z:1.55,cy:-.15},{x:.
  plate(o,[[-.2,-1.5,0],[-1.6,-2.9,0],[-1.5,-1.3,0]],'red');});
 put3('JAW',o=>{loft(o,[{x:-.8,r:.35,z:.9,cy:.2},{x:.6,r:.4,z:.85,cy:.25},{x:2.7,r:.2,z:.45,cy:.1}],6,'steel',.5);for(const s of [-1,1])for(const x of [1.3,2.2])tri(o,[x,0,s*.5],[x+.35,0,s*.45],[x+.2,-.5,s*.45],[x,0,0],'hull');});
 put3('PIPE',o=>{const n=8,ring=(y0,r0,y1,r1,m)=>{const p=(y,r,i)=>[Math.cos((i+.5)/n*2*Math.PI)*r,y,Math.sin((i+.5)/n*2*Math.PI)*r];for(let i=0;i<n;i++){const c=[0,(y0+y1)/2,0];tri(o,p(y0,r0,i),p(y0,r0,i+1),p(y1,r1,i+1),c,m);tri(o,p(y0,r0,i),p(y1,r1,i+1),p(y1,r1,i),c,m);}};ring(3,2,-.4,2,'steel');ring(-.4,2.5,-1.2,2.5,'gold');});}
+/* LANTERN, a deep sea angler that looks to the left. Its shell is the row of rock: when it bursts the row turns to fire */
+const LANTERN={};{const put4=(n,f)=>{const o=[];f(o);LANTERN[n]=o;};
+put4('FISH',o=>{loft(o,[{x:-3.9,r:1.5,z:1.9,cy:-.75},{x:-2.6,r:2.45,z:2.6,cy:-.35},{x:-.4,r:2.95,z:2.7},{x:1.9,r:2.2,z:1.9,cy:.05},{x:3.7,r:1.05,z:.9,cy:.05},{x:4.9,r:.55,z:.4}],9,(k,i)=>k===4?'dark':'rock',.25);
+ for(const s of [-1,1]){loft(o,[{x:-3.5,r:.12,z:.12,cy:-1.75,cz:s*1.45},{x:-3.05,r:.6,z:.5,cy:-1.7,cz:s*1.55},{x:-2.4,r:.2,z:.2,cy:-1.6,cz:s*1.6}],5,'glow');plate(o,[[.1,.6,s*2.5],[2.2,1.5,s*4],[2.4,.3,s*3.6],[1.3,-.1,s*2.2]],'red');}
+ for(let i=0;i<5;i++){const x=-1.7+i*1.15,y=-2.75+Math.abs(i-1)*.36;plate(o,[[x-.35,y+.35,0],[x+.45,y-1.15,0],[x+.75,y+.4,0]],'gold');}
+ plate(o,[[4.5,0,0],[6.9,-2.3,0],[6.2,0,0]],'red');plate(o,[[4.5,0,0],[6.2,0,0],[6.9,2.2,0]],'red');
+ for(let i=0;i<7;i++){const a=(i+.5)/7*Math.PI,z=Math.cos(a)*1.75,q=-.65-Math.sin(a)*.35;tri(o,[-3.95,q,z-.24],[-3.95,q,z+.24],[-4.15,q+1.05,z*.95],[-3,q+.3,z],'hull');}});
+put4('CHIN',o=>{loft(o,[{x:.2,r:.5,z:2.2,cy:.2},{x:-1.6,r:.75,z:2.15,cy:.1},{x:-3.1,r:.45,z:1.5,cy:-.15},{x:-3.7,r:.15,z:.7,cy:-.25}],7,k=>k===2?'dark':'rock',.5);for(let i=0;i<6;i++){const a=(i+.5)/6*Math.PI,z=Math.cos(a)*1.5,x=-2.4-Math.sin(a)*1.2;tri(o,[x,-.3,z-.22],[x,-.3,z+.22],[x-.05,-1.35,z*.95],[x+.8,-.3,z],'hull');}});}
 const packets=(l)=>l.flatMap(t=>[0x28,22,...t.p.flatMap(v=>v.flatMap(c=>w16(c*256))),mat(t.m),...t.n.map(v=>Math.round(v*127)&255)]);
 const parts=[],blob=[];for(const n in MODELS){const q=packets(MODELS[n]);parts.push([n,blob.length,q.length]);blob.push(...q);}
-const KEEPER=[],keepers=[TITAN,DRAGON].map(M=>{const all=[];for(const n in M){const q=packets(M[n]);KEEPER.push([n,all.length,q.length]);all.push(...q);}return all;}),keeper=keepers[0];
+const KEEPER=[],keepers=[TITAN,DRAGON,LANTERN].map(M=>{const all=[];for(const n in M){const q=packets(M[n]);KEEPER.push([n,all.length,q.length]);all.push(...q);}return all;}),keeper=keepers[0];
 const materials=[];NAMES.forEach((n,r)=>ROW[n].forEach((c,i)=>{const [a,b]=Array.isArray(c)?c:[c,c];materials.push([r*8+i,a===b?0:1,a,b,1,0]);}));const FLAT=128;for(let i=0;i<16;i++)materials.push([FLAT+i,0,i,i,1,0]);
 const MIX={DIM:[0,9],HEAT:[13,14],BEAM:[15,11],WARN:[0,13],SEA:[1,2]};Object.entries(MIX).forEach(([,[a,b]],i)=>materials.push([FLAT+16+i,1,a,b,1,0]));
 /* the rival is the same boat in other colours: three rows for the time he is drawn */
 const DRESS=[['hull','night'],['red','gold'],['glass','red']].map(([to,from])=>ROW[from].map((c,i)=>{const [a,b]=Array.isArray(c)?c:[c,c],[d,e]=Array.isArray(ROW[to][i])?ROW[to][i]:[ROW[to][i],ROW[to][i]];return [mat(to)+i,a,b,d,e];})).flat();
-module.exports={KEEPER,keepers,DRESS,parts,blob,materials,FLAT,MIX,MODELS};
+module.exports={NAMES,KEEPER,keepers,DRESS,parts,blob,materials,FLAT,MIX,MODELS};
 if(require.main===module)console.log(parts.map(p=>p[0]+' '+p[2]/24).join(', '),'celkem',blob.length,materials.length,'TITAN',KEEPER.map(p=>p[0]+' '+p[2]/24).join(' '),keepers.map(k=>k.length).join(' '));
