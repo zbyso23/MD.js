@@ -278,7 +278,7 @@ Pravidla běží 50krát za sekundu. Na Dreamu se proto auta kreslí i mezi dvě
 
 ### BOXER LEAGUE
 
-`demo/boxer/` je boxerská liga pro 7800 Dream, cartridge 512 KB. Sestaví ji `node build.cjs`.
+`demo/boxer/` je boxerská liga pro 7800 Dream (cartridge 512 KB), ST, STE a Amigu 500 (disketa, 1 MB RAM). Sestaví ji `node build.cjs`. Hra je v angličtině. Stroje mají jen `dream.c`, `st.c` a `amiga.c` s kartou, obrazem a zvukem.
 
 - `rules.h`: pravidla a síť soupeřů, čisté céčko bez stroje a bez desetinných čísel. Stejné sticky dají vždy stejný zápas, takže **replay** je jen záznam sticků a kamery můžou být jiné. Totéž céčko se překládá i na PC.
 - `train.c`: trénink sítě. 11 vstupů (náskok v energii a výdrži, únava, vzdálenost, co soupeř právě dělá), 12 výstupů (pět úderů, kryt, tři úhyby, pohyb), 132 osmibitových vah v `brain.json`. Vznikly výběrem z tisíců zápasů proti sobě, starším verzím a lidem s jedním zvykem.
@@ -289,7 +289,15 @@ Pravidla běží 50krát za sekundu. Na Dreamu se proto auta kreslí i mezi dvě
 - `sound.cjs`: vzorky pro ADPCM. POKEY hrají v menu hudbu a v hale šum publika.
 - Blesky při vyhlášení jsou nejvýš třikrát za sekundu, a to jen zesvětlením palety.
 
-V emulátoru 34 až 48 obrázků za sekundu, pravidla běží padesátkrát.
+- **ST** přehrává vzorky hlasitostí třetího hlasu YM2149 z časovače A, 6 269krát za sekundu. STE má DMA, Amiga Paulu a dva hlasy pro halu nebo hudbu.
+- **Kosti** se řadí podle pořadí z minulého obrazu, takže řazení skoro nic nestojí. Na Amize je adresa karty pořád v registru `a5`.
+- Kódy platí na všech strojích.
+
+| | 7800 Dream | ST a STE | Amiga 500 |
+|---|---:|---:|---:|
+| Obrázků za sekundu v zápase, 3. osoba | 34 až 40 | 20 | 24 |
+
+Pravidla běží všude padesátkrát za sekundu.
 
 ### Ověřit na skutečné Amize
 

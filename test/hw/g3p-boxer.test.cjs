@@ -1,5 +1,5 @@
 'use strict';
-/* BOXER LEAGUE on the Atari 7800 Dream: menus, the gym, whole bouts in every view, the replay, codes, the winner. GPL-3.0-only. */
+/* BOXER LEAGUE on the Atari 7800 Dream, ST, STE and Amiga 500: menus, the gym, whole bouts in every view, the replay, codes, the winner. GPL-3.0-only. */
 const test=require('node:test'),assert=require('node:assert/strict'),zlib=require('node:zlib'),path=require('node:path');
 const O=path.join(__dirname,'../../optional/'),{Atari7800,Cart7800}=require(O+'a7800/A7800-Machine.js'),{Dream}=require(O+'a7800/Dream.js'),State=require(O+'m68k/Machine-State.js'),{M}=require(O+'g3p/demo/boxer/moves.cjs');
 const rom=new Uint8Array(zlib.gunzipSync(Buffer.from(require(O+'g3p/G3P-Boxer-Dream.js'),'base64'))),TITLE=0,SELECT=1,LADDER=2,GYM=3,VERSUS=4,BOUT=5,CORNER=6,WINNER=7,REPLAY=8,CODE=9,ENTER=10,DEMO=12;
@@ -36,4 +36,19 @@ test('the code brings the boxer back, a wrong one is refused; snapshot; demonstr
  const good=write(code);assert.equal(good.p(0),LADDER);assert.deepEqual([11,12,13,14].map(good.p),stat);assert.equal(good.p(7),10);const bad=[...code];bad[5]=(bad[5]+1)&31;assert.equal(write(bad).p(0),ENTER,'one wrong letter');
  const d=start();d.run(120);d.tap(2);d.tap(128,60);assert.equal(d.p(0),DEMO);d.run(900);assert.ok(d.p(3)<255);d.tap(128,30);assert.equal(d.p(0),TITLE);
  const x=start(false);x.run(150);assert.ok(!x.d.running);assert.ok(new Set(x.m.pixels).size>=3,'the message');
+});
+/* ---- the same game on the other machines */
+const fs=require('node:fs'),un=f=>new Uint8Array(zlib.gunzipSync(Buffer.concat([...fs.readFileSync(O+f,'utf8').matchAll(/'([A-Za-z0-9+/=]{1000,})'/g)].map(m=>Buffer.from(m[1],'base64')))));
+const st=ste=>g3p=>{const {STMachine}=require(O+'atari/ST-Machine.js'),m=new STMachine({rom:un(ste?'atari/EmuTOS-256.js':'atari/EmuTOS-192.js'),ste,ram:1024,g3p});m.insert(0,un('g3p/G3P-Boxer-ST.js'),'B.ST');return m;},amiga=g3p=>{const {AmigaMachine}=require(O+'amiga/Amiga-Machine.js'),m=new AmigaMachine({rom:un('amiga/AROS-ROM.js'),ram:1024,g3p});m.insert(0,un('g3p/G3P-Boxer-Amiga.js'),'B.ADF');return m;};
+const OTHERS={ST:{make:st(false),ram:m=>m.ram,at:0x600,roms:['atari/EmuTOS-192.js'],view:0,fps:18},STE:{make:st(true),ram:m=>m.ram,at:0x600,roms:['atari/EmuTOS-256.js'],view:1,fps:18},Amiga:{make:amiga,ram:m=>m.chip,at:0x110,roms:['amiga/AROS-ROM.js'],view:2,fps:20}};
+function begin(k){const m=k.make(true),g=m.g3p,p=i=>k.ram(m)[k.at+i],loud={v:0};const run=(n,f)=>{for(let i=0;i<n;i++){m.runFrame();for(const c of m.takeAudio())for(const v of c)loud.v=Math.max(loud.v,Math.abs(v));assert.equal(g.code,0);assert.ok(!m.cpu.halted);if(f&&f(i))return i;}return n;},tap=(j,n=14)=>{m.joystick(1,j);run(6);m.joystick(1,0);run(n);},until=(f,n=3000)=>{assert.ok(run(n,f)<n,'waiting, state '+p(0));};until(()=>g.stats.frames>5&&p(7)===10);run(60);return {m,d:{g3p:g},p,run,tap,until,loud};}
+for(const [name,k] of Object.entries(OTHERS))test('BOXER LEAGUE '+name+': the gym, a code, a bout, sound, pictures, the same bout again in the replay, snapshot, without the card',()=>{
+ const q=begin(k);q.tap(128,40);assert.equal(q.p(0),SELECT);q.tap(4,30);q.tap(1);q.tap(128,30);assert.equal(q.p(0),LADDER);const stat=[11,12,13,14].map(q.p);q.tap(2);q.tap(128,30);assert.equal(q.p(0),CODE);const code=[...Array(27).keys()].map(i=>q.p(32+i));
+ /* a boxer from this machine goes on with the cartridge of the 7800 */
+ const e=start();e.run(120);e.tap(2);e.tap(2);e.tap(128,30);assert.equal(e.p(0),ENTER);code.forEach(n=>{for(let i=0;i<Math.min(n,32-n);i++)e.tap(n<=16?1:2,3);e.tap(128,6);});e.run(40);assert.equal(e.p(0),LADDER);assert.deepEqual([11,12,13,14].map(e.p),stat);
+ q.tap(128,30);assert.equal(q.p(0),LADDER);q.tap(128,60);assert.equal(q.p(0),GYM);for(let i=0;i<3;i++)q.tap(8,40);q.tap(2,30);assert.equal(q.p(0),LADDER);q.tap(1);q.tap(128,60);assert.equal(q.p(0),VERSUS);for(let i=0;i<k.view;i++)q.tap(8,30);q.tap(128,20);assert.equal(q.p(0),BOUT);
+ const roms=k.roms.map(un),s=JSON.parse(JSON.stringify(State.save(q.m,{roms}))),c=k.make(true);State.load(c,s,{roms});for(const m of [q.m,c]){m.joystick(1,128);for(let i=0;i<30;i++){m.runFrame();m.takeAudio();}}assert.deepEqual(c.pixels,q.m.pixels);
+ let f=q.d.g3p.stats.frames;q.loud.v=0;const mine=new Set(),n=boxer(q,7,()=>mine.add(q.p(5))),fps=(q.d.g3p.stats.frames-f)/n*50;assert.ok([2,3,4,5,6].every(m=>mine.has(m)));assert.ok(fps>=k.fps,'pictures a second '+fps);assert.ok(q.loud.v>.1&&q.loud.v<=1);
+ const end=[2,3,4,8].map(q.p);q.run(200);q.tap(128,30);q.tap(2);q.tap(2);q.tap(128,20);assert.equal(q.p(0),REPLAY);q.tap(1);let last;q.until(()=>{if(q.p(1)===4)last=[2,3,4,8].map(q.p);return q.p(0)!==REPLAY;},20000);assert.deepEqual(last,end,'the replay ends the same');
+ const x=k.make(false);for(let i=0;i<1300;i++){x.runFrame();x.takeAudio();}assert.ok(!x.cpu.halted);assert.ok(new Set(x.pixels).size>=2,'the message');assert.equal(k.ram(x)[k.at+7]===10&&k.ram(x)[k.at]===0&&k.ram(x)[k.at+11]>0,false);
 });
