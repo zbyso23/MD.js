@@ -7,7 +7,8 @@ const rgb=i=>[COLOURS[i]&255,COLOURS[i]>>8&255,COLOURS[i]>>16&255],far_=(a,b)=>{
 /* 0 black, 4 the key; 1-3 water, 5-7 rock change with the mission */
 const FIXED={9:[50,58,84],10:[122,138,166],11:[246,250,255],13:[218,40,40],14:[255,198,52],15:[70,230,240]};
 const WATER=[{1:[8,34,70],2:[16,78,118],3:[70,156,178],5:[46,38,46],6:[108,90,74],7:[186,164,120]},
- {1:[10,40,40],2:[22,90,74],3:[112,176,122],5:[56,32,30],6:[136,74,48],7:[222,142,84]}];
+ {1:[10,40,40],2:[22,90,74],3:[112,176,122],5:[56,32,30],6:[136,74,48],7:[222,142,84]},
+ {1:[44,30,18],2:[112,74,28],3:[214,158,70],5:[44,42,54],6:[98,98,112],7:[186,184,178]}];
 const palettes=WATER.map(w=>{const c={...w,...FIXED};return {dream:table(16,i=>c[i]?nearest(c[i]):0),amiga:table(16,i=>c[i]?c[i].reduce((a,v)=>a<<4|Math.round(v/17),0):0)};});
 /* ---- dots */
 const B8=table(64,i=>{let v=0,x=i&7,y=i>>3;for(let b=0;b<3;b++){v=v<<2|((x^y)&1)<<1|y&1;x>>=1;y>>=1;}return v;}).map((_,i)=>{const M=[[0,32,8,40,2,34,10,42],[48,16,56,24,50,18,58,26],[12,44,4,36,14,46,6,38],[60,28,52,20,62,30,54,22],[3,35,11,43,1,33,9,41],[51,19,59,27,49,17,57,25],[15,47,7,39,13,45,5,37],[63,31,55,23,61,29,53,21]];return M[i>>3][i&7]/64;});
@@ -74,6 +75,16 @@ const middle=[(x,y,X,Y)=>{ // 96 high, the bottom is the bottom of the picture
  let best=null;for(const [i,b] of town.entries())for(const s of [-320,0,320]){const u=x-b.x-s;if(u<0||u>=b.w)continue;const top=96-14-b.h,v=y-top;if(v<0){if(b.k===1&&Math.abs(u-b.w/2)<1.2&&v>-14)best=1;if(b.k===2&&u<3&&v>-6)best=1;continue;}const e=u<2||v<2?2:0,wx=Math.floor(u/5),wy=Math.floor(v/7),lit=hash(wx+i*13,wy+i*7);if(b.k===3&&v<b.w*.25&&Math.abs(u-b.w/2)>v*2)continue;best=e?2:u%5>1.5&&u%5<4&&v%7>2&&v%7<5&&u<b.w-2?(lit>.86?14:lit>.74?15:0):1;}
  const hill=96-13-5*Math.sin(x*TAU/320*2+1)-4*Math.sin(x*TAU/320*5);if(y>hill)return y<hill+1.5?2:pick([1,0],clamp((y-hill)/18),X,Y);return best;}];
 middle.push(wreck);
+/* the refinery: oily light in shafts; tanks, pipes and valves behind */
+back.push((x,y,X,Y)=>{const d=y/176,shaft=Math.max(0,wrap(q=>Math.sin(q*4+.6),x))**3*.32+Math.max(0,wrap(q=>Math.sin(q*7+2.4),x))**4*.2;return pick(R.water,clamp(.5-d*.42+shaft*(1.1-d)+.05*wrap(q=>Math.sin(q*3+y*.06),x)),X,Y);});
+const works=(x,y,X,Y)=>{const h=96-y,u=((x%320)+320)%320,pipe=(v,r)=>{const e=Math.abs(v)/r;return e>1?null:v<-r*.55?1:v<-r*.1?2:v<r*.5?1:0;};
+ for(const [a,b,t] of [[18,74,58],[96,132,74],[214,282,50]])if(u>=a&&u<b&&h<t+4*Math.sqrt(Math.max(0,1-((u-(a+b)/2)/((b-a)/2))**2))){const v=(u-a)/(b-a);if(h>t-1.5&&h<t+.5)return 3;if(Math.floor(h)%17===3)return 0;if(a===96&&Math.abs(h-46)<5&&Math.abs(v-.5)<.28)return ((u+h)>>2)&1?14:0;if(u-a>4&&u-a<11&&(u-a<5||u-a>=10||Math.floor(h)%4===0))return 0;return v<.12?2:pick([2,1,1,0],v,X,Y);}
+ for(const [py,r,from,to] of [[66,5,132,214],[34,6,74,96],[30,7,132,214],[84,3,0,320]]){if(u<from||u>=to)continue;const v=(h-py)*-1;if((u-from)%27<3&&Math.abs(v)<r+2)return v<-r?2:v<0?2:0;const p=pipe(v,r);if(p!==null)return p;}
+ for(const px of [150,186,300,4])if(h<84){const p=pipe(u-px,4);if(h%22<3&&Math.abs(u-px)<6)return u<px?2:0;if(p!==null)return p;}
+ if(Math.hypot(u-168,h-48)<8.5){const d=Math.hypot(u-168,h-48),a=Math.atan2(h-48,u-168);return d>6.5||Math.abs(Math.sin(a*2))<.25?13:null;}
+ return h<7?(h>5.6?2:0):null;};middle.push(works);
+/* the dragon: rings of plates, smaller to the tail */
+for(const [i,r] of [13,12,10,7.5].entries())sprite('SCALE'+i,r*2+3&~1,r*2+1|0,(x,y,X,Y)=>{const v=ball(x,y,r,0,{shine:16});if(v===null)return null;const d=Math.hypot(x,y)/r,a=Math.atan2(y,x);if(Math.abs(d-.62)<.07)return 0;if(d>.62&&Math.abs(Math.sin(a*4))<.16)return 0;return pick(d<.55?[9,15,15,11]:[0,9,10,15,11],v*1.05+.06,X,Y);},2);
 /* ---- rock: 64 x 64 heights and a table from (distance from the surface, height) to a colour */
 const seam=(x,y)=>{let a=9,b=9;for(let j=-1;j<=1;j++)for(let i=-1;i<=1;i++){const cx=Math.floor(x/13)+i,cy=Math.floor(y/10.7)+j,mx=(cx%5+5)%5,my=(cy%6+6)%6,px=(cx+.15+.7*hash(mx,my+40))*12.8,py=(cy+.15+.7*hash(mx+9,my))*10.667,d=Math.hypot((x-px)/13,(y-py)/10.7);if(d<a){b=a;a=d;}else if(d<b)b=d;}return b-a;};
 const rockTex=k=>{const o=[];for(let y=0;y<64;y++)for(let x=0;x<64/k;x++){const X=x*k+(k-1)/2,e=seam(X*64/65,y),n=.55*Math.min(1,e*3.2)+.3*fog((X&63)*.16,y*.16)+.12*hash(x,y)+(((X*.3+y*.8)%9)/9)*.06;o.push(clamp(Math.floor(n*8.3),0,7));}return o;};

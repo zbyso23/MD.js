@@ -7,7 +7,7 @@ const F=128,U=1,D=2,L=4,R=8;
 test('RACE SUB-87: every map can be passed',()=>{for(const m of Maps.MISSIONS){const r=Maps.passable(m);assert.ok(r.ok,m.name+' '+r.x);assert.ok(m.tower.length>=3&&m.pod.length>=6);}});
 for(const [name,k] of Object.entries(MACHINES)){
  const start=()=>{const m=k.make(true),g=k.card(m),p=i=>k.ram(m)[k.at+i],loud={v:0},run=n=>{for(let i=0;i<n;i++){m.runFrame();for(const c of m.takeAudio())for(const v of c)loud.v=Math.max(loud.v,Math.abs(v));assert.equal(g.code,0,'the card complains');}},tap=(v,a=6,b=8)=>{m.joystick(1,v);run(a);m.joystick(1,0);run(b);};let n=0;while(!(g.stats.frames>5&&p(23)===0x87)&&n++<3000)run(1);assert.ok(n<2900);run(40);return {m,g,p,run,tap,loud};};
- const cheat=(q,n,mission=0)=>{for(const v of [U,U,U,D,D,D])q.tap(v);assert.equal(q.p(24),1,'the line with cheats');for(let i=0;i<n;i++)q.tap(R);assert.equal(q.p(25),n);q.tap(U);q.tap(U);for(let i=0;i<mission;i++)q.tap(R);q.tap(U);q.tap(F);q.run(30);assert.equal(q.p(0),1);assert.equal(q.p(1),mission);};
+ const cheat=(q,n,mission=0)=>{for(const v of [U,U,U,D,D,D])q.tap(v);assert.equal(q.p(24),1,'the line with cheats');for(let i=0;i<n;i++)q.tap(R);assert.equal(q.p(25),n);q.tap(U);q.tap(U);for(let i=0;i<mission;i++)q.tap(R);q.tap(U);q.tap(F);for(let i=0;i<150&&q.p(0)!==1;i++)q.run(1);assert.equal(q.p(0),1);assert.equal(q.p(1),mission);};
  test('RACE SUB-87 '+name+': guns, the bomb of a loop, pictures, sound, snapshot',()=>{
   const q=start(),{m,g,p,run,tap}=q;for(const v of [U,U,D,D,D])tap(v);assert.equal(p(24),0,'twice up is not enough');for(let i=0;i<3;i++)tap(U);for(let i=0;i<3;i++)tap(D);assert.equal(p(24),1);for(let i=0;i<3;i++)tap(R);tap(U);tap(U);tap(U);tap(F);run(30);assert.equal(p(0),1);assert.deepEqual([6,7,8,9,10,11,26].map(p),[4,4,4,4,4,4,2]);
   let f=g.stats.frames;for(let i=0;i<300;i++){m.joystick(1,i%16<8?F:0);run(1);}const fps=(g.stats.frames-f)/300*k.hz;assert.ok(fps>=k.fps,'pictures a second '+fps);assert.ok(p(18)*256+p(19)>0,'score');assert.ok(q.loud.v>.05&&q.loud.v<=1);
@@ -20,7 +20,11 @@ for(const [name,k] of Object.entries(MACHINES)){
  });
  test('RACE SUB-87 '+name+': TITAN, the bow opens only when both turbines stand still, the end',()=>{
   const q=start(),{m,p,run}=q;cheat(q,2,1);let i=0,hp=0,bad=0,open=0,was=0;while(p(0)===1&&i++<24000){const boss=p(12),y=p(4),want=!boss?88:!p(28)?50:!p(29)?126:88;m.joystick(1,(i%14<6?F:0)|(y<want-3?D:y>want+3?U:0));run(1);if(boss){if(p(14)&&!was)assert.ok(p(28)>0&&p(29)>0,'both turbines stand still');if(p(14))open++;if(hp&&p(13)<hp&&!p(14)&&!was)bad++;hp=p(13);was=p(14);}}
-  assert.equal(p(0),2,'the ship goes down');assert.ok(open>60);assert.equal(bad,0);m.joystick(1,0);let n=0;while(p(0)===2&&n++<900)run(1);assert.equal(p(0),0,'back in the menu');
+  assert.equal(p(0),2,'the ship goes down');assert.ok(open>60);assert.equal(bad,0);m.joystick(1,0);let n=0;while(p(0)===2&&n++<900)run(1);run(20);assert.deepEqual([p(0),p(1)],[1,2],'the third mission follows');
+ });
+ test('RACE SUB-87 '+name+': the dragon, only the glowing ring outside a pipe can be broken, five rings and then the head',()=>{
+  const q=start(),{m,p,run}=q;cheat(q,2,2);let i=0,hp=0,bad=0,was=0,f=0,n=0;const pops=new Set();while(p(0)===1&&i++<26000){const boss=p(12),y=p(4),w=boss?p(45)?Math.max(20,Math.min(156,p(47))):88:88;m.joystick(1,(i%14<6?F:0)|(y<w-3?D:y>w+3?U:0)|(boss&&p(3)>15?L:0));const a=q.g.stats.frames;run(1);if(boss){n++;f+=q.g.stats.frames-a;pops.add(p(43));if(hp&&p(13)<hp&&!p(14)&&!was)bad++;hp=p(13);was=p(14);}}
+  assert.equal(p(0),2,'the dragon is beaten');assert.equal(pops.size,6);assert.equal(bad,0);assert.ok(f/n*k.hz>=k.fps-1,'pictures a second '+f/n*k.hz);
  });
  test('RACE SUB-87 '+name+': without the card only a message',()=>{const m=k.make(false);for(let i=0;i<2000;i++){m.runFrame();m.takeAudio();}assert.notEqual(k.ram(m)[k.at+23],0x87);assert.ok(new Set(m.pixels).size>=2);});
 }

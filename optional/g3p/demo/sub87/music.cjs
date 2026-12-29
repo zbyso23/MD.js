@@ -20,6 +20,12 @@ const R_='- - - - - - - - - - - - - - - -',S={};
 /* TITAN: a machine in C minor, engines in the bass */
 {const A=['C5 - C5 C5 - C5 - D#5 - C5 - A#4 C5 - - -','C5 - C5 C5 - C5 - D#5 - F5 - D#5 F#5 . F5 .','G5 . . D#5 . . C5 . G#5 . . G5 . . D#5 .','F5 . . D5 . . A#4 . B4 . . D5 . . G5 .'],B2=['G5 . F#5 . G5 . C6 . . . A#5 . G5 . D#5 .','G#5 . G5 . G#5 . C6 . . . D#6 . C6 . G#5 .','F5 . E5 . F5 . A#5 . . . G#5 . F5 . D5 .','G5 . . . B5 . . . D6 . . . G6 . . .'];
  S.BOSS2=[...['Cm','Cm','Cm','G'].map((q,i)=>bar(q,A[i],'none','drive','hunt')),...['Cm','Cm','Gs','G'].map((q,i)=>bar(q,A[i],'pulse','drive','race')),...['Cm','Gs','As','G'].map((q,i)=>bar(q,B2[i],'run','drive','fast')),...['Cm','Gs','As','G'].map((q,i)=>bar(q,B2[i],'up','pound','fast'))];}
-const list=['TITLE','HARBOUR','GRAVEYARD','BOSS1','BOSS2'];
+/* the refinery: a groove of pistons in A minor */
+{const A=['A4 - - A4 C5 - A4 - E5 . . . D5 - C5 -','A4 - - A4 C5 - D5 - E5 . . . G5 . . .','F5 - - F5 E5 - D5 - C5 . . . D5 - C5 -','B4 . . . E5 . . . G#5 . . . B5 . . .'],B2=['A5 . . G5 . . E5 . A5 . . C6 . . B5 .','G5 . . F5 . . D5 . G5 . . B5 . . A5 .','F5 . . E5 . . C5 . F5 . . A5 . . G5 .','E5 . F5 . G#5 . B5 . D6 . C6 . B5 . G#5 .'],c=['Am','Am','F','E'],d=['Am','G','F','E'];
+ S.PIPEWORKS=[...c.map((q,i)=>bar(q,R_,'stab','hunt',i<2?'hunt':'race')),...c.map((q,i)=>bar(q,A[i],'stab','hunt','race')),...c.map((q,i)=>bar(q,A[i],'pulse','drive','fast')),...d.map((q,i)=>bar(q,B2[i],'run','drive','race')),...d.map((q,i)=>bar(q,B2[i],'up','drive','fast')),...c.map((q,i)=>bar(q,['E5 - E5 - - - E5 - - - C5 - - - - -','E5 - E5 - - - E5 - - - G5 - - - - -','C5 - C5 - - - C5 - - - A4 - - - - -','B4 - B4 - D5 - E5 - G#5 - B5 - D6 - E6 -'][i],'none','pound','half'))];}
+/* the dragon: E phrygian dominant, the tail whips in thirty-seconds */
+{const A=['E5 . F5 . G#5 . F5 E5 F5 . E5 . D5 . B4 .','E5 . F5 . G#5 . A5 B5 C6 . B5 . A5 . G#5 .','A5 . G#5 . F5 . E5 F5 G#5 . F5 . E5 . D5 .','F5 E5 D5 C5 B4 . C5 . D5 . F5 . E5 . . .'],B2=['B5 . . C6 B5 . A5 . G#5 . . A5 G#5 . F5 .','C6 . . D6 C6 . B5 . A5 . . B5 A5 . G5 .','B5 . . . E6 . . . D6 . C6 . B5 . A5 .','G#5 A5 G#5 F5 E5 F5 E5 D5 E5 . . . E6 . . .'],c=['E','Fd','Am','E'],d=['E','F','Am','E'];
+ S.BOSS3=[...c.map((q,i)=>bar(q,A[i],'none','drive','fast')),...c.map((q,i)=>bar(q,A[i],'pulse','gallop','race')),...d.map((q,i)=>bar(q,B2[i],'run','drive','fast')),...d.map((q,i)=>bar(q,B2[i],'up','pound','fast'))];}
+const list=['TITLE','HARBOUR','GRAVEYARD','PIPEWORKS','BOSS1','BOSS2','BOSS3'];
 module.exports={songs:list.map(n=>({name:n,steps:S[n].flat()})),N};
 if(require.main===module)for(const s of module.exports.songs)console.log(s.name,s.steps.length/16,'taktů');

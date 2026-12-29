@@ -30,7 +30,14 @@ static void titan_picture(void){
  for(i=0;i<2;i++){s16 ty=PX(y+(i?TURBINE_Y:-TURBINE_Y)),tx=PX(x+TURBINE_X);if(!boss.stop[i]&&boss.heat[i]>8)spr(GLOW0+(boss.heat[i]>18),tx-14,ty);if(boss.stop[i]&&!boss.dying){s16 w=divu(mul(boss.stop[i],30),520-level_*70);rect(tx-16,ty-(i?-20:22),32,3,MAT_FLAT);rect(tx-15,ty-(i?-21:21),w,1,MAT_FLAT+14);}}
  if(boss.beam){s16 bx=PX(x)-64,by=PX(y);if(boss.beam<32){rect(0,by-6,bx,12,MAT_FLAT+13);rect(0,by-3,bx,6,MAT_FLAT+11);spr(GLOW2,bx,by);}else if(boss.beam&4)rect(0,by,bx,1,MAT_FLAT+14);}
 }
-static void keeper_picture(void){if(mission){titan_picture();return;}{s16 i;for(i=0;i<12;i++)if(boss.oz[i]>=0&&boss.open<200)ball(i);spr(is_open()?(boss.hurt&1||boss.hurt>3?CORE_HURT:CORE_OPEN):CORE_SHUT,PX(boss.x),PX(boss.y));for(i=0;i<12;i++)if(boss.oz[i]<0||boss.open>=200)ball(i);}}
+static void dragon_picture(void){
+ s16 i,x,y,u,w;if(boss.t>70&&!boss.wait||boss.dying){for(i=RINGS;i>0;i--)if(swims(boss.path-i*10,&x,&y)&&swims(boss.path-i*10+3,&u,&w)){ /* red fins on both sides, under the rings */
+   s16 dx=u-x>>4,dy=w-y>>4,k,X=PX(x),Y=PX(y),f=i>RINGS-3?2:3;for(k=-1;k<2;k+=2){ready();B(6);B(13);W(DX(X+dx));W(Y+dy);W(DX(X-dy*k*f-dx*2));W(Y+dx*k*f-dy*2);W(DX(X-dx));W(Y-dy);B(MAT_FLAT+(i&1?13:14));}}
+  for(i=RINGS;i>0;i--)if(swims(boss.path-i*10,&x,&y)){if(i==boss.glow&&boss.pops<5){if(clock_&8)spr(GLOW2,PX(x),PX(y));spr(boss.hurt&2?ORB4:HOT4,PX(x),PX(y));}else spr(SCALE0+(i<4?0:i<RINGS-2?1:i<RINGS?2:3),PX(x),PX(y));}
+  if(swims(boss.path,&x,&y)||boss.dying){s16 f=boss.face,left=f>256&&f<768;model(100+JAW,x-(COS(f)>>8),y-(SIN(f)>>8)+(COS(left?f+512:f)>>9),left?f-512-boss.jaw:f+boss.jaw,0,left?512:0,256);model(100+SKULL,x,y,left?f-512+(boss.jaw>>1):f-(boss.jaw>>1),0,left?512:0,boss.hurt&&rage?290:256);if(rage&&clock_&4)spr(GLOW1,PX(x),PX(y));}}
+ for(i=0;i<4;i++)model(100+PIPE,MOUTHS[i][0]*16+(boss.t<40?(40-boss.t)*40:0),(MOUTHS[i][1]+(i<2?-12:12))*16,i<2?512:0,0,0,256);
+}
+static void keeper_picture(void){if(mission==2){dragon_picture();return;}if(mission){titan_picture();return;}{s16 i;for(i=0;i<12;i++)if(boss.oz[i]>=0&&boss.open<200)ball(i);spr(is_open()?(boss.hurt&1||boss.hurt>3?CORE_HURT:CORE_OPEN):CORE_SHUT,PX(boss.x),PX(boss.y));for(i=0;i<12;i++)if(boss.oz[i]<0||boss.open>=200)ball(i);}}
 static void boat_picture(void){
  s16 i,x=PX(px_),y=PX(py_);if(dead||state==OVER)return;if(safe&&(safe&2)&&!loop_t)return;for(i=0;i<helpers;i++){s16 a=clock_*9+i*512;spr(HELPER,x+(COS(a)*3>>11),y+(SIN(a)*3>>11));}
  rect(x-24-(clock_&2)*2-(boost?8:0),y-1,8+(clock_&2)*2+(boost?8:0),3,MAT_FLAT+((clock_&1)?15:11));if(loop_t)model(SUB,px_,py_,-mul(loop_t,1024)/40,0,0,256);else model(SUB,px_,py_,roll_>>2,roll_+16,0,256);
@@ -46,11 +53,11 @@ static void light(void){ready();B(0x27);B(4);B(-52);B(-96);B(-62);B(1);ready();B
 static void picture(void){
  s16 i;begin();light();background();decorations();for(i=0;i<FOES;i++)if(foes[i].kind>=T_GUN&&foes[i].kind<=T_COVER3||foes[i].kind==GATE_)foe_picture(foes+i);rocks();for(i=0;i<FOES;i++)if(foes[i].kind<T_GUN||foes[i].kind==POD_||foes[i].kind==CAPSULE_)foe_picture(foes+i);
  if(boss.on)keeper_picture();for(i=0;i<SHOTS;i++)if(shots[i].kind)beam(shots+i);boat_picture();for(i=0;i<FOES;i++)if(foes[i].kind==GATE_)spr(GATE_FRONT,PX(foes[i].x),PX(foes[i].y));
- for(i=0;i<FXS;i++){const struct fx *f=fxs+i;s16 x=PX(f->x),y=PX(f->y);if(!f->kind||f->wait)continue;if(f->kind==BOOM_)spr(BOOM0+divu(f->t,5),x,y);else if(f->kind==SPARK_)spr(SPARK0+divu(f->t,3),x,y);else if(f->kind==BUBBLE_)spr(BUBBLE0+(f->t>18),x,y);else rect(x,y,2,f->t<9?2:1,MAT_FLAT+(f->t<9?11:f->t<18?14:13));}
- for(i=0;i<BULLETS;i++)if(bullets[i].kind){const struct bullet *b=bullets+i;if(b->kind==3)spr(iabs(b->vy)>iabs(b->vx)?HOT0:ROCKET0+(b->t>>1&1),PX(b->x),PX(b->y));else spr(BULLET0+((b->t>>2)&1),PX(b->x),PX(b->y));}
+ for(i=0;i<FXS;i++){const struct fx *f=fxs+i;s16 x=PX(f->x),y=PX(f->y);if(!f->kind||f->wait)continue;if(f->kind==BOOM_)spr(BOOM0+divu(f->t,5),x,y);else if(f->kind==SPARK_)spr(SPARK0+divu(f->t,3),x,y);else if(f->kind==FLOW_)rect(x,y,2,9,MAT_FLAT+(mission==3?14:3));else if(f->kind==BUBBLE_)spr(BUBBLE0+(f->t>18),x,y);else rect(x,y,2,f->t<9?2:1,MAT_FLAT+(f->t<9?11:f->t<18?14:13));}
+ for(i=0;i<BULLETS;i++)if(bullets[i].kind){const struct bullet *b=bullets+i;if(b->kind>=3)model(DART,b->x,b->y,angle(b->vy,b->vx)+512,b->t*40,0,200);else spr(BULLET0+((b->t>>2)&1),PX(b->x),PX(b->y));}
  if(shown_msg&&(shown_msg>10||shown_msg&2))centre(boss.on?20:30,msg_,1);
 }
-static void probe(void){volatile u8 *p=(volatile u8*)PROBE;p[0]=state;p[1]=mission;p[2]=lives;p[3]=px_>>5;p[4]=py_>>4;p[5]=gun;p[6]=lv[0];p[7]=lv[1];p[8]=lv[2];p[9]=lv[3];p[10]=lv[4];p[11]=lv[5];p[12]=boss.on;p[13]=boss.hp>>1;p[14]=is_open();p[15]=dead;p[16]=camp>>8;p[17]=camp;p[18]=score>>8;p[19]=score;p[20]=loop_t;p[21]=charge;p[22]=level_;p[23]=0x87;p[24]=cheat_on;p[25]=cheat;p[26]=helpers;p[27]=shield;p[28]=boss.stop[0]>>2;p[29]=boss.stop[1]>>2;p[30]=reached;p[31]=time_>>8;}
+static void probe(void){volatile u8 *p=(volatile u8*)PROBE;p[0]=state;p[1]=mission;p[2]=lives;p[3]=px_>>5;p[4]=py_>>4;p[5]=gun;p[6]=lv[0];p[7]=lv[1];p[8]=lv[2];p[9]=lv[3];p[10]=lv[4];p[11]=lv[5];p[12]=boss.on;p[13]=boss.hp>>1;p[14]=is_open();p[15]=dead;p[16]=camp>>8;p[17]=camp;p[18]=score>>8;p[19]=score;p[20]=loop_t;p[21]=charge;p[22]=level_;p[23]=0x87;p[24]=cheat_on;p[25]=cheat;p[26]=helpers;p[27]=shield;p[28]=boss.stop[0]+3>>2;p[29]=boss.stop[1]+3>>2;p[30]=reached;p[31]=time_>>8;p[43]=boss.pops;p[44]=boss.glow;{s16 x=0,y=0;u8 k=mission==2&&boss.on&&swims(boss.path-boss.glow*10,&x,&y);p[45]=k;p[46]=x>>5;p[47]=y>>4;}}
 static void end_picture(void){finish(flash_?1:0);if(flash_)flash_--;probe();}
 /* the memory of the card is for one scene: 0 the title, then the missions */
 static void scene(u8 n){static u8 now=255;s16 i;if(now==n)return;now=n;begin();ready();B(12);B(0);for(i=0;i<SHEETS;i++)if(sheets[i].when>>n&1)load_sheet(sheets+i);if(n)for(i=0;i<22;i++)upload(A_COLUMNS+i,PIX,176);}
@@ -58,7 +65,7 @@ static void mission_begin(void){
  s16 i;M_=missions+mission;colours_=mission;scene(mission+1);memset(shots,0,sizeof shots);memset(bullets,0,sizeof bullets);memset(fxs,0,sizeof fxs);memset(waves_,0,sizeof waves_);memset(&boss,0,sizeof boss);for(i=0;i<FOES;i++)foes[i].kind=GONE;
  cam=0;camp=0;made=0;event_=0;decor_=0;clock_=0;px_=40*16;py_=84*16;safe=120;dead=loop_t=0;charge=0;boost=0;quake=0;roll_=0;time_=0;old_=255;state=PLAY;{static char line[32];const char *p=M_->name;for(i=0;i<8;i++)line[i]="MISSION "[i];line[8]='1'+mission;line[9]=line[10]=' ';for(i=11;*p;)line[i++]=*p++;line[i]=0;say(line,150);}music(SONG_HARBOUR+mission);sound(V_READY);while(made<21)column(made++);
 }
-static void new_game(void){s16 i;for(i=0;i<6;i++)lv[i]=0;lv[P_]=1;gun=P_;helpers=quick=0;shield=2-level_;lives=4-level_;score=0;mission=from_mission;if(mission){lv[P_]=lv[S_]=2;lv[T_]=1;helpers=1;}if(CHEAT(3)){for(i=0;i<6;i++)lv[i]=4;helpers=2;shield=quick=3;}mission_begin();}
+static void new_game(void){s16 i;for(i=0;i<6;i++)lv[i]=0;lv[P_]=1;gun=P_;helpers=quick=0;shield=2-level_;lives=4-level_;score=0;mission=from_mission;if(mission){lv[P_]=lv[S_]=2;lv[T_]=1;helpers=1;}if(mission>1){lv[B_]=2;lv[L_]=1;lv[R_]=1;quick=1;}if(CHEAT(3)){for(i=0;i<6;i++)lv[i]=4;helpers=2;shield=quick=3;}mission_begin();}
 static u8 menu_keys(void){u8 s=sticks(),e=s&~old_;old_=s;return e;}
 /* three times up and three times down in the menu: a line with cheats, until the machine is switched off */
 enum{M_START,M_MISSION,M_LEVEL,M_CHEAT};
