@@ -10,8 +10,8 @@ _rock4: .ds 4
         .area _CODE
 wait_:  ld bc,#0xd0bf
 wa1:    in a,(c)
-        and #2
-        jr z,wa1
+        rra
+        jr nc,wa1
         ret
 ; HL = table, E = number: A
 pick_:  ld d,#0
@@ -337,13 +337,13 @@ hf5:    ld hl,#_eh
         add hl,bc
         cp (hl)
         jr nc,hf9
-hf6:    ld l,e
+hf6:    ld a,e
         ret
 hf9:    inc e
         ld a,e
         cp #10
         jr nz,hf1
-        ld l,#255
+        ld a,#255
         ret
 _rect_: ld e,l
         ld hl,(_rw)
@@ -405,7 +405,7 @@ _glyph: ld e,l
         out (DATA),a
         ret
 ; da * L / 128 with signs; the last ball or ring nearer to (ex, ey) than ew, eh
-        .globl _smulx,_near_ball,_ox,_oy
+        .globl smul,_smulx,_near_ball,_ox,_oy
 _smulx: ld e,l
         ld a,(_da)
         call smul

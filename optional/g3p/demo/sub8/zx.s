@@ -1,11 +1,19 @@
 ; RACE SUB-87 for the ZX Spectrum 48K: start, interrupt with a rainbow in the border, sticks, the AY with drums. GPL-3.0-only.
         .module machine
         .globl _sent,_stick,_effect,_music,_look,_ticks,_pending
-        .globl _game,tables_init,_bars_,_song_lo,_song_hi,_song_n,_notel,_noteh,s__DATA,l__DATA
-        .area _LOWDATA
+        .globl _game,tables_init,_bars_,_song_lo,_song_hi,_song_n,_notel,_noteh,s__DATA,l__DATA,s__COLD,l__COLD,s__TOP,l__TOP
+        .area _COLD
+        .area _TOP
         .area _CODE
 start:  di
         ld sp,#STACK
+        ld hl,#s__DATA          ; behind the program: maps for the place of the system, small tables for the top
+        ld de,#s__COLD
+        ld bc,#l__COLD
+        ldir
+        ld de,#s__TOP
+        ld bc,#l__TOP
+        ldir
         ld hl,#s__DATA          ; variables
         ld bc,#l__DATA
 c1:     ld (hl),#0
@@ -407,6 +415,8 @@ sounds: .db 2,8,0x30,0,12,0xa0,14,0x38, 2,8,0x50,0,14,0xa0,14,0x38, 2,9,0x18,0,8
         .db 5,24,0x80,0,50,0xf0,10,0x18, 1,5,0x20,0,0,0xc0,26,0x38, 7,46,0x90,0,0,0xe0,4,0x38, 3,16,0x80,1,-18,0xc0,8,0x38
         .db 0,5,0,2,110,0xf0,26,0x38, 0,6,0,2,20,0xd0,24,0x18, 0,2,0,0,0,0x80,30,0x1c
         .area _DATA
+        .globl _boat_n
+_boat_n: .ds 1
 _ticks: .ds 2
 _pending: .ds 1
 title:  .ds 1

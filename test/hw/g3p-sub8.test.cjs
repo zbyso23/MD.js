@@ -2,10 +2,12 @@
 /* RACE SUB-87 for 8 bits with the G3P V1: all five missions to their ends, special attacks, cheats, snapshot. GPL-3.0-only. */
 const test=require('node:test'),assert=require('node:assert/strict'),zlib=require('node:zlib'),fs=require('node:fs'),vm=require('node:vm'),path=require('node:path');
 const O=path.join(__dirname,'../../optional/'),ZX=path.join(__dirname,'../../zx/'),un=f=>new Uint8Array(zlib.gunzipSync(Buffer.concat([...fs.readFileSync(O+f,'utf8').matchAll(/'([A-Za-z0-9+/=]{1000,})'/g)].map(m=>Buffer.from(m[1],'base64'))))),State=require(O+'m68k/Machine-State.js');
+const {Spectrum}=require(O+'studio/ZX-Machine.js'),env=vm.createContext({window:{}});vm.runInContext(fs.readFileSync(ZX+'vendor/Z80-mdzx.js','utf8'),env);const ZR=new Uint8Array(fs.readFileSync(ZX+'roms/zx48.rom')),Z80=vm.runInContext('Z80',env);
 const {C64}=require(O+'c64/C64-Machine.js'),{AtariXE}=require(O+'atari8/XE-Machine.js'),CR=un('c64/C64-ROM.js'),XR=un('atari8/XE-ROM.js');
 const MACHINES={
  C64:{make:g3p=>{const m=new C64({basic:CR.subarray(0,8192),kernal:CR.subarray(8192,16384),chars:CR.subarray(16384),g3p});m.media(un('g3p/G3P-Sub87-C64.js'),'S.PRG');return m;},ram:m=>m.ram,at:0x2f0,fps:9,roms:[CR]},
- XE:{make:g3p=>{const m=new AtariXE({os:XR.subarray(0,16384),basic:XR.subarray(16384),g3p});m.media(un('g3p/G3P-Sub87-XE.js'),'S.XEX');return m;},ram:m=>m.ram,at:0x600,fps:12,roms:[XR]}};
+ XE:{make:g3p=>{const m=new AtariXE({os:XR.subarray(0,16384),basic:XR.subarray(16384),g3p});m.media(un('g3p/G3P-Sub87-XE.js'),'S.XEX');return m;},ram:m=>m.ram,at:0x600,fps:12,roms:[XR]},
+ ZX:{make:g3p=>{const m=new Spectrum({rom:ZR,Z80,g3p});m.media(un('g3p/G3P-Sub87-ZX.js'),'S.TAP');return m;},ram:m=>m.mem,at:0x5b00,fps:22,roms:[ZR]}};
 const F=128,U=1,D=2,R=8;
 for(const [name,k] of Object.entries(MACHINES)){
  const start=()=>{const m=k.make(true),g=m.g3p,p=i=>k.ram(m)[k.at+i],loud={v:0},run=n=>{for(let i=0;i<n;i++){m.runFrame();for(const c of m.takeAudio())if(c.length)for(const v of c)loud.v=Math.max(loud.v,Math.abs(v));else loud.v=Math.max(loud.v,Math.abs(c));assert.equal(g.code,0,'the card complains');}},tap=(v,a=6,b=12)=>{m.joystick(1,v);run(a);m.joystick(1,0);run(b);};let n=0;while(p(23)!==0x87&&n++<2500)run(1);assert.ok(n<2400,'the title');run(40);return {m,g,p,run,tap,loud};};
@@ -23,3 +25,8 @@ for(const [name,k] of Object.entries(MACHINES)){
  });
  test('RACE SUB-87 '+name+': without the card only a message',()=>{const m=k.make(false);for(let i=0;i<900;i++){m.runFrame();m.takeAudio();}assert.notEqual(k.ram(m)[k.at+23],0x87);assert.ok(new Set(m.pixels).size>=2);});
 }
+test('loading pictures of the Spectrum: white from the centre, colours from the edges; five pictures on the tape LoadingGames',()=>{
+ const load=(f,n)=>{const m=new Spectrum({rom:ZR,Z80,g3p:false});m.media(un('g3p/'+f),'S.TAP');const seen=[];for(let i=0;i<n;i++){m.runFrame();m.takeAudio();seen.push([m.mem[0x5800+11*32+15],m.mem[0x5800],m.mem.subarray(0x4000,0x5800).reduce((a,v)=>a+(v?1:0),0),m.mem.subarray(0x5800,0x5b00).filter(v=>v!==7).length]);}return seen;};
+ const one=load('G3P-Sub87-ZX.js',800),black=one.findIndex(q=>q[2]>2000&&q[3]===0),edge=one.findIndex((q,i)=>i>black&&q[1]!==7),centre=one.findIndex((q,i)=>i>black&&q[0]!==7);assert.ok(black>0&&edge>black&&centre-edge>250,[black,edge,centre].join());
+ const all=load('G3P-LoadingGames-ZX.js',4200);let full=0,was=0;for(const q of all){const now=q[2]>2500&&q[3]>300;if(now&&!was)full++;was=now;}assert.equal(full,5);
+});

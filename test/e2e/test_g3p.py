@@ -45,6 +45,8 @@ def zx(page,url,label):
     f.get_by_role('button',name='SERPENTINE DELUXE').click();page.wait_for_timeout(16000);n=seen();check(label+': SERPENTINE DELUXE from the tape',n>=6,n);shot(f,'.mdzx-canvas',label.replace(' ','-')+'-deluxe')
     f.get_by_role('button',name='BOXER LEAGUE').click();page.wait_for_timeout(12000);n=seen();check(label+': BOXER LEAGUE from the tape',n>=6,n);shot(f,'.mdzx-canvas',label.replace(' ','-')+'-boxer')
     f.get_by_role('button',name='BOXER DEMO').click();page.wait_for_timeout(12000);n=seen();check(label+': BOXER DEMO from the tape',n>=6,n);shot(f,'.mdzx-canvas',label.replace(' ','-')+'-boxer-demo')
+    f.get_by_role('button',name='RACE SUB-87').click();page.wait_for_timeout(24000);n=seen();check(label+': RACE SUB-87 from the tape',n>=6,n);shot(f,'.mdzx-canvas',label.replace(' ','-')+'-sub87')
+    f.get_by_role('button',name='LOADING GAMES').click();page.wait_for_timeout(16000);n=seen();check(label+': LOADING GAMES from the tape',n>=4,n);shot(f,'.mdzx-canvas',label.replace(' ','-')+'-loading')
 def amiga(page,url,label):
     page.goto('about:blank');page.goto(url);f=frame(page,"typeof __amiga!=='undefined'&&!!__amiga.machine&&__amiga.running");check(label+': no card at first',f.evaluate("!__amiga.machine.g3p"))
     f.get_by_role('button',name='Hra STINY').click();f.wait_for_function("__amiga.machine&&__amiga.machine.g3p&&__amiga.machine.g3p.stats.frames>30",timeout=120000);f.locator('.m68-screen').click();page.keyboard.press('ControlRight',delay=200);page.wait_for_timeout(5000)

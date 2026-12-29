@@ -25,7 +25,14 @@ enum{E_SHOT,E_SPREAD,E_LASER,E_ROCKET,E_BOOM,E_BIG,E_PICK,E_CHARGED,E_CANNON,E_T
 #define COS(a) (sine[(u8)((a)+64)])
 u8 K[ALL],X[ALL],XF[ALL],Y[ALL],YF[ALL],VX[ALL],VXF[ALL],VY[ALL],VYF[ALL],T[ALL],HP[ALL],A[ALL],HIT[ALL];
 static u8 state,mission,level_,lives,safe,dead,cool,cool2,cool3,gun,lv[6],helpers,shield,quick,nova,nova_t,charge,old_,loop_t,loop_x,loop_y,loop_r,boost,px,py,lean,clock_,cheat_on,cheat,reached,from_mission,quake,msg_t,squad;
-static u16 score,seed_=0x1d87,camc,far_,shown_;static u8 camf,rate_,moved;static const char *msg_;static const u8 *ev,*sp_,*st_,*box_;static u8 dirty;
+#ifdef __CC65__
+#define SEED_ =0x1d87
+#define SOME_
+#else
+#define SEED_
+#define SOME_ |1
+#endif
+static u16 score,seed_ SEED_,camc,far_,shown_;static u8 camf,rate_,moved;static const char *msg_;static const u8 *ev,*sp_,*st_,*box_;static u8 dirty;
 static struct{u8 y,kind,mate,n,t,k;}waves[6];
 static u8 bon,bh,bo,bs,lanes_,pops,wait_,dying,rage,ring_hp,glow_,ba,bb,path,from_,to_,jaw,face,count_,stop0,stop1,heat0,heat1,beam_,burn;static u16 bt;static u8 cy,cn,pod_;static const u8 PERIOD[]={160,200,100,125,140};static s16 bx,bhp,bfull;static u8 by;static u8 trx[64],try_[64],trn;
 #define CHEAT(n) (cheat_on&&cheat==(n))
@@ -40,7 +47,13 @@ static void layer(u8 id,u8 y,u8 h,u16 ox,u8 key){ready();put(11);put(14);put(id)
 #define body(m,p,x,y) (at_x=(x),at_y=CY(y),pose_=(p),model(m))
 #define at_same(n) spr(n)
 static void text(u8 x,u8 y,const char *s,u8 yellow){u8 c;ts_=A_FONT+yellow;at_y=y;for(;(c=*s);s++,x+=6)if(c>32){at_x=x;glyph(c);}}
+#ifdef BANDS                                                       /* two colours in a cell: texts stand on black cells of their own */
+#define LONG(a,b) b
+static void centre(u8 y,const char *s,u8 c){u8 n=0,x;while(s[n])n++;n*=3;x=n>VIEWW/2?0:VIEWW/2-n;y&=0xf8;rect((x-2)&0xfc,y,(n*2+7)&0xfc,16,C_DARK);text(x,CY(y),s,c);}
+#else
+#define LONG(a,b) a
 static void centre(u8 y,const char *s,u8 c){u8 n=0;while(s[n])n++;n*=3;text(n>VIEWW/2?0:VIEWW/2-n,CY(y),s,c);}
+#endif
 static char num[7];static const char *digits(u16 v,u8 n){num[n]=0;while(n--){num[n]=48+v%10;v/=10;}return num;}
 static void present(u8 n){(void)n;ready();put(15);put(0);sent();}
 /* ---- directions: 0 right, 64 down, 256 the whole turn */
@@ -73,7 +86,7 @@ struct edge{const u8 *p;s16 v,s;u16 end;u8 a,b;};static struct edge up_,dn_;u8 t
 static void edge_new(struct edge *e,const u8 *p){e->p=p;e->v=(u16)p[2]<<8;e->end=0;e->s=0;e->b=p[2];}
 static u8 edge_next(struct edge *e,u16 c){const u8 *p;u16 a,b,q;u8 d;while(c>=e->end){p=e->p;a=p[0]|p[1]<<8;b=p[3]|p[4]<<8;e->v=(u16)p[2]<<8;if(p[4]==255){e->s=0;e->end=0xffffu;break;}e->end=b;e->p=p+3;if(b<=a)continue;d=p[5]>p[2]?p[5]-p[2]:p[2]-p[5];q=((u16)d<<8)/(u16)(b-a);e->s=p[5]>p[2]?q:-q;break;}e->v+=e->s;if(e->v<0)e->v=0;e->a=e->b;e->b=e->v>>8;if(e->b>2)e->b+=rough[c&15];return e->b;}
 static void column_begin(void){
- u8 i,k,y,a,b;s8 d;edge_next(&up_,mc_);edge_next(&dn_,mc_);d=up_.b-up_.a;for(i=0,k=0;i<4;i++,k+=d)t4[i]=up_.a+((s8)k>>2);d=dn_.b-dn_.a;for(i=0,k=0;i<4;i++,k+=d)b4[i]=SEA-dn_.a-((s8)k>>2);a=top_[ms_]=t4[2];b=bot_[ms_]=b4[2];
+ u8 i,k,a,b;s8 d;edge_next(&up_,mc_);edge_next(&dn_,mc_);d=up_.b-up_.a;for(i=0,k=0;i<4;i++,k+=d)t4[i]=up_.a+((s8)k>>2);d=dn_.b-dn_.a;for(i=0,k=0;i<4;i++,k+=d)b4[i]=SEA-dn_.a-((s8)k>>2);a=top_[ms_]=t4[2];b=bot_[ms_]=b4[2];
  while((box_[0]|box_[1]<<8)==mc_){for(i=0;i<3;i++)if(!act[i].left){act[i].y0=box_[2];act[i].y1=box_[2]+box_[4];act[i].left=box_[3];act[i].kind=box_[5];act[i].i=0;break;}box_+=6;}
  {u8 *c=cell_+ms_;a=(a+11)>>3;b=(b-4)>>3;for(i=0;i<22;i++,c+=32)*c=(*c?128:0)|(i<a||i>=b?64:0);for(k=0;k<3;k++)if(act[k].left){i=act[k].y0>>3;c=cell_+ms_+((u16)i<<5);for(;i<act[k].y1>>3&&i<22;i++,c+=32)*c=act[k].kind|64|(*c&128);}}my_=0;ready_=1;
 }
@@ -145,7 +158,7 @@ static u8 near_x(u8 d){return !loop_t&&sdist(bx+32,px)<d;}
 static u8 touch(u8 w,u8 h){return near_x(w)&&dist(by,py)<h;}
 static void pearl(void){
  u8 t,i,r,q,k;s8 tilt;if(bx>VIEWW-42)bx-=2;if(keeper_dies())return;t=cy;rage=bhp*2<bfull;by=88+(SIN(bt*2)>>(rage?3:4));if(t>=75&&t<156){if(bo<32)bo+=4;}else if(bo)bo-=4;if(t==78)effect(E_CHARGED);
- if(!t&&cn%3==1){bs=1;lanes_=2+rnd(4);say("THE WALL! FIND THE GAP",40);effect(E_WARN);}if(bs){if(bs==22)effect(E_CANNON);if(++bs>=75)bs=0;}
+ if(!t&&cn%3==1){bs=1;lanes_=2+rnd(4);say(LONG("THE WALL! FIND THE GAP","WALL! FIND THE GAP"),40);effect(E_WARN);}if(bs){if(bs==22)effect(E_CANNON);if(++bs>=75)bs=0;}
  ba+=bo>20?3:5+rage*2;bb+=2;tilt=SIN(bb);r=34+bo;if(clock_&1){k=bx+32;for(i=0,q=ba;i<BALLS;i++,q+=26){s8 z=smul7(COS(q),r);ox[i]=k+(z>>1);z=smul7(SIN(q),tilt);z=smul7(z,r);if(bo)z+=smul7(SIN(q),bo);oy[i]=by+z;oz[i]=smul7(SIN(q),COS(bb));}
   if(bs)for(i=0;i<BALLS;i++){s16 x=ox[i],y=oy[i],f;u8 w;k=i<lanes_?i:i+4;if(bs>65)x+=(75-bs)*12;else{f=bs>22?bx+32-(bs-22)*5:bx+32;w=bs<16?bs:16;x+=some(f-x,w,4);y+=some((k>12?230:8+k*13)-y,w,4);oz[i]=0;}ox[i]=x<0||x>255?255:x;oy[i]=y;}}
  if(!loop_t){ex=px;ey=py;ew=11;eh=14;if(near_ball(BALLS)!=255)die();}
@@ -171,7 +184,7 @@ static void dragon(void){
 static const u8 SX[]={VIEWW-87,VIEWW-57,VIEWW-27};
 static void lantern(void){
  u8 t;s16 gx=(s16)px-32+68,gy=py;if(dying)by+=2;if(keeper_dies())return;rage=bhp*2<bfull;if(gx<VIEWW-87)gx=VIEWW-87;if(gx>VIEWW-26)gx=VIEWW-26;if(gy<56)gy=56;if(gy>108)gy=108;if(!wait_){if(bx>gx+1)bx-=bx>VIEWW-10?2:1;else if(bx<gx-1)bx++;}else if(!--wait_)effect(E_CHARGED);if(by<gy)by++;else if(by>gy)by--;
- if(bt<75)return;t=cy;burn=0;if(t==5){do lanes_=rnd(3);while(lanes_==count_);count_=lanes_;if(pops<2)say("LURE IT OVER THE FIRE!",36);}if(t>5&&t<55)burn=1;if(t>=55&&t<79){burn=2;if(t==55){effect(E_BIG);quake=5;}if(!loop_t&&sdist(SX[count_]+32,px)<10)die();if(!wait_&&sdist(SX[count_],bx)<15){wait_=190-level_*30;pops++;boom(bx+32,by,3);say("THE SHELL IS BROKEN!",30);points(50);}}
+ if(bt<75)return;t=cy;burn=0;if(t==5){do lanes_=rnd(3);while(lanes_==count_);count_=lanes_;if(pops<2)say(LONG("LURE IT OVER THE FIRE!","LURE IT OVER THE FIRE"),36);}if(t>5&&t<55)burn=1;if(t>=55&&t<79){burn=2;if(t==55){effect(E_BIG);quake=5;}if(!loop_t&&sdist(SX[count_]+32,px)<10)die();if(!wait_&&sdist(SX[count_],bx)<15){wait_=190-level_*30;pops++;boom(bx+32,by,3);say("THE SHELL IS BROKEN!",30);points(50);}}
  if(!t&&cn%3==2){bs=1;say("LIGHTS OUT!",30);effect(E_WARN);look(8+mission);}if(bs){if(++bs>115){bs=0;look(mission);}else if(bs==25||bs==48||(level_&&bs==70))foe(DRONE_,VIEWW+4,34+rnd(100),0);}
  jaw=t>85&&t<118;if(!wait_&&(t==95||(level_&&t==103)))bullet(bx-17,by-30,aim(bx-17,by-30),48,1);if(touch(21,28))die();
 }
@@ -196,7 +209,7 @@ static u8 keeper_hit(u8 i){u8 x=X[i],y=Y[i],n,a,r;s16 dx,dy;if(dying)return 0;
  case 2:if(wait_)return 0;ew=8;eh=14;n=near_ball(BALLS);return n==255?0:n==glow_&&(n||pops>=4)?2:1;
  case 3:return sdist(bx+32,x)<18&&dist(by,y)<25?wait_?2:1:0;
  default:if(wait_)return 0;if(pops==0)return sdist(bx+32,x)<20&&dist(by,y)<19?is_open()?2:1:0;dx=(s16)x-32-bx;dy=(s16)y-by;if(sdist(bx+32,x)>33||dist(by,y)>66)return 0;if(pops==1){a=dir(dx*2,dy);r=dx<0?-dx*2:dx*2;n=dy<0?-dy:dy;r=r>n?r+(n>>1)-(n>>3):n+(r>>1)-(r>>3);if(r>31&&r<46){a-=stop0;if(a>42&&a<214)return 1;}if(r>47&&r<62){a-=stop1;if(a>42&&a<214)return 1;}if(r>26)return 0;}return sdist(bx+32,x)<13&&dist(by,y)<26?is_open()?2:1:0;}}
-static const char *const WARN_[]={"WARNING! THE PEARL","WARNING! TITAN","WARNING! THE DRAGON","WARNING! LANTERN","SUB-86: NOT WITHOUT ME!"};
+static const char *const WARN_[]={"WARNING! THE PEARL","WARNING! TITAN","WARNING! THE DRAGON","WARNING! LANTERN",LONG("SUB-86: NOT WITHOUT ME!","SUB-86: NOT SO FAST!")};
 static void boss_begin(void){u8 i;bon=1;bx=VIEWW+40;by=88;bt=cn=0;cy=mission==3?50:0;pod_=220;bh=bo=bs=pops=wait_=dying=ba=bb=path=jaw=count_=stop0=stop1=heat0=heat1=beam_=burn=0;bfull=bhp=mission==2?4*(10+level_*4)+24+level_*8:mission==3?100+level_*40:mission==4?(50+level_*20)*3:44+level_*16;from_=3;to_=0;trn=64;for(i=0;i<64;i++)trx[i]=255;for(i=0;i<BALLS;i++)ox[i]=255;if(mission==2){bx=VIEWW-45;glow_=1+rnd(5);ring_hp=10+level_*4;wait_=34;}if(mission==4)stop1=128;for(i=0;i<NOFOE;i++)if(K[i]<=POD_)K[i]=0;music(M_BOSS);say(WARN_[mission],50);effect(E_WARN);dirty=2;}
 /* ---- what comes */
 static void seen(u8 v,u8 k){bullet((s16)ex-32,ey,aim((s16)ex-32,ey),v,k);}
@@ -293,7 +306,11 @@ static void hull(void){ /* the boat: sprites of the machine or a model */
 }
 static void panel(void){ /* only what changed; the canvas remembers the rest */
  static const char l[]="PSLBRT";u8 i,x;char c[3];if(dirty){dirty--;ready();put(3);put(9);putw(0);putw(CY(SEA));putw(VIEWW);putw(PANEL_H);put(128);text(0,PANEL_Y,digits(score,5),0);c[2]=0;c[0]=c[1]=0;c[0]='0'+lives;text(34,PANEL_Y,c,1);for(i=0,x=44;i<6;i++)if(lv[i]){c[0]=l[i];c[1]='0'+lv[i];text(x,PANEL_Y,c,i==gun);x+=14;}if(nova&&x<VIEWW-20)text(x,PANEL_Y,"N",1);shown_=0;}
+#ifdef BANDS
+ if(charge>8){rect(4,8,28,8,C_METAL);rect(6,10,charge>>2,4,charge>=70?C_FIRE:C_LIGHT);}
+#else
  if(shown_!=charge+1){shown_=charge+1;rect(VIEWW-14,SEA+PANEL_B,14,8,C_METAL);rect(VIEWW-13,SEA+PANEL_B+2,charge>>3,4,charge>=70?C_FIRE:C_LIGHT);}
+#endif
 }
 static void picture(void){
  u8 i,k;s16 x;ready();put(0x27);put(4);put(-52);put(-96);put(-62);put(1);ready();put(0x21);put(8);putw(VIEWW/2);putw(CY(88)+(quake&1));putw(256);putw(256);water();if(!(bon&&mission==3&&bs>12))layer(A_TOWN+mission,TOWN_Y,TOWN_H,far_>>2,4);
@@ -308,7 +325,13 @@ static void picture(void){
  if(nova_t){k=nova_t*14;x=(s16)px-32;i=k>>1;rect(x-i,0,3,SEA,C_BEAM);rect(x+i,0,3,SEA,C_BEAM);if(i>6){rect(x-i+5,0,2,SEA,C_GOLD);rect(x+i-4,0,2,SEA,C_GOLD);}}
  if(bon&&!dying){rect(VIEWW/2-41,4,82,6,C_DARK);rect(VIEWW/2-40,5,(u8)((bhp*20/(bfull>>2))),4,is_open()?C_GOLD:C_FIRE);}
  if(state==OVER)centre(80,"GAME OVER",1);else if(state==CLEARED){centre(60,"MISSION COMPLETE",1);if(clock_>40)centre(80,digits(score,5),0);if(clock_>90)centre(110,mission<4?mission_names[mission+1]:(const char*)"THE SEA IS FREE!",0);}else if(msg_t&&(msg_t>6||msg_t&1))centre(bon?18:28,msg_,0);
- if((dying||bs||quake)&&!(clock_&12))dirty=1;panel();
+ 
+#ifdef BANDS
+ if(bon||quake)dirty=1;
+#else
+ if((dying||bs||quake)&&!(clock_&12))dirty=1;
+#endif
+ panel();
 }
 static void probe(void){tell(0,state);tell(1,mission);tell(2,lives);tell(3,px);tell(4,py);tell(5,gun);tell(6,bon);tell(7,bhp>>1);tell(8,bon?is_open():0);tell(9,dead);tell(10,camc);tell(11,camc>>8);tell(12,score);tell(13,score>>8);tell(14,bs);tell(15,lanes_);tell(16,pops);tell(17,stop0);tell(18,stop1);tell(19,charge);tell(20,loop_t);tell(21,cheat_on);tell(22,cheat);tell(23,0x87);tell(24,wait_);tell(25,count_);tell(26,mission==2&&bon&&swims(glow_)?oy[glow_]:0);tell(27,by);tell(28,nova);tell(29,lv[0]);tell(30,shield);}
 static u8 steps_(void){static u16 last_;static u8 rest;u16 now;u8 n;while(pending>1);do now=ticks;while(now==last_);n=now-last_;last_=now;if(n>12)n=12;rest+=n;n=rest>>1;rest&=1;return n>3?3:n;}
@@ -327,17 +350,31 @@ static void mission_begin(void){
 #endif
 static void new_game(void){u8 i;for(i=0;i<6;i++)lv[i]=0;lv[P_]=1;gun=P_;helpers=quick=nova=0;shield=2-level_;lives=4-level_;score=0;mission=from_mission;if(mission){lv[P_]=lv[S_]=2;lv[T_]=1;helpers=1;}if(mission>1){lv[B_]=2;lv[L_]=lv[R_]=1;quick=1;}if(mission>2){lv[P_]=lv[S_]=3;lv[T_]=lv[L_]=2;helpers=2;}if(CHEAT(3)){for(i=0;i<6;i++)lv[i]=4;helpers=shield=quick=nova=2;}mission_begin();}
 /* ---- the title: three times up and three times down brings a line of cheats */
-static const char *const levels[]={"EASY","NORMAL","HARD"},*const cheats[]={"CHEAT OFF","ENDLESS LIVES","IMMORTAL","ALL WEAPONS"},*const credits[]={"SUB-87 WINS THE RACE","CHAMPION OF THE DEEP","IDEA AND CAPTAIN: ZBYSO23","CODE ART MUSIC: CLAUDE","THANK YOU FOR PLAYING","FIRE = MENU"};
-static void sea_view(u8 m,u8 y){mission=m;water();layer(A_TOWN+m,TOWN_Y+(CY(SEA)-TOWN_Y-TOWN_H),TOWN_H,clock_%TOWN_W,4);ready();put(0x27);put(4);put(-52);put(-96);put(-62);put(1);ready();put(0x21);put(8);putw(VIEWW/2);putw(CY(88));putw(256);putw(256);ready();put(9);put(6);put(A_LOGO);putw(4);putw(CY(8));put(4);(void)y;}
+static const char *const levels[]={"EASY","NORMAL","HARD"},*const cheats[]={"CHEAT OFF","ENDLESS LIVES","IMMORTAL","ALL WEAPONS"},*const credits[]={"SUB-87 WINS THE RACE","CHAMPION OF THE DEEP",LONG("IDEA AND CAPTAIN: ZBYSO23","CAPTAIN: ZBYSO23"),LONG("CODE ART MUSIC: CLAUDE","CODE MUSIC: CLAUDE"),"THANK YOU FOR PLAYING","FIRE = MENU"};
+static void sea_view(u8 m,u8 y){mission=m;water();
+#ifdef BANDS
+ rect(0,0,VIEWW,48,C_DARK);
+#endif
+ layer(A_TOWN+m,TOWN_Y+(CY(SEA)-TOWN_Y-TOWN_H),TOWN_H,clock_%TOWN_W,4);ready();put(0x27);put(4);put(-52);put(-96);put(-62);put(1);ready();put(0x21);put(8);putw(VIEWW/2);putw(CY(88));putw(256);putw(256);ready();put(9);put(6);put(A_LOGO);putw(4);putw(CY(8));put(4);(void)y;}
 #ifdef ATARI
 #pragma code-name(push,"HIGH")
 #endif
+#ifdef BANDS
+#define LINES_(n,i) (168-(n)*16+(i)*16)
+#else
+#define LINES_(n,i) (172-(n)*13+(i)*13)
+#endif
+#ifdef BANDS                                                       /* no variables with a value on the Spectrum */
+#define WHERE_ static char where[10];for(i=0;i<10;i++)where[i]="MISSION 1"[i];
+#else
+#define WHERE_ static char where[]="MISSION 1";
+#endif
 static void title(void){
- u8 at=0,row=0,e,s,n,i,items[4],most;static char where[]="MISSION 1";state=TITLE;old_=255;boat_n=255;bon=0;clock_=0;music(M_TITLE);look(16);for(;;){
+ u8 at=0,row=0,e,s,n,i,items[4],most;WHERE_ state=TITLE;old_=255;boat_n=255;bon=0;clock_=0;music(M_TITLE);look(16);for(;;){
   n=steps_();clock_+=n;s=stick(0);e=s&~old_;old_=s;most=cheat_on?4:reached;if(from_mission>most)from_mission=0;n=0;items[n++]=0;if(most)items[n++]=1;items[n++]=2;if(cheat_on)items[n++]=3;
   if(e&15){seed_+=clock_*7;effect(E_SHOT);if(e==(row<3?UP:DOWN)){if(++row==6){row=0;cheat_on=1;at=3;effect(E_PICK);continue;}}else row=e==UP;}if(at>=n)at=n-1;if(e&UP)at=at?at-1:n-1;if(e&DOWN)at=at+1==n?0:at+1;
-  if(e&(LEFT_|RIGHT_|FIRE)){i=e&LEFT_?1:0;if(!items[at]){if(e&FIRE){seed_+=ticks;return;}}else if(items[at]==1)from_mission=i?(from_mission?from_mission-1:most):from_mission==most?0:from_mission+1;else if(items[at]==2)level_=i?(level_?level_-1:2):level_==2?0:level_+1;else cheat=(cheat+(i?3:1))&3;}
-  sea_view(0,0);body(M_SUB,P_SPIN+(clock_>>2&7),VIEWW/2+(SIN(clock_*2)>>4),92+(SIN(clock_*3)>>4));where[8]='1'+from_mission;for(i=0;i<n;i++)centre(172-n*13+i*13,items[i]==0?(const char*)"START":items[i]==1?(const char*)where:items[i]==2?levels[level_]:cheats[cheat],at==i);
+  if(e&(LEFT_|RIGHT_|FIRE)){i=e&LEFT_?1:0;if(!items[at]){if(e&FIRE){seed_+=ticks SOME_;return;}}else if(items[at]==1)from_mission=i?(from_mission?from_mission-1:most):from_mission==most?0:from_mission+1;else if(items[at]==2)level_=i?(level_?level_-1:2):level_==2?0:level_+1;else cheat=(cheat+(i?3:1))&3;}
+  sea_view(0,0);body(M_SUB,P_SPIN+(clock_>>2&7),VIEWW/2+(SIN(clock_*2)>>4),92+(SIN(clock_*3)>>4));where[8]='1'+from_mission;for(i=0;i<n;i++)centre(LINES_(n,i),items[i]==0?(const char*)"START":items[i]==1?(const char*)where:items[i]==2?levels[level_]:cheats[cheat],at==i);
   if(dirty){dirty--;ready();put(3);put(9);putw(0);putw(CY(SEA));putw(VIEWW);putw(PANEL_H);put(128);text(VIEWW/2-54,PANEL_Y,"HOLD FIRE = CHARGE",0);}mission=0;probe();present(0);}
 }
 #ifdef ATARI
