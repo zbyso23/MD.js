@@ -26,4 +26,8 @@
 
 **ZX demo tape** (`zx/demos/ultra/`): original code, picture and tune, GPL-3.0-only. The picture letters are drawn with the Poppins font (SIL OFL 1.1); the font itself is not included.
 
+**BOXER LEAGUE, movements** (`optional/g3p/demo/boxer/mocap.json`): five punches and the guard come from the CMU Graphics Lab Motion Capture Database (mocap.cs.cmu.edu, free for all uses; created with funding from NSF EIA-0196217), trials 14_01, 14_02, 17_10 and 79_08 in the BVH conversion of Bruce Hahne, moved to our own skeleton.
+
+**BOXER LEAGUE, sounds** (`optional/g3p/demo/boxer/sound.bin.gz`): CC0 recordings from freesound.org: glove punches by kyles (637255), bell by Mateusz_Chenc (520998), crowds by craigsmith (438404, 675066), fall by genel (395025), clapping by jasinski (18364), as cut by github.com/thegabster00/1---7; punches of Kenney Impact Sounds (CC0). The referee's voice was made with espeak-ng (the program is not included).
+
 **Third-party review follow-ups:** verify every vendored source file/header and associated fonts/assets, version provenance, modified-file indicators, and any additional third-party code before external release. No suggestion that all bundled assets are GPL is intended.

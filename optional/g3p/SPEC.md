@@ -276,6 +276,21 @@ Port pro cartridge je jen pro čtení, příkazy se proto posílají jako adresy
 
 Pravidla běží 50krát za sekundu. Na Dreamu se proto auta kreslí i mezi dvěma kroky, posunutá o jejich část. Kamera jede po hladké křivce přes tři dílky a dohání auto se zpožděním, auto má boční setrvačnost a pérování.
 
+### BOXER LEAGUE
+
+`demo/boxer/` je boxerská liga pro 7800 Dream, cartridge 512 KB. Sestaví ji `node build.cjs`.
+
+- `rules.h`: pravidla a síť soupeřů, čisté céčko bez stroje a bez desetinných čísel. Stejné sticky dají vždy stejný zápas, takže **replay** je jen záznam sticků a kamery můžou být jiné. Totéž céčko se překládá i na PC.
+- `train.c`: trénink sítě. 11 vstupů (náskok v energii a výdrži, únava, vzdálenost, co soupeř právě dělá), 12 výstupů (pět úderů, kryt, tři úhyby, pohyb), 132 osmibitových vah v `brain.json`. Vznikly výběrem z tisíců zápasů proti sobě, starším verzím a lidem s jedním zvykem.
+- Dalších **20 vah se učí přímo v zápase**: po každém rozhodnutí se porovná očekávání s rozdílem daných a dostaných ran. V kódu hry mají 4 bity na váhu.
+- `mocap.cjs`, `moves.cjs`: údery a kryt jsou motion capture skutečného boxera, převedený na 13 kostí. Ostatní pohyby vycházejí ze stejného postoje, kolena se dopočítají z chodidel. Celkem 251 póz, čtou se rovnou z cartridge.
+- `body.cjs`, `scene.cjs`: jedno tělo ve dvou podobách a sedm hlav, barvy dává 64 materiálů na postavu. Ring, hala a tělocvična jsou uložené seznamy, žádná hotová pozadí.
+- **Pořadí kreslení:** kosti všech postav se řadí dohromady, takže rukavice dopadne na obličej a ne za něj. Provazy a sloupky za kamerou se kreslí před postavami, bližší po nich.
+- `sound.cjs`: vzorky pro ADPCM. POKEY hrají v menu hudbu a v hale šum publika.
+- Blesky při vyhlášení jsou nejvýš třikrát za sekundu, a to jen zesvětlením palety.
+
+V emulátoru 34 až 48 obrázků za sekundu, pravidla běží padesátkrát.
+
 ### Ověřit na skutečné Amize
 
 AUTOCONFIG a časování sběrnice podle A500/A2000 Technical Reference Manual, předávání sběrnice mezi 68000 a kartou, skutečná propustnost do chip RAM při zapnutém obrazu, chování vedle jiných zařízení na bočním konektoru a napájení.
