@@ -41,13 +41,15 @@ Po vrstvě n se kreslí sprity s prioritou 2n a 2n+1 (0–15). Overlay je nad v�
 
 ## Copper
 
+Instrukce `6` vyvolá přerušení úrovně 4 (viz [G3P.md](G3P.md)).
+
 Instrukce jsou dvě slova, na řádek nejvýš 64: `$0000` END, `$1yyy` WAIT na řádek, `$2rrr v` MOVE do registru $300–$4FF,
 `$30ii v` PAL (RGB565), `$4nnn v` LOOP (zopakuj předchozích v instrukcí nnn krát), `$5yyy v` SKIP v instrukcí od řádku yyy.
 Změny palety platí do konce obrazu; registry zůstávají zapsané.
 
 ## Zatím chybí
 
-Copper IRQ, WINDOW a BANK, IRQ po dohrání animace, řetězení objektů, dlaždice a sprity v RLE8.
+WINDOW a BANK, IRQ po dohrání animace, řetězení objektů, dlaždice a sprity v RLE8.
 
 ## Demo `demo/race.c` → `demo/sx86-race.html`
 

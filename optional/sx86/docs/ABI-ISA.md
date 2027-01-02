@@ -130,6 +130,8 @@ Na 8086 je 0Fh `POP CS`, SX86 ji nemá.
 
 Ostatní instrukce v tabulkách výše mají zatím jen kód. D.* geometrie: viz [`DEMO.md`](DEMO.md).
 
+Registry `col.*` (A200h–A20Ah) a příkazy karty popisuje [G3P.md](G3P.md).
+
 ## Sada z 80386 na SX86
 
 Kódování jako u 386 (ověřeno proti NASM): prefix 66h s registry EAX–EDI, IMUL, IDIV, MOVZX, MOVSX,

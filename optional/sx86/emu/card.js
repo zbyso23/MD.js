@@ -7,6 +7,7 @@ const {M68000}=node?require('./m68k-core.js'):root.MDM68K,{POKEY}=node?require('
 const P=node?require('./packed.js'):root.SX86Packed;
 const {Video,BASE,END}=node?require('./video.js'):root.SX86Video;
 const {DMA}=node?require('./dma.js'):root.SX86DMA;
+const {G3P}=node?require('./g3p.js'):root.SX86G3P;
 const {OPL2}=node?require('./opl2.js'):root.SX86OPL2;
 const {DCC}=node?require('./dcc.js'):root.SX86DCC;
 const {ALINE}=node?require('../development/isa.js'):root.SX86ISA;
@@ -26,7 +27,7 @@ function palette(){
 class Card{
  constructor(program,rom){
   this.ram=new Uint8Array(1<<20);this.rom=new Uint8Array(1<<20);this.rom.set(rom);
-  this.fb=[new Uint8Array(W*H),new Uint8Array(W*H)];this.over=new Uint8Array(W*H);this.z=new Uint16Array(W*H);this.back=0;
+  this.fb=[new Uint8Array(W*H),new Uint8Array(W*H)];this.over=new Uint8Array(W*H);this.z=new Uint16Array(W*H).fill(0xffff);this.back=0;
   this.pal=palette();this.pixels=new Uint32Array(W*H);
   this.mode=1;this.nextMode=1;this.frames=0;this.flips=0;this.flip=false;this.mono=0;this.tint=2;this.overlayOn=1;this.keys=0;this.port=new Uint16Array(64);this.tris=0;
   this.dac=[0,1].map(()=>({on:false,adpcm:false,loop:false,addr:0,len:0,rate:11025,vol:0,pan:128,pos:0,phase:0,sample:0,pred:0,index:0}));
@@ -34,15 +35,19 @@ class Card{
   this.pokey2=new POKEY({sampleRate:RATE});this.sid2=new SID({sampleRate:RATE,model:6581});this.opl=new OPL2(RATE);this.oplOut=new Float32Array(800);
   /* mixer: volume and pan of OPL2, POKEY 1, POKEY 2, SID 8580, SID 6581; used: the chips that were ever written */
   this.mix=[0,1,2,3,4].map(()=>({vol:255,pan:128}));this.used=0;
-  this.host=null;this.dma=new DMA(this);this.dcc=new DCC(this);this.video=new Video(this);this.cpu=new M68000(this);this.budget=0;this.running=false;if(program){this.ram.set(program,0);this.start();}
+  this.host=null;this.dma=new DMA(this);this.g3p=new G3P(this);this.fade=null;this.raster=false;this.dcc=new DCC(this);this.video=new Video(this);this.cpu=new M68000(this);this.budget=0;this.running=false;if(program){this.ram.set(program,0);this.start();}
  }
  start(){this.cpu.reset();this.running=true;this.budget=0;}
  /* the Game Disk in the address space of the card, 400000h-BFFFFFh */
  disk(a){const d=this.host&&this.host.game;return d&&a>=0x400000&&a-0x400000<d.length?d:null;}
  /* ---- bus */
- read8(a){if(a<0x100000)return this.ram[a];if(a>=0x200000&&a<0x300000)return this.rom[a-0x200000];if(a>=0x1d0000&&a<0x1d2000)return this.video.oam[a-0x1d0000];if(a>=IO){const v=this.read16(a&~1);return a&1?v&255:v>>8;}const d=this.disk(a);return d?d[a-0x400000]:0xff;}
+ /* LightCLUT at 180000h, BlendCLUT at 190000h */
+ clut(a){return a>=0x180000&&a<0x190000?this.g3p.light:a>=0x190000&&a<0x1a0000?this.g3p.blend:null;}
+ read8(a){if(a<0x100000)return this.ram[a];const t=this.clut(a);if(t)return t[a&0xffff];if(a>=0x200000&&a<0x300000)return this.rom[a-0x200000];if(a>=0x1d0000&&a<0x1d2000)return this.video.oam[a-0x1d0000];if(a>=IO){const v=this.read16(a&~1);return a&1?v&255:v>>8;}const d=this.disk(a);return d?d[a-0x400000]:0xff;}
  read16(a){
   if(a<0x100000)return this.ram[a]<<8|this.ram[a+1];
+  const t=this.clut(a);if(t)return t[a&0xffff]<<8|t[(a+1)&0xffff];
+  if(a===IO+12)return this.g3p.fence;
   if(a>=0x200000&&a<0x300000)return this.rom[a-0x200000]<<8|this.rom[a-0x1fffff];
   if(a>=0x1d0000&&a<0x1d2000)return this.video.oam[a-0x1d0000]<<8|this.video.oam[a-0x1cffff];
   if(a>=IO+BASE&&a<IO+END)return this.video.get(a-IO);
@@ -52,8 +57,8 @@ class Card{
   if(a>=IO){const m=MODES[this.mode];switch(a-IO){case 0:return this.mode;case 2:return m.w;case 4:return m.h;case 6:return this.frames&0xffff;case 8:return this.keys;case 10:return this.dac[0].on|this.dac[1].on<<1;}}
   const d=this.disk(a);return d?d[a-0x400000]<<8|d[a-0x3fffff]:0xffff;
  }
- write8(a,v){if(a<0x100000)this.ram[a]=v;else if(a>=0x1d0000&&a<0x1d2000)this.video.oam[a-0x1d0000]=v;else if(a>=IO)this.out(a-IO&~1,v);else{const d=this.disk(a);if(d)d[a-0x400000]=v;}}
- write16(a,v){if(a<0x100000){this.ram[a]=v>>8;this.ram[a+1]=v;}else if(a>=0x1d0000&&a<0x1d2000){this.video.oam[a-0x1d0000]=v>>8;this.video.oam[a-0x1cffff]=v;}else if(a>=IO)this.out(a-IO,v);}
+ write8(a,v){if(a<0x100000)this.ram[a]=v;else if(this.clut(a))this.clut(a)[a&0xffff]=v;else if(a>=0x1d0000&&a<0x1d2000)this.video.oam[a-0x1d0000]=v;else if(a>=IO)this.out(a-IO&~1,v);else{const d=this.disk(a);if(d)d[a-0x400000]=v;}}
+ write16(a,v){if(a<0x100000){this.ram[a]=v>>8;this.ram[a+1]=v;}else if(this.clut(a)){this.clut(a)[a&0xffff]=v>>8;this.clut(a)[(a+1)&0xffff]=v;}else if(a>=0x1d0000&&a<0x1d2000){this.video.oam[a-0x1d0000]=v>>8;this.video.oam[a-0x1cffff]=v;}else if(a>=IO)this.out(a-IO,v);}
  out(r,v){
   if(r>=0x500&&r<0x600){this.dma.out8(r,v&255);this.dma.out8(r+1,v>>8);} /* registers are little-endian words on both sides */
   else if(r>=0x600&&r<0x620){this.dcc.out8(r,v&255);this.dcc.out8(r+1,v>>8);}
@@ -110,13 +115,13 @@ class Card{
    case ALINE['d.manh']:d[0]=P.manh(d[0],d[2],d[1],d[3]);return true; /* |d0-d1| + |d2-d3| */
    case ALINE['d.dotv']:{let n=d[0]&0xffff,acc=d[2];for(let i=0;i<n;i++)acc=acc+(this.read8(a[0]+i)<<24>>24)*(this.read8(a[1]+i)<<24>>24)|0;a[0]+=n;a[1]+=n;d[2]=acc;d[0]&=~0xffff;this.cpu.cycles+=8+n*2;return true;}
    case ALINE['d.argmax']:{let n=d[0]&0xffff,best=-129,at=0;for(let i=0;i<n;i++){const v=this.read8(a[0]+i)<<24>>24;if(v>best){best=v;at=i;}}d[1]=at;d[2]=best;this.cpu.cycles+=8+n*2;return true;}
-   default:return false;
+   default:return op>=0xa200&&op<0xa300&&this.g3p.collide(op,this.cpu);
   }
  }
  /* ---- G3P: parameters in the ports, a write of the command starts it */
  command(c){
   const m=MODES[this.mode],sx=m.w/W,fb=this.fb[this.back];
-  if(c===1){fb.fill(0);for(let y=0;y<m.h;y++){const v=this.w(0x20)+(y*(this.w(0x22)-this.w(0x20))/m.h|0);fb.fill(v,y*W,y*W+m.w);}this.z.fill(0xffff);this.over.fill(0);this.tris=0;}
+  if(c===1){this.g3p.reset();fb.fill(0);for(let y=0;y<m.h;y++){const v=this.w(0x20)+(y*(this.w(0x22)-this.w(0x20))/m.h|0);fb.fill(v,y*W,y*W+m.w);}this.z.fill(0xffff);this.over.fill(0);this.tris=0;}
   else if(c===2){ /* mesh: 20h vertices, 24h faces (a,b,c,colour), 28h count, 2Ah x, 2Ch y, 2Eh distance, 30h turn */
    const v=this.long(0x20),f=this.long(0x24),n=this.w(0x28),ox=this.w(0x2a)<<16>>16,oy=this.w(0x2c)<<16>>16,dist=this.w(0x2e),ang=this.w(0x30)>>6,s=SIN[ang&1023]/65536,co=SIN[(ang+256)&1023]/65536,focal=560;
    const point=i=>{const x=this.s16(v+i*6),y=this.s16(v+i*6+2),z=this.s16(v+i*6+4),rx=x*co+z*s+ox,rz=-x*s+z*co+dist,ry=y+oy,k=focal/rz;return {x:(W/2+rx*k)*sx,y:(H/2-ry*k)*sx,z:rz,X:rx,Y:ry};};
@@ -139,6 +144,8 @@ class Card{
    let a=this.long(0x20),x=this.w(0x24);const y=this.w(0x26),col=this.w(0x28),k=this.w(0x2a)||1;
    for(let ch;(ch=this.read8(a++));x+=4*k){const g=FONT[String.fromCharCode(ch)]||FONT[' '];for(let r=0;r<5;r++)for(let b=0;b<3;b++)if(+g[r]&4>>b)for(let j=0;j<k;j++)for(let i=0;i<k;i++){const X=x+b*k+i,Y=y+r*k+j;if(X<W&&Y<H)this.over[Y*W+X]=col;}}
   }else if(c===6)this.flip=true;
+  else if(c===7)this.g3p.list(this.long(0x20));
+  else if(c>=0x10)this.g3p.exec(c,Array.from(this.port.subarray(16,64)));
  }
  mixColour(a,b){return (a&0xf0)===(b&0xf0)?(2*a+b+1)/3|0:((2*(a&15)+(b&15)+1)/3|0)|(a&0xf0);}
  /* edge functions stepped along the row; depth: colour is an index, otherwise a texture function */
@@ -154,11 +161,14 @@ class Card{
     else fb[i]=colour(Math.max(0,Math.min(63,a*A.u+b*B.u+c*C.u|0)),Math.max(0,Math.min(63,a*A.v+b*B.v+c*C.v|0)));}}
  }
  /* ---- one 1/60 s: the processor, the picture, the sound */
+ screen(){return MODES[this.mode];}
  tintColour(){return [[255,176,0],[64,255,96],[96,224,255],[255,255,255]][this.tint&3];}
+ faded(pal){const f=this.fade;if(!f||!f.amount)return pal;const v=f.colour,to=[(v>>11)*255/31,(v>>5&63)*255/63,(v&31)*255/31],k=f.amount/256;
+  return pal.map(c=>{const [r,g,b]=[c&255,c>>8&255,c>>16&255].map((x,i)=>x+(to[i]-x)*k|0);return (0xff000000|b<<16|g<<8|r)>>>0;});}
  compose(){
   const m=MODES[this.mode],fb=this.fb[this.back^1],over=this.over,out=this.pixels,half=m.w!==W,key=this.mono?this.tint&3:4;
   if(key!==this.lutKey){this.lutKey=key;const tint=this.tintColour();
-   this.lut=key===4?this.pal:this.pal.map(c=>{const l=((c&255)*3+(c>>8&255)*6+(c>>16&255))/10/255;return (0xff000000|(tint[2]*l)<<16|(tint[1]*l)<<8|(tint[0]*l))>>>0;});}
+   this.lut=key===4?this.faded(this.pal):this.pal.map(c=>{const l=((c&255)*3+(c>>8&255)*6+(c>>16&255))/10/255;return (0xff000000|(tint[2]*l)<<16|(tint[1]*l)<<8|(tint[0]*l))>>>0;});}
   const lut=this.lut,show=this.overlayOn;
   if(this.video.active()){this.video.compose(m,fb,lut,show?over:null,out);return;}
   for(let y=0,i=0;y<H;y++){const row=(half?y>>1:y)*W;for(let x=0;x<W;x++,i++){const o=show?over[i]:0;out[i]=lut[o||fb[row+(half?x>>1:x)]];}}
@@ -185,7 +195,7 @@ class Card{
   if(!this.running){this.dma.run(m.bus*1e6/60);this.dcc.run(m.bus*1e6/60);return false;}
   /* sixteen slices, so that a program waiting for a transfer sees it end within a picture */
   for(let s=0;s<16;s++){this.dma.run(m.bus*1e6/960);this.dcc.run(m.bus*1e6/960);this.budget+=m.mhz*1e6/960;
-   while(this.budget>0){this.budget-=this.cpu.step();if(this.cpu.irq&&this.cpu.mask>=6)this.cpu.irq=0;if(this.cpu.halted)throw new Error('M68000-D halted');if(this.cpu.stopped&&!this.cpu.irq){this.budget=0;}}}
+   while(this.budget>0){this.budget-=this.cpu.step();if(this.cpu.irq&&this.cpu.mask>=this.cpu.irq)this.cpu.irq=0;if(this.raster&&!this.cpu.irq){this.cpu.irq=4;this.raster=false;}if(this.cpu.halted)throw new Error('M68000-D halted');if(this.cpu.stopped&&!this.cpu.irq){this.budget=0;}}}
   if(this.flip){this.flip=false;this.back^=1;this.flips++;this.compose();return true;}
   return false;
  }

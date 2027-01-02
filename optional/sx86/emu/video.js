@@ -84,6 +84,7 @@ class Video{
      case 3:this.colour(arg&255,v);break;
      case 4:if(loopAt!==pc){loopAt=pc;loop=arg;}if(loop){loop--;pc-=(v+1)*4;}else loopAt=0;break;
      case 5:if(beam>=arg)pc+=v*4;break;
+     case 6:this.card.raster=true;break;
      default:running=false;
     }
    }
