@@ -1,6 +1,6 @@
 /* SHADOWS: the case itself, the same on every machine with a 68000: rooms, things, fights, puzzles, notebook, endings and menus. The machine's file
  * (game.c) brings the card, the screen, the sound, the sticks and these: panel_text(x,y,s,n,ink,big), page_text(the same, x in bytes of 40),
- * page_clear(), page_show(), page(), wipe(), say_at(), CLEAR_FIGHT_LINE(p,y), CLEAR_BARS(i), load_room(), PROBE. GPL-3.0-only. */
+ * MIDDLE_Y(camera), MIDDLE_LOW, page_clear(), page_show(), page(), wipe(), say_at(), CLEAR_FIGHT_LINE(p,y), CLEAR_BARS(i), load_room(), PROBE. GPL-3.0-only. */
 /* ---- the things */
 struct spot{u8 room;s16 x,y,z;s16 sx,sz;u8 name,say,item,door;s16 ex,ez,et;}; /* where to stand (sx,sz), where the thing is */
 #include "spots.h"
@@ -23,7 +23,7 @@ static u8 in_front(const s16 *o,s16 x,s16 z){const s16 *e=cam->eye;return e[0]<o
 static s32 score(u8 c){
  s16 t[3],x,top;s32 s;const struct view *old=cam;cam=&views[cam0[room]+c];to_camera(M.x,-9*256,M.z,t);if(t[2]<14*256){cam=old;return 30000;}
  x=divs(mul(200,t[0]),t[2]);if(x<0)x=-x;top=divs(mul(200,t[1]),t[2]);s=t[2]>>2;if(x>100)s+=mul(x-100,120);if(top>40)s+=mul(top-40,120);if(top<-45)s+=mul(-45-top,120);
- {const struct mask *m=masks+mask_from[cam0[room]+c],*e=masks+mask_from[cam0[room]+c+1];x=160+divs(mul(200,t[0]),t[2]);top+=100;for(;m<e;m++)if(x>m->x+4&&x<m->x+(s16)m->w-4&&top>m->y&&top<m->y+(s16)m->h&&!in_front(bodies_floor[room]+m->body*4,M.x,M.z)){s+=2600;break;}}
+ {const struct mask *m=masks+mask_from[cam0[room]+c],*e=masks+mask_from[cam0[room]+c+1];x=160+divs(mul(200,t[0]),t[2]);top+=MIDDLE_Y(cam0[room]+c);for(;m<e;m++)if(x>m->x+4&&x<m->x+(s16)m->w-4&&top>m->y&&top<m->y+(s16)m->h&&!in_front(bodies_floor[room]+m->body*4,M.x,M.z)){s+=2600;break;}}
  cam=old;return s;
 }
 static void choose_camera(u8 now){
@@ -48,7 +48,7 @@ static void light(s16 x,s16 z){
 }
 static void shade(s16 x,s16 z,s16 wide){
  s16 t[3];to_camera(x,0,z,t);if(t[2]<700)return;
- {s16 w=divs(mul(200,wide<<8),t[2]),h=mul(divs(mul(200,8*256),t[2]),cam->r[7])>>14,px=160+divs(mul(200,t[0]),t[2]),py=100+divs(mul(200,t[1]),t[2]);if(h<2)h=2;if(px>-60&&px<380&&w>0){B(10);B(10);B(42);W(px-(w>>1));W(py-(h>>1));W(w);W(h);B(KEY);}}
+ {s16 w=divs(mul(200,wide<<8),t[2]),h=mul(divs(mul(200,8*256),t[2]),cam->r[7])>>14,px=160+divs(mul(200,t[0]),t[2]),py=MIDDLE_Y(cam0[room]+camera)+divs(mul(200,t[1]),t[2]);if(h<2)h=2;if(px>-60&&px<380&&w>0){B(10);B(10);B(42);W(px-(w>>1));W(py-(h>>1));W(w);W(h);B(KEY);}}
 }
 /* the place and the turn of a body, as the camera sees it */
 static u8 place(s16 x,s16 z,s16 turn){
@@ -79,7 +79,7 @@ static u8 near_spot(void){
  u8 i,b=255;s32 best=mul(8*256/16,8*256/16);for(i=0;i<SPOTS;i++){const struct spot *p=spots+i;s16 dx,dz;s32 d;if(p->room!=room||p->item&&HAS(p->item)||p->name==T_DOG&&dog_state!=2)continue;dx=(M.x-p->sx)>>4;dz=(M.z-p->sz)>>4;d=mul(dx,dx)+mul(dz,dz);if(d<best){best=d;b=i;}}return b;
 }
 static void glints(void){ /* what can be taken blinks, nobody has to hunt for pixels */
- u8 i;for(i=0;i<SPOTS;i++){const struct spot *p=spots+i;s16 t[3],x,y;if(p->room!=room||!p->item||HAS(p->item)||(ticks&32))continue;to_camera(p->x,p->y,p->z,t);if(t[2]<1024)continue;x=160+divs(mul(200,t[0]),t[2]);y=100+divs(mul(200,t[1]),t[2]);if(x<2||x>316||y<2||y>196)continue;rect(x-2,y,5,1,7);rect(x,y-2,1,5,7);}
+ u8 i;for(i=0;i<SPOTS;i++){const struct spot *p=spots+i;s16 t[3],x,y;if(p->room!=room||!p->item||HAS(p->item)||(ticks&32))continue;to_camera(p->x,p->y,p->z,t);if(t[2]<1024)continue;x=160+divs(mul(200,t[0]),t[2]);y=MIDDLE_Y(cam0[room]+camera)+divs(mul(200,t[1]),t[2]);if(x<2||x>316||y<2||y>MIDDLE_LOW)continue;rect(x-2,y,5,1,7);rect(x,y-2,1,5,7);}
 }
 #define DOG_HERE (room==1&&dog_state)
 static u8 glare;static u16 glared[16];
@@ -165,7 +165,7 @@ static void epilogue(const u8 *p,u8 n){while(n--){page(S(*p++),0);wait_press(700
 static void close_case(void){
  static const u8 yn[2]={T_YES,T_NO},a[3]={T_A1,T_A2,T_A3},b[4]={T_B1,T_B2,T_B3,T_B4},c[2]={T_C1,T_C2},c2[3]={T_C3,T_C4,T_C5};
  if(choose(T_END,yn,2))return;playing=0;settle();
- if(flags&F_REVIEW&&flags&F_SIGNAL){if(HAS(ITEM_LEDGER)&&flags&F_NEGATIVE&&clues&1){epilogue(c,2);page("",0);effect(6,64);{u16 t=0;while(t<120)t+=elapsed();}page_colours[0]=0xfff;effect(5,64);{u16 t=0;while(t<12)t+=elapsed();}page_colours[0]=0;{u16 t=0;while(t<60)t+=elapsed();}epilogue(c2,3);PROBE[15]=3;}else{epilogue(b,4);PROBE[15]=2;}}
+ if(flags&F_REVIEW&&flags&F_SIGNAL){if(HAS(ITEM_LEDGER)&&flags&F_NEGATIVE&&clues&1){epilogue(c,2);page("",0);effect(6,64);{u16 t=0;while(t<120)t+=elapsed();}page_colours[0]=0xfff;page_show();effect(5,64);{u16 t=0;while(t<12)t+=elapsed();}page_colours[0]=0;page_show();{u16 t=0;while(t<60)t+=elapsed();}epilogue(c2,3);PROBE[15]=3;}else{epilogue(b,4);PROBE[15]=2;}}
  else{epilogue(a,3);page("",0);effect(2,64);{u16 t=0;while(t<100)t+=elapsed();}PROBE[15]=1;}
  ended=1;
 }

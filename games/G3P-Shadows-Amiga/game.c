@@ -109,6 +109,8 @@ static void load_room(u8 r){ /* the pictures of the cameras and the masks of the
 #define page_show() point_at((u32)PAGE,page_colours)
 #define CLEAR_FIGHT_LINE(p,y) for(p=0;p<4;p++)for(y=30;y<39;y++)memset(PANEL+mul(p,2200)+y*40,0,40)
 #define CLEAR_BARS(i) for(i=0;i<4;i++)memset(PANEL+mul(i,2200)+14*40,0,8*40)
+#define MIDDLE_Y(c) 100          /* the picture is the whole height of the camera */
+#define MIDDLE_LOW 196
 #include "story.h"
 static void rest_of_card(void){s16 i,k;CONTROL=1;PROFILE=0x12;CONTROL=0x88;ready();B(0x21);B(8);W(160);W(100);W(200);W(500);for(i=0;i<RAMPS;i++)for(k=0;k<8;k++){u8 a=ramps[i][k*2],b=ramps[i][k*2+1];if(!(k&7))ready();material(8+i*8+k,a==b?0:1,a,b,1);}material(7,0,10,10,1);}
 void __attribute__((section(".text.start"))) start(void){

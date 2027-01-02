@@ -1,9 +1,10 @@
 'use strict';
-/* SHADOWS for the Amiga 500 with the G3P V2: the language, the beginning of the case, the study, the door, the hall, the clues, the lantern room and the true ending. GPL-3.0-only. */
+/* SHADOWS for the Amiga 500 (G3P V2) and the Atari ST (G3P V2 Lite): the language, the beginning of the case, the study, the door, the hall, the clues, the lantern room and the true ending. GPL-3.0-only. */
 const test=require('node:test'),assert=require('node:assert/strict'),path=require('node:path');
 const M=require('../../tools/games/machine.cjs'),State=require(M.R+'optional/m68k/Machine-State.js');
-test('from the language to the true ending: the door, the dog, the chest, the lantern; the card never complains',()=>{
- const q=M.open('optional/g3p/G3P-Shadows-Amiga.js'),rom=M.payload('optional/amiga/AROS-ROM.js'),shot=n=>process.env.SHOTS&&M.png([q.m.pixels.slice()],q.m.width,1,process.env.SHOTS+'/'+n+'.png');
+for(const [name,file,romFile,ENTER] of [['Amiga','optional/g3p/G3P-Shadows-Amiga.js','optional/amiga/AROS-ROM.js',0x44],['Atari ST','optional/g3p/G3P-Shadows-ST.js','optional/atari/EmuTOS-192.js',0x1c]])
+test(name+': from the language to the true ending: the door, the dog, the chest, the lantern; the card never complains',()=>{
+ const q=M.open(file),rom=M.payload(romFile),shot=n=>process.env.SHOTS&&M.png([q.m.pixels.slice()],q.m.width,1,process.env.SHOTS+'/'+name[0]+n+'.png');
  const P=()=>Array.from({length:13},(_,i)=>q.probe(i)),run=n=>q.run(n),tap=v=>{q.stick(v);run(6);q.stick(0);run(16);},until=(f,n,what)=>{for(let i=0;i<n&&!f();i+=10)run(10);assert.ok(f(),what+' '+P());},taken=()=>(q.probe(4)|q.probe(8)<<8|q.probe(12)<<16)>>>0;
  /* walk: try every direction for a moment, keep the one that brings him nearer */
  const go=(x,z)=>{const room=P()[0],far=()=>{const p=P();return Math.hypot(p[2]-x,p[3]-z);};for(let k=0;k<250&&P()[0]===room&&far()>=3;k++){let best=0,d=far();for(const j of [8,4,2,1,9,5,10,6]){const s=State.save(q.m,{roms:[rom]});q.stick(j);run(8);if(far()<d){d=far();best=j;}State.load(q.m,s,{roms:[rom]});}q.stick(best||[8,4,2,1][k&3]);run(12);}q.stick(0);run(30);assert.ok(far()<6,'he reached '+x+','+z+': '+P());};
@@ -25,9 +26,9 @@ test('from the language to the true ending: the door, the dog, the chest, the la
  go(33,43);tap(128);run(80);shot('letter2');tap(128);run(80);assert.ok(taken()&1024,'the second letter');
  go(16,45);go(16,28);go(5,26);door(1);
  go(30,26);go(5,26);door(0);
- go(53,23);q.m.key(0x44,true);run(8);q.m.key(0x44,false);run(80);shot('letter3');tap(128);run(80);shot('opened');assert.ok(taken()&2048,'the third letter');
+ go(53,23);q.m.key(ENTER,true);run(8);q.m.key(ENTER,false);run(80);shot('letter3');tap(128);run(80);shot('opened');assert.ok(taken()&2048,'the third letter');
  /* the book of wrecks, the bedroom, the chest */
- go(53,30);go(70,37);tap(128);run(80);shot('book');tap(8);tap(8);run(30);shot('eleanor');q.m.key(0x44,true);run(8);q.m.key(0x44,false);run(80);assert.ok(taken()&4,'the book of wrecks');
+ go(53,30);go(70,37);tap(128);run(80);shot('book');tap(8);tap(8);run(30);shot('eleanor');q.m.key(ENTER,true);run(8);q.m.key(ENTER,false);run(80);assert.ok(taken()&4,'the book of wrecks');
  go(72,29);door(1);go(5,37);door(3);shot('bedroom');
  go(15,37);tap(128);run(80);tap(128);run(80);assert.ok(taken()&1<<17,'letter IV');
  go(35,37);use();assert.ok(q.probe(5)&32,'salt and blood');
@@ -37,11 +38,11 @@ test('from the language to the true ending: the door, the dog, the chest, the la
  go(66,51);use();shot('stairs');
  let lit=0;for(const c of q.m.pixels)if((c&0xffffff)===0xffffff)lit++;assert.ok(lit<q.m.pixels.length/20);assert.equal(q.card().code,0);
  /* the lantern room: the Watcher, the light, the box, the review, the last page */
- const flags=()=>q.probe(13)|q.probe(14)<<8,enter=()=>{q.m.key(0x44,true);run(50);q.m.key(0x44,false);run(50);};
+ const flags=()=>q.probe(13)|q.probe(14)<<8,enter=()=>{q.m.key(ENTER,true);run(50);q.m.key(ENTER,false);run(50);};
  const ring=[[36,16],[46,22],[53,36],[50,50],[36,56],[22,50],[17,36],[22,22]],near=(x,z)=>ring.map((p,i)=>[Math.hypot(p[0]-x,p[1]-z),i]).sort((a,b)=>a[0]-b[0])[0][1];
  const to=(x,z)=>{let i=near(P()[2],P()[3]),j=near(x,z);while(i!==j){const d=(j-i+8)%8;i=(i+(d<=4?1:7))%8;go(...ring[i]);}go(x,z);};
   tap(128);run(60);until(()=>q.probe(0)===4,900,'up the stairs');shot('lantern');until(()=>q.probe(10)===100,1500,'the Watcher');
-  let n=0;for(;n<1500&&!(flags()&64);n++){const ph=q.probe(11);if(q.probe(9)===0)break;if(ph===1||ph===2){q.stick(2);run(6);}else if(ph===3||ph===6){q.stick(n%4<2?128:1);run(5);}else{q.stick(n%9===0?128:n%9<3?1:0);run(5);}if(n===8)shot('watcher1');if(n===40)shot('watcher2');if(n===5){q.m.key(0x44,true);run(6);q.m.key(0x44,false);run(30);shot('blind');}}
+  let n=0;for(;n<1500&&!(flags()&64);n++){const ph=q.probe(11);if(q.probe(9)===0)break;if(ph===1||ph===2){q.stick(2);run(6);}else if(ph===3||ph===6){q.stick(n%4<2?128:1);run(5);}else{q.stick(n%9===0?128:n%9<3?1:0);run(5);}if(n===8)shot('watcher1');if(n===40)shot('watcher2');if(n===5){q.m.key(ENTER,true);run(6);q.m.key(ENTER,false);run(30);shot('blind');}}
   q.stick(0);assert.ok(flags()&64,'he beat the Watcher');run(100);shot('boot');run(900);
  const bits=v=>v.toString(2).split('1').length-1,down=n=>{for(let i=0;i<n;i++)tap(2);},up=n=>{for(let i=0;i<n;i++)tap(1);};
  run(20);

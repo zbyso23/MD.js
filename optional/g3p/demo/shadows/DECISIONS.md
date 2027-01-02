@@ -20,4 +20,5 @@ Nová hra vedle STINY (ta zůstává). Dohodnuto 2. 1. 2027.
 
 - Druhý souboj (Pozorovatel), převodovka, červené sklo, směr 315, signál tři krátké a jeden dlouhý, schránka na medailon, rozbor případu, tři konce.
 - Paměť karty majáku je na hraně (necelých 147456 B). Pozorovatel má proto vlastní hrubý model a masky lucerny se dělí na víc obdélníků (`split` ve scene.cjs).
-- Další porty v pořadí: ST a STE, PC/XT, potom Tandy, Apple II a A7800.
+- ST a STE hotovo (1 MB): 160 řádků obrazu s vlastním výřezem pro každou kameru, panel 40 řádků, příběh je společný (`story.h`).
+- Další porty v pořadí: PC/XT, potom Tandy, Apple II a A7800.
