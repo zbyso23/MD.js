@@ -18,9 +18,11 @@ class Machine{
  static boot(disk){const m=new Machine(new Uint8Array(0),new Uint8Array(0),new Uint8Array(0));m.mem.fill(0);m.bios=new BIOS(m,disk);m.card.host.disk=disk;m.bios.boot();return m;}
  read8(a){return this.mem[a];}
  write8(a,v){if(a<0xf0000)this.mem[a]=v;}
- in8(port){if(port>=0x400&&port<0x500)return this.card.dma.in8(port);return port===0x60?this.keys&255:port===0x64?this.wantMode:255;}
- out8(port,v){if(port>=0x400&&port<0x500)return this.card.dma.out8(port,v);if(this.bios){if(this.cpu.s[1]!==0xf000)return;if(port<0xe0){this.bios.call(port);return;}}if(port===0xe0)this.video();else if(port===0xe1)this.cardService();}
- video(){const r=this.cpu.r;if(r[0]===0xd001&&r[3]<MODES.length){this.card.nextMode=r[3];if(this.wantMode===r[3])this.wantMode=255;}}
+ in8(port){if(port>=0x400&&port<0x500)return this.card.dma.in8(port);if(port>=0x320&&port<0x340)return this.card.dcc.in8(port);return port===0x60?this.keys&255:port===0x64?this.wantMode:255;}
+ out8(port,v){if(port>=0x320&&port<0x340)return this.card.dcc.out8(port,v);if(port>=0x400&&port<0x500)return this.card.dma.out8(port,v);if(this.bios){if(this.cpu.s[1]!==0xf000)return;if(port<0xe0){this.bios.call(port);return;}}if(port===0xe0)this.video();else if(port===0xe1)this.cardService();}
+ video(){const r=this.cpu.r;if(r[0]>>8<0x30){this.cpu.cycles+=this.card.dcc.service(this.cpu);this.returnCarry();return;}if(r[0]===0xd001&&r[3]<MODES.length){this.card.nextMode=r[3];if(this.wantMode===r[3])this.wantMode=255;}}
+ /* the stub ends with iret: the carry of the service goes into the flags the INT pushed */
+ returnCarry(){const c=this.cpu,at=(c.s[2]*16+((c.r[4]+4)&0xffff))&0xfffff;this.mem[at]=this.mem[at]&~1|c.flags&1;}
  cardService(){
   const r=this.cpu.r,card=this.card,done=ax=>{r[0]=ax;};
   switch(r[0]>>8){

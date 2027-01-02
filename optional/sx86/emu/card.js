@@ -7,6 +7,7 @@ const {M68000}=node?require('./m68k-core.js'):root.MDM68K,{POKEY}=node?require('
 const P=node?require('./packed.js'):root.SX86Packed;
 const {Video,BASE,END}=node?require('./video.js'):root.SX86Video;
 const {DMA}=node?require('./dma.js'):root.SX86DMA;
+const {DCC}=node?require('./dcc.js'):root.SX86DCC;
 const {ALINE}=node?require('../development/isa.js'):root.SX86ISA;
 const W=640,H=360,RATE=48000,IO=0xf00000;
 const MODES=[{name:'COMPAT',mhz:16,bus:8,w:320,h:180,every:2},{name:'STANDARD',mhz:33,bus:16,w:640,h:360,every:2},{name:'TURBO',mhz:50,bus:25,w:640,h:360,every:1}];
@@ -29,7 +30,7 @@ class Card{
   this.mode=1;this.nextMode=1;this.frames=0;this.flips=0;this.flip=false;this.mono=0;this.tint=2;this.overlayOn=1;this.keys=0;this.port=new Uint16Array(64);this.tris=0;
   this.dac=[0,1].map(()=>({on:false,adpcm:false,loop:false,addr:0,len:0,rate:11025,vol:0,pan:128,pos:0,phase:0,sample:0,pred:0,index:0}));
   this.pokey=new POKEY({sampleRate:RATE});this.sid=new SID({sampleRate:RATE,model:8580});this.frac=[0,0];
-  this.host=null;this.dma=new DMA(this);this.video=new Video(this);this.cpu=new M68000(this);this.budget=0;this.running=false;if(program){this.ram.set(program,0);this.start();}
+  this.host=null;this.dma=new DMA(this);this.dcc=new DCC(this);this.video=new Video(this);this.cpu=new M68000(this);this.budget=0;this.running=false;if(program){this.ram.set(program,0);this.start();}
  }
  start(){this.cpu.reset();this.running=true;this.budget=0;}
  /* ---- bus */
@@ -40,6 +41,7 @@ class Card{
   if(a>=0x1d0000&&a<0x1d2000)return this.video.oam[a-0x1d0000]<<8|this.video.oam[a-0x1cffff];
   if(a>=IO+BASE&&a<IO+END)return this.video.get(a-IO);
   if(a>=IO+0x500&&a<IO+0x600)return this.dma.in8(a-IO)<<8|this.dma.in8(a-IO+1);
+  if(a>=IO+0x600&&a<IO+0x620)return this.dcc.in8(a-IO)<<8|this.dcc.in8(a-IO+1);
   if(a>=IO){const m=MODES[this.mode];switch(a-IO){case 0:return this.mode;case 2:return m.w;case 4:return m.h;case 6:return this.frames&0xffff;case 8:return this.keys;case 10:return this.dac[0].on|this.dac[1].on<<1;}}
   return 0xffff;
  }
@@ -47,6 +49,7 @@ class Card{
  write16(a,v){if(a<0x100000){this.ram[a]=v>>8;this.ram[a+1]=v;}else if(a>=0x1d0000&&a<0x1d2000){this.video.oam[a-0x1d0000]=v>>8;this.video.oam[a-0x1cffff]=v;}else if(a>=IO)this.out(a-IO,v);}
  out(r,v){
   if(r>=0x500&&r<0x600){this.dma.out8(r,v&255);this.dma.out8(r+1,v>>8);} /* registers are little-endian words on both sides */
+  else if(r>=0x600&&r<0x620){this.dcc.out8(r,v&255);this.dcc.out8(r+1,v>>8);}
   else if(r>=BASE&&r<END)this.video.set(r,v);
   else if(r<0x80){this.port[r>>1]=v;
    if(r===0x10)this.command(v);
@@ -165,9 +168,9 @@ class Card{
   if(this.nextMode!==this.mode){this.mode=this.nextMode;for(const f of this.fb)f.fill(0);this.over.fill(0);}
   const m=MODES[this.mode];this.frames++;this.video.tick();
   if(this.frames%m.every===0){this.cpu.irq=6;}
-  if(!this.running){this.dma.run(m.bus*1e6/60);return false;}
+  if(!this.running){this.dma.run(m.bus*1e6/60);this.dcc.run(m.bus*1e6/60);return false;}
   /* sixteen slices, so that a program waiting for a transfer sees it end within a picture */
-  for(let s=0;s<16;s++){this.dma.run(m.bus*1e6/960);this.budget+=m.mhz*1e6/960;
+  for(let s=0;s<16;s++){this.dma.run(m.bus*1e6/960);this.dcc.run(m.bus*1e6/960);this.budget+=m.mhz*1e6/960;
    while(this.budget>0){this.budget-=this.cpu.step();if(this.cpu.irq&&this.cpu.mask>=6)this.cpu.irq=0;if(this.cpu.halted)throw new Error('M68000-D halted');if(this.cpu.stopped&&!this.cpu.irq){this.budget=0;}}}
   if(this.flip){this.flip=false;this.back^=1;this.flips++;this.compose();return true;}
   return false;
