@@ -94,3 +94,19 @@ Tyto formáty navrhnu postupně, vždy před příslušným modulem, jako `docs/
 6. Zvuk.
 7. Sprity, vrstvy, Copper, geometrie.
 8. SDK, Game ROM, Game Disk, tři dema.
+
+## 7. Assembler a C kompiler
+
+**Assembler** [`../development/asm.js`](../development/asm.js): vlastní, 8086 + 186, syntaxe NASM (podmnožina).
+Test [`../tests/asm.test.cjs`](../tests/asm.test.cjs) porovnává 1594 zdrojů s výstupem NASM na bajt.
+Chybí: rozšíření 0Fh (není určené kódování), SX87, `%define` a makra, `segment`/`section`.
+
+**C kompiler** (návrh, zatím nezačatý):
+
+| Základ | Licence | Poznámka |
+|---|---|---|
+| `m68k/c68/MD-C68.js` (náš) | GPL-3.0 | Frontend v JS, backend M68000 hotový. Doplnit backend SX86 a 16bitový `int`. **Navrženo.** |
+| SmallerC | BSD-2-Clause | Překládá sám sebe, ale 16bitový výstup je pro 80386+. Backend by se musel předělat a celý přepsat do JS. |
+| Small-C 2.5 (v `pc/devtools`) | public domain | Běží v DOSu, jen velmi malá podmnožina C. |
+
+Navržený postup: kopie frontendu do `development/`, dva backendy (SX86, M68000-D), jeden jazyk pro oba procesory.
