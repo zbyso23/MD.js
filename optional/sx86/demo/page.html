@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="cs"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>SuperXT DREAM demo</title>
+<style>body{margin:0;background:#0b0d12;color:#cfd6e4;font:14px/1.5 monospace;text-align:center}canvas{width:100%;max-width:1280px;image-rendering:pixelated;display:block;margin:0 auto;background:#000}button{font:inherit;background:#1c2230;color:#cfd6e4;border:1px solid #3a4458;border-radius:4px;padding:8px 12px;margin:4px}p{margin:6px 10px}</style></head><body>
+<canvas id="c" width="640" height="360"></canvas>
+<div><button id="s">Zvuk</button><button data-m="0">1 COMPAT</button><button data-m="1">2 STANDARD</button><button data-m="2">3 TURBO</button><button data-k="1">Animace</button><button data-k="2">Mono</button><button data-k="4">Overlay</button></div>
+<p id="i"></p>
+<script>
+/*LIBS*/
+</script><script>
+'use strict';
+const bytes=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
+const card=new SX86Card.Card(bytes('PROGRAM'),bytes('ROMDATA'));
+const canvas=document.getElementById('c'),g=canvas.getContext('2d'),img=g.createImageData(640,360),px=new Uint32Array(img.data.buffer),info=document.getElementById('i');
+let audio=null,when=0,last=0,acc=0,shown=0,since=0,busy=0;
+document.getElementById('s').onclick=()=>{if(!audio){audio=new AudioContext({sampleRate:48000});when=0;}audio.resume();};
+const bit={Space:1,KeyM:2,KeyO:4};
+addEventListener('keydown',e=>{if(bit[e.code]){card.keys|=bit[e.code];e.preventDefault();}const m=['Digit1','Digit2','Digit3'].indexOf(e.code);if(m>=0)card.nextMode=m;});
+addEventListener('keyup',e=>{if(bit[e.code])card.keys&=~bit[e.code];});
+for(const b of document.querySelectorAll('[data-m]'))b.onclick=()=>card.nextMode=+b.dataset.m;
+for(const b of document.querySelectorAll('[data-k]'))b.onclick=()=>{card.keys|=+b.dataset.k;setTimeout(()=>card.keys&=~b.dataset.k,150);};
+const L=new Float32Array(800),R=new Float32Array(800);
+function tick(){
+ const t=performance.now();if(card.frame()){px.set(card.pixels);g.putImageData(img,0,0);shown++;}
+ card.audio(L,R);busy+=performance.now()-t;
+ if(audio&&audio.state==='running'){const b=audio.createBuffer(2,800,48000);b.copyToChannel(L,0);b.copyToChannel(R,1);const s=audio.createBufferSource();s.buffer=b;s.connect(audio.destination);if(when<audio.currentTime||when>audio.currentTime+.2)when=audio.currentTime+.05;s.start(when);when+=800/48000;}
+}
+function loop(now){
+ acc+=Math.min(100,now-(last||now));last=now;let n=0;while(acc>=1000/60&&n<4){tick();acc-=1000/60;n++;}if(n===4)acc=0;
+ if(now-since>1000){const m=SX86Card.MODES[card.mode];info.textContent=`${m.name}: ${m.w}x${m.h}, ${shown} snímků/s, trojúhelníků ${card.tris}, výpočet ${(busy/10|0)} % času`;shown=0;busy=0;since=now;}
+ requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+</script></body></html>
