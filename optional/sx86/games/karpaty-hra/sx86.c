@@ -179,14 +179,16 @@ static void wheel(s16 x,s16 y){
 static u8 phase(void){
  if(G.foe==FOE_DEAD)return SKEL_DEATH+(G.kind?G.ft>=16:G.ft<12?0:G.ft<26?1:2);
  if(G.fhurt>5)return SKEL_HURT;
- switch(G.foe){case FOE_CHASE:return SKEL_WALK+(G.fanim>>3&3);case FOE_WINDUP:return SKEL_WINDUP+(G.ft>=22);case FOE_STRIKE:return SKEL_ATTACK+(G.ft<5?0:G.ft<10?1:2);
- case FOE_REST:if(G.ft<14)return SKEL_ATTACK+2;break;}
+ switch(G.foe){case FOE_CHASE:{u8 w=G.fanim>>3&3;return SKEL_WALK+(G.kind==K_VODNIK&&w==3?1:w);}case FOE_WINDUP:return SKEL_WINDUP+(G.ft>=22);case FOE_STRIKE:return SKEL_ATTACK+(G.ft<5?0:G.ft<10?1:2);
+ case FOE_REST:if(G.ft<14&&G.ft>=0)return SKEL_ATTACK+2;break;
+ case FOE_BACK:case FOE_SIDE:{u8 w=G.fanim>>3&3;return SKEL_WALK+(G.kind==K_VODNIK&&w==3?1:w);}
+ case FOE_DRINK:return SKEL_WALK+3;}
  return SKEL_IDLE+(G.t>>5&1);
 }
 static void sprite_tex(const struct pic *p){u8 ws=0,hs=0;while((1<<ws)<p->w)ws++;while((1<<hs)<p->h)hs++;texture(p->at,ws,hs);}
 static void things(void){
  s16 i,j,n=0,far_[THINGS_N+2];u8 order[THINGS_N+2];
- for(i=0;i<THINGS_N+1+(G.place==CRYPT&&G.kind==K_RISEN);i++){s16 x,y,a,r;if(i==THINGS_N+1){x=G.rx;y=G.ry;if(G.place!=CRYPT)continue;}else if(i<THINGS_N){if(THINGS[i].place!=G.place)continue;thing_at(THINGS+i,&x,&y);}else{if(!FOE_HERE)continue;x=G.fx;y=G.fy;}
+ for(i=0;i<THINGS_N+1+(G.place==CRYPT&&G.kind==K_RISEN);i++){s16 x,y,a,r;if(i==THINGS_N+1){x=G.rx;y=G.ry;if(G.place!=CRYPT)continue;}else if(i<THINGS_N){if(THINGS[i].place!=G.place)continue;thing_at(THINGS+i,&x,&y);}else{if(!FOE_HERE||G.foe==FOE_DIVE)continue;x=G.fx;y=G.fy;}
   seen(x,y,&a,&r);for(j=n;j>0&&far_[j-1]<a;j--){far_[j]=far_[j-1];order[j]=order[j-1];}far_[j]=a;order[j]=i;n++;}
  P(0,1);card(0x15);
  if(G.place==SURFACE){roof(3,5,7,9);roof(12,7,17,11);}
@@ -328,6 +330,9 @@ static void picture(void){
  if(G.mode!=M_BAG)world();
  if(G.mode==M_LANG||G.mode==M_MENU||G.mode==M_HELP){menu();if(G.mode!=M_LANG||1){}hud();return;}
  if(G.mode==M_END){panel(70,56,500,180);centre(STR(T_END_TITLE),68,1,3);for(i_=0;i_<3;i_++)centre(STR(T_END1+i_),118+i_*24,0,2);centre(STR(T_END_KEY),204,1,2);hud();return;}
+ /* the souls rising from the vodnik's full cup: at his left hand, or at his mouth while he drinks */
+ if(G.mode==M_PLAY&&G.kind==K_VODNIK&&G.cup&&G.place==MILL&&G.frozen&&G.foe!=FOE_DEAD&&G.foe!=FOE_DIVE){s16 a,r;seen(G.fx,G.fy,&a,&r);if(a>60){s16 h=udiv(mul(370,F),a),X=320+divs(mul(r,F),a),Y=hor_+udiv(78105,a)-h,i;u8 drink=G.foe==FOE_DRINK;
+   for(i=0;i<(drink?7:4);i++){s16 t=(G.t+i*23)&63,x=X+(drink?-h/16:-h*7/32)+((SIN((t*24+i*200)&1023)*(h>>4))>>8),y=Y+(drink?h*7/16:h*11/16)-((t*(h>>2))>>6),w=t<40?4:2;if(x>0&&x<630&&y>16&&y<VIEW-8){fill(x,y,w,w+1,ink_snow);fill(x+1,y+w+1,w-2,3,ink_snow);}}}}
  if(G.mode==M_BAG){light(0,255);fill(0,0,640,16,ink_black);bag();hud();}
  else{hands();if(G.mode==M_PLAY)prompt();hud();if(G.mode==M_TALK)talk();}
  if(FOE_HERE&&G.foe!=FOE_DEAD&&G.fhp<foe_life()&&G.mode==M_PLAY){centre(STR(G.kind==K_VODNIK?T_VODNIK:G.kind==K_UTOPENEC?T_UTOP:G.kind==K_WISP?T_WISP:G.kind?T_RISEN:T_SKEL),18,0,1);fill(270,40,100,4,ink_black);fill(270,40,udiv(mul(G.fhp,100),foe_life()),4,ink_red);}

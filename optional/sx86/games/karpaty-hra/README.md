@@ -28,3 +28,12 @@ Východním obloukem ze vsi (`[E]`). Vlastní mapa 20×18 s potokem a mostem, ko
 ### Noc u mlýna
 
 Za soumraku vykukuje z rákosí vodníkova čepice. Rozhovor s mlynářem dá hrdinovi ledový meč a setmí se: zaútočí utopenec, po něm se vynoří vodník. Seknutí mrazem do vody zamrazí potok i celé okolí (třetí sada obrázků a obloha), po ledu se dá k vodníkovi dojít. Předlohy: `assets/mock-mill-miller.png`, `assets/mock-mill-night.png`.
+- `mock-forest-path.png`, `mock-forest-deadfall.png`, `mock-forest-fiend.png`, `mock-forest-goblin.png`: lesní stezka, polom, lesní běs a skřet, autor zbyso23, 2027-01-02.
+
+## Chytřejší souboje (neklidný mrtvý, utopenec, vodník)
+
+- Obyčejný kostlivec a bludička bojují jako dřív.
+- Občas chystají těžkou ránu (hlásí se): štít ji jen ztlumí, ustoupením ji mineš a soupeř zůstane chvíli otevřený.
+- Po dvou zásazích ucouvnou, po oddechu obcházejí a před napřaženým silným sekem někdy uhnou.
+- Utopenec se po třetím zásahu propadne a vynoří se ti za zády; jeho těžký chvat bere i výdrž.
+- Vodník pije z hrnečku duší a léčí se (nejvýš dvakrát). Silný sek během pití hrneček vylije, slabý pití jen přeruší. Bez hrnečku je rychlejší.

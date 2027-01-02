@@ -7,7 +7,7 @@ enum{SURFACE,CRYPT,VAULT,MILL};
 #define OUTDOOR (G.place==SURFACE||G.place==MILL)
 enum{M_LANG,M_MENU,M_HELP,M_PLAY,M_TALK,M_BAG,M_DEAD,M_END};
 enum{S_SWING,S_HIT,S_HURT,S_BLOCK,S_DOOR,S_STEP,S_BELL,S_CLICK};
-enum{FOE_IDLE,FOE_CHASE,FOE_WINDUP,FOE_STRIKE,FOE_REST,FOE_DEAD};
+enum{FOE_IDLE,FOE_CHASE,FOE_WINDUP,FOE_STRIKE,FOE_REST,FOE_DEAD,FOE_BACK,FOE_SIDE,FOE_DIVE,FOE_DRINK};
 #define MW 20
 #define MH 18
 static void sound(u8 n);
@@ -125,6 +125,7 @@ static struct{
  u16 seed;u32 t;
  u8 kind,secret;s16 rx,ry;   /* who the foe is now, the wall, where the skeleton's bones stayed */
  u8 has_axe,axe,car,mill,ice,frozen;struct foe_ keep2;struct foe_ keep;
+ u8 heavy,combo,hits,cup,sips,dived,side;   /* the cunning of the ones who matter, and the vodnik's cup of souls */
 }G;
 static u8 grid[MW*MH];
 static s16 rnd(s16 n){G.seed=G.seed*25173u+13849u;return (s16)(((u32)(G.seed>>4)*(u16)n)>>12);}
@@ -140,7 +141,7 @@ static u8 solid(s16 x,s16 y){return grid[(y>>8)*MW+(x>>8)];}
 static u8 wet(s16 x,s16 y){return MAPS[G.place][y>>8][x>>8]=='~';}
 static u8 bumps(s16 x,s16 y,s16 r){return solid(x-r,y-r)||solid(x+r,y-r)||solid(x-r,y+r)||solid(x+r,y+r);}
 static u8 on_thing(s16 x,s16 y){s16 i;for(i=0;i<THINGS_N;i++){const struct thing *t=THINGS+i;s16 dx,dy,r;if(t->place!=G.place||!t->wide)continue;r=t->wide/2+RADIUS;thing_at(t,&dx,&dy);dx=x-dx;dy=y-dy;if(dx>-r&&dx<r&&dy>-r&&dy<r)return 1;}
- if(FOE_HERE&&G.foe!=FOE_DEAD){s16 dx=x-G.fx,dy=y-G.fy;if(dx>-70&&dx<70&&dy>-70&&dy<70)return 1;}return 0;}
+ if(FOE_HERE&&G.foe!=FOE_DEAD&&G.foe!=FOE_DIVE){s16 dx=x-G.fx,dy=y-G.fy;if(dx>-70&&dx<70&&dy>-70&&dy<70)return 1;}return 0;}
 /* one axis at a time: a wall taken at a slant is slid along; one may always walk away from what one stands in */
 static u8 drowns(s16 x,s16 y){return !G.frozen&&(wet(x-RADIUS,y-RADIUS)||wet(x+RADIUS,y-RADIUS)||wet(x-RADIUS,y+RADIUS)||wet(x+RADIUS,y+RADIUS));}
 static void walk(s16 dx,s16 dy){u8 in=on_thing(G.x,G.y);if(dx&&!drowns(G.x+dx,G.y)&&!bumps(G.x+dx,G.y,RADIUS)&&(in||!on_thing(G.x+dx,G.y)))G.x+=dx;if(dy&&!drowns(G.x,G.y+dy)&&!bumps(G.x,G.y+dy,RADIUS)&&(in||!on_thing(G.x,G.y+dy)))G.y+=dy;}
@@ -155,10 +156,10 @@ static void new_game(void){
  G.mode=M_PLAY;G.started=1;G.place=SURFACE;G.x=AT(9.6);G.y=AT(14.4);G.a=768;G.hp=105;G.sta=120;G.res=65;G.coins=12;G.sword=G.shield=G.torch=1;G.arrows=12;G.bread=G.apple=G.band=G.salve=G.water=1;
  G.foe=FOE_IDLE;G.fx=AT(10.5);G.fy=AT(3.5);G.fhp=38;G.bell_t=900;G.car=rnd(4);G.keep.foe=FOE_IDLE;G.keep.kind=K_WISP;G.keep.fx=AT(7.5);G.keep.fy=AT(8.5);G.keep.fhp=30;G.keep2.foe=FOE_DEAD;load_grid();say(T_INTRO);
 }
-static s16 foe_life(void){return G.kind==K_UTOPENEC?50:G.kind==K_VODNIK?70:G.kind==K_WISP?30:G.kind==K_RISEN?60:38;}
+static s16 foe_life(void){return G.kind==K_UTOPENEC?70:G.kind==K_VODNIK?110:G.kind==K_WISP?30:G.kind==K_RISEN?60:38;}
 static void die(void){G.foe=FOE_DEAD;G.ft=0;if(G.kind==K_VODNIK){G.mill=3;say(T_M_VGONE);sound(S_BELL);}else say(G.kind==K_WISP?T_M_GONE:G.kind==K_UTOPENEC?T_M_DROWNED:T_M_DEAD);}
 /* the next one of the mill rises where it belongs */
-static void rise(u8 kind,s16 x,s16 y){G.kind=kind;G.foe=FOE_IDLE;G.fx=x;G.fy=y;G.fhp=foe_life();G.fhurt=G.ft=0;}
+static void rise(u8 kind,s16 x,s16 y){G.kind=kind;G.foe=FOE_IDLE;G.fx=x;G.fy=y;G.fhp=foe_life();G.fhurt=G.ft=0;G.heavy=G.combo=G.hits=G.dived=0;G.cup=kind==K_VODNIK;G.sips=2;}
 /* ---- what is in front: 1 priest, 2 door, 3 way down or up, 4 remains */
 static u8 focus(void){
  s16 a,r,i;u8 c;
@@ -183,47 +184,77 @@ static void use(void){
  case 4:G.looted=1;G.coins+=7;G.key=1;say(T_M_LOOT);sound(S_CLICK);break;
  case 5:if(!G.key){say(T_M_KEYHOLE);sound(S_CLICK);break;}
   /* the wall opens: what waited behind it becomes the foe, the skeleton's bones stay where they fell */
-  G.secret=1;load_grid();say(T_M_SECRET);sound(S_DOOR);G.rx=G.fx;G.ry=G.fy;G.kind=K_RISEN;G.foe=FOE_IDLE;G.fx=AT(17.5);G.fy=AT(5.5);G.fhp=foe_life();G.fhurt=G.ft=0;break;
+  G.secret=1;load_grid();say(T_M_SECRET);sound(S_DOOR);G.rx=G.fx;G.ry=G.fy;G.kind=K_RISEN;G.foe=FOE_IDLE;G.fx=AT(17.5);G.fy=AT(5.5);G.fhp=foe_life();G.fhurt=G.ft=0;G.heavy=G.combo=G.hits=G.dived=G.cup=0;break;
  case 6:if(G.foe!=FOE_DEAD){say(T_M_GUARD);break;}G.mode=M_END;sound(S_BELL);break;
  }
 }
 /* ---- the fight */
+/* the ones who matter (the restless dead, the drowned man, the vodnik) do not just walk up and hit */
+#define CUNNING (G.kind==K_RISEN||G.kind>=K_UTOPENEC)
+static void struck(u8 strong);
+static void then(u8 state){G.foe=state;G.ft=0;}
 /* the dead man falls away from the hero as far as the wall lets him, so that the remains are in sight */
 static void fall_back(void){s16 i,sx=(SIN(G.a+256))>>5,sy=(SIN(G.a))>>5;for(i=0;i<80&&dist_(G.fx,G.fy)<700;i++){if(bumps(G.fx+sx,G.fy+sy,56))break;G.fx+=sx;G.fy+=sy;}}
 static void strike(u8 strong){
  u8 axe=G.axe;s16 a,r,d,cost=axe?(strong?20:12):strong?14:8;if(G.cool||!G.sword)return;if(G.sta<cost){say(T_M_TIRED);cost=G.sta;strong=0;}
  G.sta-=cost;G.swing=1;G.swing_kind=strong?2:!G.swing_kind?1:G.swing_kind==1?0:1;G.cool=axe?(strong?62:42):strong?44:28;sound(S_SWING);
  if(G.place==MILL&&G.ice&&!G.frozen&&G.mill==2){for(d=128;d<=512;d+=128){s16 x=G.x+((mul(SIN(G.a+256),d))>>8),y=G.y+((mul(SIN(G.a),d))>>8);if(wet(x,y)){G.frozen=1;G.fade=50;say(T_M_FREEZE);sound(S_BELL);return;}}}
- if(!FOE_HERE||G.foe==FOE_DEAD)return;seen(G.fx,G.fy,&a,&r);if(a<=0||a>(axe?300:260)||r>a*3/4+50||r<-(a*3/4+50))return;
+ if(!FOE_HERE||G.foe==FOE_DEAD||G.foe==FOE_DIVE)return;seen(G.fx,G.fy,&a,&r);if(a<=0||a>(axe?300:260)||r>a*3/4+50||r<-(a*3/4+50))return;
  d=(axe?11+rnd(9):6+rnd(7))+2+2;if(strong)d+=d>>1;if(G.ice&&!axe&&(G.kind==K_VODNIK||G.kind==K_UTOPENEC))d+=d>>1;if(cost<8)d>>=1;G.fhp-=d;G.fhurt=14;say(G.kind==K_WISP?T_M_HITW:G.kind>=K_UTOPENEC?T_M_FROSTHIT:T_M_HIT);sound(S_HIT);
  if(strong&&G.foe==FOE_WINDUP){G.foe=FOE_REST;G.ft=30;}
- if(G.fhp<=0){die();fall_back();}
+ if(G.fhp<=0){die();fall_back();}else struck(strong);
 }
 static u8 sees_foe(void);
+/* what a wound does to him */
+static void struck(u8 strong){
+ if(!CUNNING||G.fhp<=0)return;
+ if(G.foe==FOE_DRINK){if(strong){G.cup=0;then(FOE_REST);G.ft=-70;say(T_M_SPILL);sound(S_BELL);}else{then(FOE_BACK);say(T_M_SIP);}return;}
+ G.combo++;G.hits++;
+ if((G.kind==K_UTOPENEC&&G.hits>=3)||(G.kind==K_VODNIK&&!G.dived&&G.fhp<foe_life()*2/5)){G.hits=0;G.dived=1;then(FOE_DIVE);say(T_M_SINK);sound(S_DOOR);return;}
+ if(G.foe!=FOE_REST&&G.combo>=2){G.combo=0;then(FOE_BACK);}
+}
 /* the dead man goes round what is built of stone */
 static u8 stone_at(s16 x,s16 y){s16 i;for(i=0;i<THINGS_N;i++){const struct thing *t=THINGS+i;s16 dx=x-t->x,dy=y-t->y,r=t->wide/2+40;if(t->place==G.place&&(t->kind==O_PILLAR||t->kind==O_TOMB||t->kind==O_CHEST)&&dx>-r&&dx<r&&dy>-r&&dy<r)return 1;}return 0;}
 /* an arrow flies straight: what stands in the middle of the view and is not behind a wall is hit */
 static void loose(void){
  s16 a,r,d;if(G.cool)return;if(!G.arrows){say(T_M_LATER);return;}G.arrows--;G.loose=14;G.cool=30;sound(S_SWING);
- if(!FOE_HERE||G.foe==FOE_DEAD||!sees_foe())return;seen(G.fx,G.fy,&a,&r);if(a<=0||r>70||r<-70)return;
+ if(!FOE_HERE||G.foe==FOE_DEAD||G.foe==FOE_DIVE||!sees_foe())return;seen(G.fx,G.fy,&a,&r);if(a<=0||r>70||r<-70)return;
  d=7+rnd(9);G.fhp-=d;G.fhurt=14;say(G.kind==K_WISP?T_M_HITW:G.kind>=K_UTOPENEC?T_M_FROSTHIT:T_M_HIT);sound(S_HIT);if(G.foe==FOE_IDLE)G.foe=FOE_CHASE;
- if(G.fhp<=0){die();fall_back();}
+ if(G.fhp<=0){die();fall_back();}else struck(0);
 }
 static u8 sees_foe(void){s16 i,dx=G.x-G.fx,dy=G.y-G.fy;for(i=1;i<8;i++)if(solid(G.fx+((mul(dx,i))>>3),G.fy+((mul(dy,i))>>3)))return 0;return 1;}
+/* a step of the foe, each axis by itself, never into stone */
+static void creep(s16 dx,s16 dy,s16 v){s16 sx=dx>20?v:dx<-20?-v:0,sy=dy>20?v:dy<-20?-v:0;G.fanim++;if(sx&&!bumps(G.fx+sx,G.fy,56)&&!stone_at(G.fx+sx,G.fy))G.fx+=sx;if(sy&&!bumps(G.fx,G.fy+sy,56)&&!stone_at(G.fx,G.fy+sy))G.fy+=sy;}
+/* he comes up behind the hero, or beside him where there is no room behind */
+static void surface_(void){static const s16 turn[4]={512,256,768,0};s16 i;for(i=0;i<4;i++){u16 a=(G.a+turn[i])&1023;s16 x=G.x+((mul(SIN((a+256)&1023),330))>>8),y=G.y+((mul(SIN(a),330))>>8);
+  if(x>256&&y>256&&x<AT(MW-1)&&y<AT(MH-1)&&!bumps(x,y,56)&&!stone_at(x,y)){G.fx=x;G.fy=y;return;}}}
+static void blow(u8 blocking){
+ s16 a,r,d=dist_(G.fx,G.fy),hurt=G.kind==K_RISEN?10+rnd(8):G.kind==K_WISP?4+rnd(5):6+rnd(7);G.combo=0;
+ if(d>=(G.heavy?280:250)){if(G.heavy){then(FOE_REST);G.ft=-30;}return;}   /* stepped out from under it: he is left open */
+ seen(G.fx,G.fy,&a,&r);r=r<0?-r:r;if(G.heavy)hurt+=hurt+2;
+ if(blocking&&a>0&&r<a&&G.sta>=(G.heavy?20:8)){G.sta-=G.heavy?20:8;G.hp-=G.heavy?hurt>>1:2+rnd(3);say(T_M_BLOCK);sound(S_BLOCK);G.shake=G.heavy?20:8;}
+ else{G.hp-=hurt;if(G.heavy&&G.kind==K_UTOPENEC)G.sta=G.sta>40?G.sta-40:0;say(G.kind>=K_UTOPENEC?T_M_CLUTCH:G.kind==K_RISEN?T_M_CLAW:G.kind==K_WISP?T_M_BURN:T_M_HURT);sound(S_HURT);G.flash=12;G.shake=16;}
+ if(G.hp<=0){G.hp=0;G.mode=M_DEAD;}
+}
 static void foe_tick(u8 blocking){
- s16 d,a,r;if(!FOE_HERE||(G.kind==K_VODNIK&&!G.frozen&&G.foe!=FOE_DEAD))return;if(G.fhurt)G.fhurt--;G.ft++;if(G.foe==FOE_DEAD){if(G.place==MILL&&G.mill==1&&G.ft>90){G.mill=2;rise(K_VODNIK,AT(13.5),AT(9.5));say(T_M_VODNIK);sound(S_BELL);}return;}d=dist_(G.fx,G.fy);
+ s16 d,dx,dy,windup;if(!FOE_HERE||(G.kind==K_VODNIK&&!G.frozen&&G.foe!=FOE_DEAD))return;if(G.fhurt)G.fhurt--;G.ft++;if(G.foe==FOE_DEAD){if(G.place==MILL&&G.mill==1&&G.ft>90){G.mill=2;rise(K_VODNIK,AT(13.5),AT(9.5));say(T_M_VODNIK);sound(S_BELL);}return;}d=dist_(G.fx,G.fy);dx=G.x-G.fx;dy=G.y-G.fy;
+ windup=G.heavy?72:G.kind==K_RISEN?50:CUNNING?36:44;if(G.kind==K_VODNIK&&!G.cup&&!G.heavy)windup=28;
  switch(G.foe){
- case FOE_IDLE:if(d<AT(4.5)&&sees_foe()){G.foe=FOE_CHASE;G.ft=0;sound(S_BELL);if(G.res>8)G.res-=8;}break;
- case FOE_CHASE:if(d<210){G.foe=FOE_WINDUP;G.ft=0;break;}
+ case FOE_IDLE:if(d<AT(4.5)&&sees_foe()){then(FOE_CHASE);sound(S_BELL);if(G.res>8)G.res-=8;}break;
+ case FOE_CHASE:
+  if(G.kind==K_VODNIK&&G.cup&&G.sips&&d>180&&G.fhp<foe_life()*3/5){then(FOE_DRINK);say(T_M_DRINK);sound(S_BELL);break;}
+  /* the sword drawn back: he may not wait for it */
+  if(CUNNING&&G.charge==22&&d<300&&rnd(2)){then(FOE_BACK);break;}
+  if(d<(G.heavy?230:210)){then(FOE_WINDUP);G.heavy=CUNNING&&!rnd(3);if(G.heavy){say(T_M_HEAVY);sound(S_BELL);}break;}
   if(d>AT(9)){G.foe=FOE_IDLE;break;}
-  if(!G.fhurt&&(G.kind==K_RISEN?G.t%3==0:G.t&1)){s16 dx=G.x-G.fx,dy=G.y-G.fy,sx=dx>20?4:dx<-20?-4:0,sy=dy>20?4:dy<-20?-4:0;G.fanim++;if(sx&&!bumps(G.fx+sx,G.fy,56)&&!stone_at(G.fx+sx,G.fy))G.fx+=sx;if(sy&&!bumps(G.fx,G.fy+sy,56)&&!stone_at(G.fx,G.fy+sy))G.fy+=sy;}break;
- case FOE_WINDUP:if(G.ft>=(G.kind==K_RISEN?56:44)){G.foe=FOE_STRIKE;G.ft=0;sound(S_SWING);
-   if(d<250){seen(G.fx,G.fy,&a,&r);r=r<0?-r:r;
-    if(blocking&&a>0&&r<a&&G.sta>=8){G.sta-=8;G.hp-=2+rnd(3);say(T_M_BLOCK);sound(S_BLOCK);G.shake=8;}
-    else{G.hp-=G.kind==K_RISEN?10+rnd(8):G.kind==K_WISP?4+rnd(5):6+rnd(7);say(G.kind>=K_UTOPENEC?T_M_CLUTCH:G.kind==K_RISEN?T_M_CLAW:G.kind==K_WISP?T_M_BURN:T_M_HURT);sound(S_HURT);G.flash=12;G.shake=16;}
-    if(G.hp<=0){G.hp=0;G.mode=M_DEAD;}}}break;
- case FOE_STRIKE:if(G.ft>=16){G.foe=FOE_REST;G.ft=0;}break;
- case FOE_REST:if(G.ft>=46){G.foe=FOE_CHASE;G.ft=0;}break;
+  if(!G.fhurt&&(G.kind==K_RISEN?G.t%3==0:G.kind==K_VODNIK&&!G.cup?1:G.t&1))creep(dx,dy,4);break;
+ case FOE_WINDUP:if(G.ft>=windup){then(FOE_STRIKE);sound(S_SWING);blow(blocking);}break;
+ case FOE_STRIKE:if(G.ft>=16){then(FOE_REST);G.heavy=0;}break;
+ case FOE_REST:if(G.ft>=(CUNNING?34:46)){if(CUNNING&&d<420&&rnd(2)){then(FOE_SIDE);G.side=rnd(2);}else then(FOE_CHASE);G.heavy=0;}break;
+ case FOE_BACK:if(G.t&1)creep(-dx,-dy,8);if(G.ft>=26){then(FOE_SIDE);G.side=rnd(2);}break;
+ case FOE_SIDE:if(G.t&1)creep(G.side?-dy:dy,G.side?dx:-dx,6);if(G.ft>=34+(G.t&15))then(FOE_CHASE);break;
+ case FOE_DIVE:if(G.ft>=80){surface_();then(FOE_CHASE);say(T_M_BEHIND);sound(S_SWING);}break;
+ case FOE_DRINK:if(G.ft>=110){G.sips--;G.fhp+=30;if(G.fhp>foe_life())G.fhp=foe_life();then(FOE_CHASE);say(T_M_DRANK);}break;
  }
 }
 /* ---- one tick: held keys and the ones newly down */
@@ -252,7 +283,7 @@ static void quick(u8 n){
  case 3:G.torch^=1;say(G.torch?T_M_TORCHON:T_M_TORCHOFF);break;
  case 4:if(G.band&&G.hp<105){G.band--;G.hp+=10;say(T_M_BAND);}break;
  case 5:if(G.salve&&G.hp<105){G.salve--;G.hp+=20;say(T_M_SALVE);}break;
- case 6:if(G.water){s16 a,r;seen(G.fx,G.fy,&a,&r);if(G.foe!=FOE_DEAD&&a>0&&a<500&&r<a&&r>-a&&FOE_HERE){G.water--;G.fhp-=20;G.fhurt=30;say(T_M_WATER);sound(S_HIT);if(G.fhp<=0)die();}else say(T_M_NOWATER);}break;
+ case 6:if(G.water){s16 a,r;seen(G.fx,G.fy,&a,&r);if(G.foe!=FOE_DEAD&&G.foe!=FOE_DIVE&&a>0&&a<500&&r<a&&r>-a&&FOE_HERE){G.water--;G.fhp-=20;G.fhurt=30;say(T_M_WATER);sound(S_HIT);if(G.fhp<=0)die();}else say(T_M_NOWATER);}break;
  default:say(T_M_LATER);
  }
  if(G.hp>105)G.hp=105;

@@ -42,6 +42,8 @@ function vodnik(p){
  const c=canvas(),W=168;
  if(p.f>=1){ripples(c,W+6,78);cap(c,96,W-2,40,6);for(let i=0;i<14;i++){const x=48+hash(i,1,70)*104,y=W+2+hash(i,2,70)*10;c.capsule([x,y,34],[x+14,y+3,34],2.4,1,M.weed);}return c.image();}
  const X=100+p.lean,Y=70+p.bob+p.h[1],hx=X+p.h[0];
+ /* the cup of souls: in his left hand, at his mouth while he drinks */
+ if(p.drink)p=Object.assign({},p,{l:[46,Y+30-134],h:[p.h[0],p.h[1]]});
  /* back and shoulders */
  c.ball([X,130+p.bob,-6],48,40,M.scale);c.ball([X,108+p.bob,0],36,28,M.scale);
  for(let i=0;i<46;i++){const a=hash(i,1,71),x=X-46+a*92,y=100+p.bob+hash(i,2,71)*34+Math.abs(a-.5)*30;c.capsule([x,y,26],[x+(a-.5)*14,y+22+hash(i,3,71)*26,24],3,1,M.weed);}
@@ -59,6 +61,11 @@ function vodnik(p){
  for(let i=0;i<40;i++){const a=(hash(i,1,73)-.5)*2,x=hx+a*20,y=Y+12+Math.abs(a)*-4+(Math.abs(a)<.35?10+p.jaw:0),l=20+(1-Math.abs(a))*34*hash(i,2,73)+12;c.capsule([x,y,40],[x+a*10+Math.sin(i)*3,y+l,38],3.2,.6,M.weed);}
  for(const s of [-1,1])c.capsule([hx,Y+11,48],[hx+s*22,Y+24,44],3.4,.8,M.weed);
  cap(c,hx,Y-21,22,p.lean*.4);
+ {const x=X-66+p.l[0]+(p.drink?4:0),y=134+p.l[1]-(p.drink?2:10),z=72,t=p.drink?6:0;
+  c.capsule([x-t,y-9,z],[x+t,y+13,z],13,11,M.skull);c.capsule([x-t-14,y-12,z+8],[x-t+14,y-12+t,z+8],3.6,3.6,M.wax);c.capsule([x-t-9,y+1,z+12],[x+t+9,y+3,z+12],2.6,2.6,M.claw);
+  c.capsule([x-12,y-5,z],[x-24,y+2,z],3.6,3.6,M.skull);c.capsule([x-24,y+2,z],[x-10,y+10,z],3.6,3.6,M.skull);
+  for(const s of [-1,0,1])c.capsule([x+s*6-4,y+2,z+14],[x+s*6+3,y+6,z+14],2.4,2,M.scale);
+  if(!p.drink){c.ball([x,y-20,z],5,5,M.snowc);c.capsule([x,y-20,z],[x+6,y-32,z],3,.6,M.snowc);}}
  ripples(c,W+8,92);
  for(let i=0;i<22;i++){const x=20+hash(i,3,74)*160,y=120+hash(i,4,74)*50;if(p.flare||i<9)c.capsule([x,y,52],[x,y+3+p.flare*2,52],1.4,2,M.pond);}
  return c.image();
@@ -154,7 +161,7 @@ function basilisk(p){
  return c.image();
 }
 const ALL={vodnik,fiend,striga,basilisk};
-module.exports=()=>{const out={};for(const [who,f] of Object.entries(ALL))for(const [k,list] of Object.entries(POSES))list.forEach((p,i)=>out[`${who}-${k}-${i}`]=f(p));return out;};
+module.exports=()=>{const out={};for(const [who,f] of Object.entries(ALL))for(const [k,list] of Object.entries(POSES))list.forEach((p,i)=>out[`${who}-${k}-${i}`]=f(who==='vodnik'&&k==='walk'&&i===3?P({drink:1,jaw:12,h:[-4,-4]}):p));return out;};
 /* ---- the lesser ones around the great: utopenec (drowned man), skritek (moss imp), havran (raven), hade (young basilisk) */
 M.drown=mat(['#101c24','#1e343c','#345058','#54767a','#80a09c','#b4ccc4'],{tex:(x,y)=>grain(x/3,y/3,101)*.3});
 M.rag=mat(['#120e0a','#261e14','#423422','#625034','#84704c'],{tex:(x,y)=>grain(x/1.5,y/6,102)*.4});
