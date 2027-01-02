@@ -24,7 +24,7 @@ const STATE=['profile','front','mapped','last','gate','head','count','code','bud
 const NEWER={burst:false,skip:0,serial:0,toA:-1,atA:0,toB:-1,atB:0};
 class G3P{
  constructor({host,hostClock,clock=CLOCK}){
-  if(!HOSTS[host])throw new Error('G3P nezná hostitele '+host);this.host=host;this.ratio=clock/hostClock;this.v2=!!HOSTS[host].v2;this.lite=!!HOSTS[host].lite;this.L=host==='st'?LITE_ST:this.lite?LITE:this.v2?V2:HOSTS[host].scanout?V1:V1ONE;this.sram=new Uint8Array(this.L.size);this.materials=new Uint8Array(this.L.materials*5);this.view=new Int16Array(12);this.matrix=new Int16Array(12);this.fresh=new Uint8Array(5120);this.older=new Uint8Array(5120);this.stats={clocks:0,frames:0,bytes:0};this.last=0;this.power();
+  if(!HOSTS[host])throw new Error('G3P nezná hostitele '+host);this.host=host;this.ratio=clock/hostClock;this.v2=!!HOSTS[host].v2;this.lite=!!HOSTS[host].lite;this.words=this.v2&&!HOSTS[host].bytes;this.L=host==='st'?LITE_ST:this.lite?LITE:this.v2?V2:HOSTS[host].scanout?V1:V1ONE;this.sram=new Uint8Array(this.L.size);this.materials=new Uint8Array(this.L.materials*5);this.view=new Int16Array(12);this.matrix=new Int16Array(12);this.fresh=new Uint8Array(5120);this.older=new Uint8Array(5120);this.stats={clocks:0,frames:0,bytes:0};this.last=0;this.power();
  }
  get profiles(){return HOSTS[this.host].profiles;}
  power(){this.gate=0;this.sram.fill(0);this.front=0;this.mapped=false;this.last=0;this.reset();}
@@ -50,11 +50,11 @@ class G3P{
  }
  /* BURST: while a picture is converted, the card marks what is not the same as in the picture before; one bit for a byte, for V2 for a word. The host has a
   * buffer that is one or two pictures old, so it gets only what one or two sets of marks show. Any other buffer gets the whole picture. */
- marks(old){const now=this.L.stage,s=this.v2?1:0,m=this.older;this.older=this.fresh;this.fresh=m;m.fill(0);for(let i=0;i<old.length;i++)if(old[i]!==this.sram[now+i])m[i>>s>>3]|=1<<(i>>s&7);}
- marked(o){o>>=this.v2?1:0;const a=o>>3,v=this.skip===2?this.fresh[a]|this.older[a]:this.fresh[a];return v>>(o&7)&1;}
+ marks(old){const now=this.L.stage,s=this.words?1:0,m=this.older;this.older=this.fresh;this.fresh=m;m.fill(0);for(let i=0;i<old.length;i++)if(old[i]!==this.sram[now+i])m[i>>s>>3]|=1<<(i>>s&7);}
+ marked(o){o>>=this.words?1:0;const a=o>>3,v=this.skip===2?this.fresh[a]|this.older[a]:this.fresh[a];return v>>(o&7)&1;}
  transfer(){
   this.done=false;this.dmaLeft=this.out;this.dmaAt=0;this.skip=0;const to=this.v2?this.staging:HOSTS[this.host].base;
-  if(this.burst){const age=to===this.toA?this.serial-this.atA:to===this.toB?this.serial-this.atB:9;if(age===1||age===2){this.skip=age;let n=0;for(let i=0;i<5120;i++){let v=age===2?this.fresh[i]|this.older[i]:this.fresh[i];while(v){n++;v&=v-1;}}this.dmaLeft=this.v2?n*2:n;if(!n)this.done=true;}
+  if(this.burst){const age=to===this.toA?this.serial-this.atA:to===this.toB?this.serial-this.atB:9;if(age===1||age===2){this.skip=age;let n=0;for(let i=0;i<5120;i++){let v=age===2?this.fresh[i]|this.older[i]:this.fresh[i];while(v){n++;v&=v-1;}}this.dmaLeft=this.words?n*2:n;if(!n)this.done=true;}
    if(to===this.toA)this.atA=this.serial;else if(to===this.toB)this.atB=this.serial;else{this.toB=this.toA;this.atB=this.atA;this.toA=to;this.atA=this.serial;}}
  }
  /* the host moves one byte in one of its bus cycles: value here, address in dmaTo */
@@ -94,7 +94,7 @@ class G3P{
    case 11:{const a=this.assets[b(0)],sx=s(9),sy=s(11),m=(v,k)=>(v%k+k)%k;if(!a)return bad(ERROR.ASSET);if(!key(13))return bad(ERROR.PARAMETER);return this.copy(a,s(1),s(3),u(5),u(7),b(13),i=>m(i+sx,a.w),i=>m(i+sy,a.h));}
    case 12:this.freeAssets();return 0;
    case 13:if(!mat(7))return bad(ERROR.PARAMETER);return this.wall(s(0),s(2),s(4),b(6),b(7),b(8),u(9));
-   case 15:if(HOSTS[this.host].scanout)this.done=false;this.converting=true;if(this.v2&&!HOSTS[this.host].scanout){if(!this.target){return bad(ERROR.PARAMETER);}this.staging=this.target;}this.serial=this.serial+1&0xffffff;{const old=this.burst&&this.sram.slice(this.L.stage,this.L.stage+this.out),cost=this.profiles[this.profile].pack(this.sram,CANVAS,this.L.stage+(HOSTS[this.host].scanout&&!this.front?this.L.bank:0),this.profiles[this.profile]);if(old)this.marks(old);return cost;}
+   case 15:if(HOSTS[this.host].scanout)this.done=false;this.converting=true;if(this.v2&&!HOSTS[this.host].scanout){const ok=HOSTS[this.host].targets;if(!this.target||ok&&!ok.includes(this.target)){return bad(ERROR.PARAMETER);}this.staging=this.target;}this.serial=this.serial+1&0xffffff;{const old=this.burst&&this.sram.slice(this.L.stage,this.L.stage+this.out),cost=this.profiles[this.profile].pack(this.sram,CANVAS,this.L.stage+(HOSTS[this.host].scanout&&!this.front?this.L.bank:0),this.profiles[this.profile]);if(old)this.marks(old);return cost;}
    default:return this.execute3(op,b,u,s,bad,mat,key);
   }
  }

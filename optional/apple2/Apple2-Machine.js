@@ -1,7 +1,7 @@
 /* MD.js Ultra: enhanced Apple IIe, 128 KB, NTSC: 65C02, soft switches, every video mode from the bus cycle by cycle with
  * colours made of the dots as a television does it, speaker, keyboard, paddles, Mockingboard, Disk II in slot 6. Original code, GPL-3.0-only. */
 (function(root){'use strict';
-const node=typeof module!=='undefined'&&module.exports,{M65C02}=node?require('../m6502/M65C02-Core.js'):root.MDM65C02,{DiskII,Floppy}=node?require('./Disk-II.js'):root.MDDiskII;
+const node=typeof module!=='undefined'&&module.exports,{M65C02}=node?require('../m6502/M65C02-Core.js'):root.MDM65C02,{DiskII,Floppy}=node?require('./Disk-II.js'):root.MDDiskII,{G3P}=node?require('../g3p/G3P-Core.js'):root.MDG3P||{};
 const CLOCK=1020484,WIDTH=576,LINES=192,rgb=(r,g,b)=>(0xff000000|b<<16|g<<8|r)>>>0;
 const COLOURS=[[0,0,0],[227,30,96],[96,78,189],[255,68,253],[0,163,96],[156,156,156],[20,207,253],[208,195,255],[96,114,3],[255,106,60],[156,156,156],[255,160,208],[20,245,60],[208,221,141],[114,255,208],[255,255,255]].map(c=>rgb(...c));
 const DOUBLE=new Uint16Array(256);for(let v=0;v<256;v++){let d=0;for(let i=0;i<7;i++)if(v>>i&1)d|=3<<i*2;DOUBLE[v]=d;} // seven dots at half the speed
@@ -33,19 +33,20 @@ class Via{ // as much of the 6522 as the card uses: ports to the AY and both tim
   case 8:this.l2=v;break;case 9:this.t2=this.l2|v<<8;this.start2=this.now();this.end2=this.start2+this.t2+2;this.ifr&=~0x20;break;case 11:this.acr=v;break;case 12:this.pcr=v;break;case 13:this.ifr&=~v;break;case 14:if(v&128)this.ier|=v&127;else this.ier&=~v;break;}}
 }
 class Apple2{
- constructor({rom,boot,chars,sampleRate=44100,monitor='colour'}){
+ constructor({rom,boot,chars,sampleRate=44100,monitor='colour',g3p=false}){
   if(!rom||rom.length!==16384)throw new Error('Apple IIe potřebuje ROM o 16 KB');if(!boot||boot.length!==256)throw new Error('Chybí ROM řadiče disket');
   this.rom=rom;this.boot=boot;this.chars=chars;this.width=WIDTH;this.height=LINES*2;this.pixels=new Uint32Array(WIDTH*LINES*2).fill(0xff000000);this.dots=new Uint8Array(WIDTH+16);this.main=new Uint8Array(65536);this.aux=new Uint8Array(65536);this.monitor=monitor;
   this.clock=0;this.rate=sampleRate/CLOCK;this.audio=[new Float32Array(8192),new Float32Array(8192)];this.length=0;this.frac=0;this.sum=0;this.level=0;this.dc=0;this.smooth=0;this.frames=0;this.line=0;this.h=0;
   const now=()=>this.clock;this.disk=new DiskII(now);this.voices=[new Voice(sampleRate),new Voice(sampleRate)];this.vias=this.voices.map(v=>new Via(v,now));this.mocking=false;
+  this.g3p=g3p?new G3P({host:'apple2',hostClock:CLOCK}):null; // registers in slot 7, $C0F0 to $C0F7
   this.stick=0;this.caps=true;this.held=new Set();this.modifiers=0;this.rMap=new Uint8Array(256);this.wMap=new Uint8Array(256);this.cpu=new M65C02(this);this.power();
  }
  power(){ // memory comes up in stripes, some programs look at that
-  for(const m of [this.main,this.aux])for(let i=0;i<65536;i++)m[i]=i&2?0xff:0;this.booted=false;this.strobe=0;this.repeat=0;this.paddle=[0,0,0,0];this.colourLine=true;this.reset();
+  for(const m of [this.main,this.aux])for(let i=0;i<65536;i++)m[i]=i&2?0xff:0;this.booted=false;this.strobe=0;this.repeat=0;this.paddle=[0,0,0,0];this.colourLine=true;if(this.g3p){this.g3p.power();this.g3p.last=this.clock;}this.reset();
  }
  reset(){
   this.store80=this.ramrd=this.ramwrt=this.intcx=this.altzp=this.slotc3=this.intc8=false;this.col80=this.altchar=false;this.text=true;this.mixed=this.page2=this.hires=false;this.an=[false,false,false,true];this.lcRead=false;this.lcWrite=true;this.lcBank2=true;this.lcPre=false;
-  this.disk.reset();for(const v of this.vias)v.reset();for(const v of this.voices)v.r.fill(0);this.remap();this.cpu.reset();
+  this.disk.reset();if(this.g3p){this.g3p.sync(this.clock);this.g3p.reset();}for(const v of this.vias)v.reset();for(const v of this.voices)v.r.fill(0);this.remap();this.cpu.reset();
  }
  // --- memory: a page is 0 main, 1 aux, 2 ROM, 3 nothing; bit 7 moves $D000 to the second bank kept at $C000
  remap(){
@@ -71,7 +72,12 @@ class Apple2{
   if(r>=0x60&&r<0x70){const k=r&7;let b=false;if(k===1)b=this.modifiers&1||this.stick&128;else if(k===2)b=this.modifiers&2||this.stick&256;else if(k===3)b=!(this.modifiers&4);else if(k>=4)b=this.clock<this.paddle[k-4];return (b?128:0)|this.floating()&127;}
   if(r>=0x70&&r<0x80){if(r===0x7f)return this.an[3]?0:128;if(r===0x70)for(let i=0;i<4;i++)if(this.clock>=this.paddle[i])this.paddle[i]=this.clock+6+Math.round(this.axis(i)*11.03);return this.floating();}
   if(r>=0x80&&r<0x90){this.lcBank2=!(r&8);const odd=r&1;this.lcRead=(r&3)===0||(r&3)===3;if(!odd){this.lcWrite=false;this.lcPre=false;}else if(w)this.lcPre=false;else{if(this.lcPre)this.lcWrite=true;this.lcPre=true;}this.remap();return this.floating();}
-  if(r>=0xe0&&r<0xf0){const q=this.disk.access(r&15,w,v);if(!this.booted&&this.disk.used)this.booted=true;return q<0?this.floating():q;}return this.floating();
+  if(r>=0xe0&&r<0xf0){const q=this.disk.access(r&15,w,v);if(!this.booted&&this.disk.used)this.booted=true;return q<0?this.floating():q;}
+  if(r>=0xf0&&r<0xf8&&this.g3p){this.g3p.sync(this.clock);if(w){this.g3p.write(r&7,v);return 0;}return this.g3p.read(r&7);}return this.floating();
+ }
+ /* the card holds /DMA: the processor stands, one byte in every cycle, the video goes on reading in the other half. It switches RAMWRT itself */
+ transfer(){
+  const g=this.g3p;while(g.dmaLeft){const v=g.dmaByte(),o=g.dmaTo-g.staging;(o<0x2000?this.aux:this.main)[g.staging+(o&0x1fff)]=v;this.tick();}
  }
  memorySwitch(r){const on=!!(r&1);switch(r>>1){case 0:this.store80=on;break;case 1:this.ramrd=on;break;case 2:this.ramwrt=on;break;case 3:this.intcx=on;break;case 4:this.altzp=on;break;case 5:this.slotc3=on;break;case 6:this.col80=on;break;case 7:this.altchar=on;}this.remap();}
  axis(i){const s=this.stick;if(i>1)return 127;const low=i?1:4,high=i?2:8;return s&low?0:s&high?255:127;}
@@ -121,7 +127,7 @@ class Apple2{
  }
  runFrame(){
   if(this.held.size&&this.frames>=this.repeat){this.strobe=128|this.repeatKey;this.repeat=this.frames+4;}
-  this.newFrame=false;while(!this.newFrame)this.cpu.step();this.disk.sync();
+  this.newFrame=false;const g=this.g3p;while(!this.newFrame){this.cpu.step();if(g){if(g.active)g.sync(this.clock);if(g.dmaLeft)this.transfer();}}this.disk.sync();
  }
 }
 /* pack: firmware, ROM of the disk card and characters in one piece; an own ROM of 16 KB replaces only the firmware */

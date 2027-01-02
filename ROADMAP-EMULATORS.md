@@ -31,5 +31,5 @@ Dál: céčko i pro 6502 a Z80, znakové sady a mapy, režimy 160B a 320B až D,
 
 ## TODO
 
-- **Dream pro Apple II.** Nejdřív návrh: jak se rozšíření připojí přes slot, co z něj Apple využije (68000, sdílená RAM, POKEY, SID, směšovač, ADPCM) a jak se dostane k obrazu.
+- **Dream pro Apple II a ostatní stroje.** Návrh je v [`docs/DREAM-HOSTS.md`](docs/DREAM-HOSTS.md), G3P V2 Lite na Apple IIe už v emulátoru běží. Původní zadání: jak se rozšíření připojí přes slot, co z něj Apple využije (68000, sdílená RAM, POKEY, SID, směšovač, ADPCM) a jak se dostane k obrazu.
 - **Commodore Plus/4**, přijde na řadu spolu s Dreamem pro Apple II. Jádro 6502 a assembler už jsou, nový je čip TED: obraz se 121 barvami, dva hlasy a časovače, bez spritů. Předem vyřešit volně šiřitelnou ROM, nebo spouštění her bez ní. Pořadí: emulátor, krátké demo, potom zkusit THE DUSK.

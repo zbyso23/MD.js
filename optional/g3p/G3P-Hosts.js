@@ -26,7 +26,12 @@ function packST(m,from,to,p){const groups=p.width*p.height>>4;for(let g=0;g<grou
 const planar=(width,height)=>({width,height,bytes:width*height>>1,pack:packPlanes});
 /* Atari 7800 Dream: MARIA in 160B, zones of 16 lines from the last one up, three zones side by side in 4 KB. A colour is its register, 4, 8 and 12 show the background */
 function packMaria(m,from,to){for(let y=0;y<192;y++){const z=y>>4,o=to+Math.floor(z/3)*4096+(15-(y&15))*256+z%3*80;for(let c=0;c<80;c++){const v=m[from+y*80+c],a=v>>4,b=v&15;m[o+c]=(a&3)<<6|(b&3)<<4|a>>2<<2|b>>2;}}return 160*192;}
+/* Apple IIe, double hi-res: 140 x 192 in the 16 colours of lo-res. A colour goes out turned by one bit, seven pixels make four bytes of seven dots:
+ * auxiliary, main, auxiliary, main. The stage is laid out like the memory of the machine, 8 KB of auxiliary and then 8 KB of main. */
+const appleLine=y=>(y&7)<<10|(y>>3&7)<<7|(y>>6)*40;
+function packApple(m,from,to){for(let y=0;y<192;y++){const at=to+appleLine(y);for(let g=0;g<20;g++){let v=0;for(let k=0;k<7;k++){const c=nib(m,from+y*70,g*7+k);v|=(c>>1|(c&1)<<3)<<k*4;}const o=at+g*2;m[o]=v&127;m[o+8192]=v>>>7&127;m[o+1]=v>>>14&127;m[o+8193]=v>>>21&127;}}return 140*192;}
 const HOSTS={
+ apple2:{v2:true,lite:true,bytes:true,targets:[0x2000,0x4000],order:i=>i,profiles:{9:{width:140,height:192,bytes:16384,pack:packApple}}},
  dream:{v2:true,lite:true,scanout:true,profiles:{6:{width:160,height:192,bytes:16384,pack:packMaria}}},
  st:{v2:true,lite:true,scanout:true,profiles:{8:{width:320,height:160,bytes:25600,pack:packST}}},
  a500:{v2:true,order:i=>i,profiles:{16:planar(320,256),17:planar(640,256),18:planar(320,200)}},

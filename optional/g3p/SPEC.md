@@ -253,6 +253,10 @@ Všechny příkazy V2 a 128 KB, z toho 72 KB na assety. Má jediný profil 6: 16
 
 Port pro cartridge je jen pro čtení, příkazy se proto posílají jako adresy čtení. Profil 8 má 320×160 bodů v 16 barvách, hotový obraz leží na `$FA0000` a 68000 ho kopíruje na obrazovku. Na assety zbývá 74 KB. Adresy a příklad jsou v [`docs/TECH_SPEC.md`](../../docs/TECH_SPEC.md), kapitola 16. `demo/st/` je hra STINY, sestaví ji `node build.cjs`. Pozadí má v kartě jen právě zobrazená kamera, spodních 40 řádků je panel. V emulátoru asi 31 obrázků za sekundu na ST i STE.
 
+### V2 Lite v Apple IIe
+
+Slot 7, registry `$C0F0–$C0F7`, profil 9: 140×192 v 16 barvách (double hi-res), barva plátna je číslo barvy Apple II. `SET_TARGET $2000` nebo `$4000`, přenos přes `/DMA` jeden bajt za cyklus, BURST posílá jen změny. Emulátor: `Apple2.create(rom, {g3p: true})`. Zapojení a Dream: [`docs/DREAM-HOSTS.md`](../../docs/DREAM-HOSTS.md).
+
 ### STINY na osmibitech
 
 `demo/stiny8/` je tatáž hra pro ZX Spectrum, C64 a Atari XE na V1. Sestaví ji `node build.cjs`, potřebuje cc65 a sdcc. Modely, pózy, nábytek v popředí i stín leží v kartě jako hotové příkazy. Procesor pošle za postavu jeden SET_VIEW a jedenáct dvojic CALL, asi 190 bajtů. Změřeno v emulátoru:
