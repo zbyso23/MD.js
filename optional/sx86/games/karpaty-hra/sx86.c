@@ -200,7 +200,7 @@ static void world(void){
 }
 /* ---- hands, HUD */
 /* a hand is drawn in half the units of the screen */
-static void held(const struct hand *q,s16 dx,s16 dy){blit(q->p.at,q->p.w,q->x+dx,q->y+dy,q->p.w,q->p.h,0,0,q->p.w,q->p.h);}
+static void held(const struct hand *q,s16 dx,s16 dy){u16 i;for(i=0;i<q->n;i++){const struct part *p=q->part+i;blit(p->at,p->w,q->x+dx+p->x,q->y+dy+p->y,p->w,p->h,0,0,p->w,p->h);}}
 /* the axe is one picture that the card turns about the wrist: two textured triangles, so that the swing is smooth and costs one texture */
 static void axe(s16 bx,s16 by){
  static const s16 C[4][2]={{-80,-264},{80,-264},{80,56},{-80,56}},UV[4][2]={{0,0},{128,0},{128,256},{0,256}};

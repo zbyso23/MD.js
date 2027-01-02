@@ -194,3 +194,7 @@ Dvě `divu.w` za sebou: z 4,2 M na 0,9 M cyklů na obrázek, z 10 na 30 obrázk�
 V režimu COMPAT (16 MHz) kreslí karta 320×180 a každý druhý bod zmizí. Písmo 5×7 tam musí být aspoň 2×; v KARPATECH je teď 2× ve všech režimech a rámečky jsou vyšší.
 - **Zbraň jako otáčená textura:** místo pěti velkých obrázků v Game ROM jedna textura 128×256 a dva otočené trojúhelníky (sekera v KARPATY): 32 KB RAM, plynulý sek.
 - **LZ:** hledat 400 kandidátů místo 48 ušetřilo 12 KB ROM za nepatrný čas sestavení.
+
+## Kresba, kterou BLIT čte z ROM: ořez do pruhů
+
+BLIT čte syrová data, takže ruce se zbraní nejde zabalit. Rozřezané na pruhy po 8 řádcích, z nichž se ukládají jen malované úseky, klesla ROM hry KARPATY z 970 na 652 KB bez změny obrazu a bez RAM navíc (`strips()` v `build.cjs`, `held()` v `sx86.c`). Co se mění zřídka, se naopak balí a rozbalí do Fast RAM (levá ruka).

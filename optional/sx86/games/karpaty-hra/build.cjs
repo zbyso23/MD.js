@@ -29,12 +29,12 @@ const HANDS=['sword-rest','sword-charge','sword-cut-0','sword-cut-1','sword-cut-
 const IN_RAM=n=>/^(shield|torch)/.test(n);
 const ICONS=['ring','bread','keys','apple','water','band','sword','shield','torch'];
 const SWAP=[['sky',S('sky')],['screen',screen]];   /* packed, one of them unpacked at a time: the sky or the pack */
-const ROM=[['hud',hud],['title',S('frame-title')],['compass',S('frame-compass')],...ICONS.map(n=>['icon_'+n,S('item-'+n)]),...HANDS.filter(([n])=>!IN_RAM(n)),['quick_axe',S('quick-axe')]];
+const ROM=[['hud',hud],['title',S('frame-title')],['compass',S('frame-compass')],...ICONS.map(n=>['icon_'+n,S('item-'+n)]),['quick_axe',S('quick-axe')]];
 const RAM=[...TEX,...PROPS,...skel,['axe',S('axe')],...HANDS.filter(([n])=>IN_RAM(n))];
 /* ---- 255 colours by median cut; 0 is see-through */
 const count=new Map(),key=c=>(c[0]>>2)<<12|(c[1]>>2)<<6|c[2]>>2,see=(c,n)=>{const k=key(c),e=count.get(k);if(e)e.n+=n;else count.set(k,{c,n});};
 const INKS={black:[8,6,8],gold:[240,200,110],wood:[44,26,20],snow:[230,236,246],red:[196,36,30],green:[92,170,48],blue:[44,110,220],sky:[26,32,62],white:[236,232,220],brown:[52,30,16]};
-for(const [,p] of [...RAM,...ROM,...SWAP,...RISEN.map(n=>[n,S('dead-'+n)]),...WISPS.map(n=>[n,S('wisp-'+n)]),...FOLK.map(n=>[n,S('folk-'+n)])])for(const c of p.p)if(c)see(c,1);for(const c of Object.values(INKS))see(c,4000);
+for(const [,p] of [...RAM,...ROM,...HANDS.filter(([n])=>!IN_RAM(n)),...SWAP,...RISEN.map(n=>[n,S('dead-'+n)]),...WISPS.map(n=>[n,S('wisp-'+n)]),...FOLK.map(n=>[n,S('folk-'+n)])])for(const c of p.p)if(c)see(c,1);for(const c of Object.values(INKS))see(c,4000);
 const boxes=[[...count.values()]],spread=b=>{let best=[0,0];for(let k=0;k<3;k++){let lo=255,hi=0;for(const e of b){lo=Math.min(lo,e.c[k]);hi=Math.max(hi,e.c[k]);}const s=(hi-lo)*[2,3,1][k];if(s>best[0])best=[s,k];}return best;};
 while(boxes.length<255){let at=-1,top=0,axis=0;boxes.forEach((b,i)=>{if(b.length<2)return;const [s,k]=b.s||(b.s=spread(b)),w=s*Math.sqrt(b.w||(b.w=b.reduce((a,e)=>a+e.n,0)));if(w>top){top=w;at=i;axis=k;}});if(at<0)break;
  const b=boxes[at].sort((x,y)=>x.c[axis]-y.c[axis]),half=b.reduce((a,e)=>a+e.n,0)/2;let n=0,cut=0;while(cut<b.length-1&&n<half)n+=b[cut++].n;boxes.splice(at,1,b.slice(0,cut||1),b.slice(cut||1));}
@@ -66,6 +66,12 @@ for(const [n,p] of SWAP){at[n]={at:buffer,w:p.w,h:p.h};swaps.push([put(pack(inde
 where[1]=buffer+Math.max(...SWAP.map(([,p])=>p.w*p.h))+1&~1;
 for(const [n,p] of RAM){const len=p.w*p.h,r=where[0]+len<=LOW[1]?0:1;if(r&&where[1]+len>HIGH[1])throw new Error('textures do not fit the Fast RAM at '+n);
  at[n]={at:where[r],w:p.w,h:p.h,x:p.x,y:p.y};where[r]+=len+1&~1;const data=index(p),z=pack(data);packs.push([put(z),at[n].at,len]);}
+/* the right hand is read by BLIT as it lies in the ROM, so it cannot be packed: it is cut into strips of 8 rows and in each only
+ * the painted runs are kept (a gap of 16 empty columns or more parts two runs). What is see-through costs almost nothing then. */
+const STRIP=8,parted={};
+const strips=p=>{const out=[];for(let y=0;y<p.h;y+=STRIP){const h=Math.min(STRIP,p.h-y),used=x=>{for(let j=0;j<h;j++)if(p.p[(y+j)*p.w+x])return true;return false;};
+ let x=0;while(x<p.w){if(!used(x)){x++;continue;}let end=x+1;for(let k=x+1;k<p.w&&k-end<16;k++)if(used(k))end=k+1;const w=end-x,d=new Uint8Array(w*h);for(let j=0;j<h;j++)for(let i=0;i<w;i++){const c=p.p[(y+j)*p.w+x+i];d[j*w+i]=c?nearest(c):0;}out.push([put(d),x,y,w,h]);x=end;}}return out;};
+for(const [n,p] of HANDS)if(!IN_RAM(n))parted[n]=strips(p);
 for(const [n,p] of ROM)at[n]={at:put(index(p)),w:p.w,h:p.h,x:p.x,y:p.y};
 at.font={at:put(font),w:FW,h:50};at.light={at:put(light),w:4096,h:3};
 const others=(who,list)=>list.map((n,i)=>{const q=S(who+'-'+n),to=at[skel[i][0]].at;if(q.w!==at[skel[i][0]].w||q.h!==at[skel[i][0]].h)throw new Error(who+'-'+n+' does not fit the skeleton');const k=who+n;risen_[k]=risen_[k]||put(pack(index(q)));return [risen_[k],to,q.w*q.h];});
@@ -74,7 +80,7 @@ const bones=skel.slice(0,14).map(([n])=>packs[RAM.findIndex(r=>r[0]===n)]);
 const rom=Buffer.concat(parts.map(p=>Buffer.from(p)));if(rom.length>1<<20)throw new Error('Game ROM is full: '+rom.length);
 /* ---- assets.h */
 const ref=n=>`{${at[n].at}UL,${at[n].w},${at[n].h}}`;
-let h='struct pic{u32 at;u16 w,h;};\nstruct hand{struct pic p;s16 x,y;};\n';
+let h='struct pic{u32 at;u16 w,h;};\nstruct part{u32 at;s16 x,y;u16 w,h;};\nstruct hand{const struct part *part;u16 n;s16 x,y;};\n';
 h+=TEX.map(([n],i)=>`#define TX_${n.toUpperCase()} ${i}\n`).join('');
 h+=`static const struct pic R_tex[]={${TEX.map(([n])=>ref(n))}};\n`;
 h+=[...PROPS,['axe']].map(([n])=>`static const struct pic R_${n}=${ref(n)};\n`).join('');
@@ -82,7 +88,7 @@ h+=`static const struct pic R_skel[]={${skel.map(([n])=>ref(n))}};\n`;
 {let k=0;for(const [name,n] of Object.entries(PHASES)){h+=`#define SKEL_${name.toUpperCase()} ${k}\n`;k+=n;}}
 h+=`#define SWAP_AT ${buffer}UL\n`+swaps.map(([a,l],i)=>`#define SWAP_${SWAP[i][0].toUpperCase()} ${a}UL,${l}UL\n`).join('');
 h+=[...SWAP,...ROM].filter(([n])=>!HANDS.some(([m])=>m===n)).map(([n])=>`static const struct pic P_${n}=${ref(n)};\n`).join('');
-h+=HANDS.map(([n])=>`static const struct hand H_${n}={${ref(n)},${at[n].x},${at[n].y}};\n`).join('');
+h+=HANDS.map(([n,p])=>{const list=parted[n]||[[at[n].at,0,0,p.w,p.h]];return `static const struct part Q_${n}[]={${list.map(([a,x,y,w,h])=>`{${a}UL,${x},${y},${w},${h}}`)}};\nstatic const struct hand H_${n}={Q_${n},${list.length},${p.x},${p.y}};\n`;}).join('');
 h+=`static const struct{u32 from,to,len;}PACKS[]={${packs.map(([a,b,c])=>`{${a}UL,${b}UL,${c}UL}`)}};\n#define PACKS_N ${packs.length}\n`;
 h+=`static const struct{u32 from,to,len;}FOES[4][${risen.length}]={${[bones,risen,wisps,folk].map(l=>`{${l.map(([a,b,c])=>`{${a}UL,${b}UL,${c}UL}`)}}`)}};\n#define FOES_N ${risen.length}\n`;
 h+=`static const struct pic P_font=${ref('font')},P_light=${ref('light')};\n`;
