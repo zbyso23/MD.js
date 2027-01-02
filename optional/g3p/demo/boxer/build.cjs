@@ -63,7 +63,7 @@ const MAKE={
   const {code,end}=compile('xt',head+music(pokey),'SECTIONS{. = 0;.text :{*s.o(.text)*(.text.start)*(.text*)*(.rodata*)*(.data*)} . = ALIGN(4);__bss_from = .;.bss :{*(.bss*)*(COMMON)} __bss_to = .;}',here('../apple/start.s'));if(end>0x7c000||m.pool>75776)throw new Error('ends at '+end.toString(16)+' card '+m.pool);
   /* black dark grey light key maroon red brown - skin navy blue - green yellow white */
   const cga=[0,1,6,7,0,8,10,9,0,11,1,5,0,4,13,15],luma=[0,4,7,11,0,3,6,5,0,10,3,7,0,6,13,16];
-  console.log('xt',code.length,end.toString(16),'card',m.pool,'packed',write('G3P-Boxer-XT.js','MDG3PBoxerXT',require('../xt/disk.cjs')(code,{palette:S.RGB,flash:S.RGB_FLASH,cga,luma}),'PC/XT with the Dream and G3P card'));
+  console.log('xt',code.length,end.toString(16),'card',m.pool,'packed',write('G3P-Boxer-XT.js','MDG3PBoxerXT',require('../xt/disk.cjs')(code,[{rgb:S.RGB,cga,luma},{rgb:S.RGB_FLASH,cga,luma}]),'PC/XT with the Dream and G3P card'));
  },
  apple(){
   /* the sixteen colours of the game as numbers of the Apple, chosen by hand; four is the see-through key. Colour tables and letters are turned before

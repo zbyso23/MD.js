@@ -4,7 +4,7 @@
         cpu 8086
         org 7c00h
 CARD    equ 300h
-SECTORS equ 4                   ; of this loader
+SECTORS equ 5                   ; of this loader
 start:  cli
         xor ax,ax
         mov ds,ax
@@ -117,9 +117,6 @@ load:   push cx
         int 10h
         mov byte [screen],11
         mov word [segment_],0a000h
-        xor al,al
-        mov si,palette
-        call dac
         jmp .set
 .cga:   mov ax,0004h
         int 10h
@@ -154,12 +151,8 @@ load:   push cx
 .set:   mov dx,CARD+13
         mov al,[screen]
         out dx,al
-        mov dx,CARD+15
-        mov si,tables
-        mov cx,32
-.t:     lodsb
-        out dx,al
-        loop .t
+        xor al,al
+        call colours
         ; ---- keys: the program wants what is held down
         cli
         mov word [9*4],key
@@ -169,18 +162,11 @@ load:   push cx
         mov al,81h
         out dx,al
 ; ---- the loop
-run:    mov dx,CARD+4           ; 0: colours as usual, 1: the flash of a camera
+run:    mov dx,CARD+4           ; which set of colours the picture wants (a scene, the flash of a camera, the dark)
         in al,dx
-        cmp al,[flash]
+        cmp al,[set_]
         je .same
-        mov [flash],al
-        cmp byte [screen],11
-        jne .same
-        mov si,palette
-        test al,al
-        jz .p
-        mov si,lighter
-.p:     call dac
+        call colours
 .same:  mov dx,CARD+6
         xor al,al
         out dx,al
@@ -233,7 +219,22 @@ run:    mov dx,CARD+4           ; 0: colours as usual, 1: the flash of a camera
         mov dx,CARD+14
         out dx,al
         jmp run
-; ---- sixteen colours of the DAC from ds:si
+; ---- set al of the colours: 48 bytes for the DAC of a VGA, then 32 for the tables of CGA and Hercules in the card
+colours:
+        mov [set_],al
+        mov bl,80
+        mul bl
+        mov si,sets
+        add si,ax
+        cmp byte [screen],11
+        je dac
+        add si,48
+        mov dx,CARD+15
+        mov cx,32
+.t:     lodsb
+        out dx,al
+        loop .t
+        ret
 dac:    mov dx,3c8h
         xor al,al
         out dx,al
@@ -289,7 +290,7 @@ FIRST   equ 6
 KEYS    equ 11
 crtc:   db 35h,2dh,2eh,07h,5bh,02h,57h,57h,02h,03h,00h,00h
 sticks: db 0,0
-flash:  db 0
+set_:   db 0
 screen: db 0
 lba:    dw 0
 segment_: dw 0
@@ -297,7 +298,5 @@ nocard: db 'This game needs the Dream and G3P card at port 300h.',0
 loading:db 'Loading, C = CGA ...',0
 info:
 count:  dw 0                    ; sectors of the program
-tables: times 32 db 0
-palette: times 48 db 0
-lighter: times 48 db 0
+sets:   times 16*80 db 0        ; up to sixteen sets
         times SECTORS*512-($-$$) db 0

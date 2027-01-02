@@ -48,7 +48,7 @@ static u8 select_hit(void){u8 s=selected;selected=0;return s;}
 static void begin(void){ready();}
 /* the 8088 sees which colours this picture wants and starts the DMA; the card says when the picture has gone */
 static const u8 palette[1],palette_flash[1];
-static void finish(const u8 *p){ready();REG(4)=p==palette_flash;B(15);B(0);while(!(STATUS&4))if(STATUS&128)for(;;);CONTROL=2;}
+static void finish(const u8 *p){ready();REG(4)=p==palette_flash;/* the set of colours */B(15);B(0);while(!(STATUS&4))if(STATUS&128)for(;;);CONTROL=2;}
 static u16 elapsed(void){static u16 last;static u8 seen;u16 n;while(frames==seen);seen=frames;voices_on();n=ticks-last;last=ticks;return n>5?5:n;}
 #define PROBE 0x7ed00
 #define FRAMES_IN_MEMORY

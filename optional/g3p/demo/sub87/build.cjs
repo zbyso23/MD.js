@@ -56,7 +56,19 @@ function apple(demo){
  const d=require('../apple/disk.cjs')(code);
  console.log('zabaleno',write(`G3P-Sub87-Apple2${demo?'-Demo':''}.js`,'MDG3PSub87Apple2'+(demo?'Demo':''),null,'Apple IIe with the Dream and G3P card'+(demo?', the demo':''),d.gz));
 }
+function xt(demo){
+ const n=demo?2:READY,own=sheets(2),{h:base,songs}=common(2,own,s=>demo&&!['TITLE','HARBOUR','GRAVEYARD','BOSS1','BOSS2','FANFARE','VICTORY'].includes(s)),l=own.l.filter(q=>q.when&(demo?7:255)),pics=[],rows=[];
+ for(const q of l)for(let at=0;at<q.data.length;at+=24576){const c=q.data.slice(at,at+24576);rows.push([q.n,q.when&(demo?7:255),q.w,q.h,pics.length,at,c.length]);pics.push(...c);while(pics.length&3)pics.push(0);}
+ const voices=Snd.map(v=>{const d=[...v.data.slice(0,v.l)];while(d.length&3)d.push(0);return {d,size:v.l,rate:v.r};});
+ /* three sets of colours for every scene: as it is, the flash, the dark */
+ const sets=A.palettes.flatMap(p=>[p.amiga,p.amiga.map((c,i)=>i===0?0xccd:[8,4,0].reduce((a,s)=>a<<4|Math.min(15,(c>>s&15)+6),0)),p.amiga.map((c,i)=>i===0||i>10?c:[8,4,0].reduce((a,s)=>a<<4|(c>>s&15)>>2,0))]).map(rgb=>({rgb}));
+ const h='extern u8 bss_from,bss_to;\n'+base.replace(`#define SHEETS ${own.l.length}`,`#define SHEETS ${rows.length}`)+songs+`#define DEMO_ ${demo?1:0}\nstruct sheet{u8 id,when;u16 w,h;u32 at;u16 from,size;};static const struct sheet sheets[]={${rows.map(r=>`{${r}}`).join(',')}};\n`+arr('u8 __attribute__((aligned(4)))','pictures',pics)+voices.map((v,i)=>arr('u8 __attribute__((aligned(4)))','voice'+i,v.d)).join('')+`struct voice{const u8 *at;u16 size;u8 rate;};static const struct voice voices[]={${voices.map((v,i)=>`{voice${i},${v.size},${v.rate}}`).join(',')}};\n`+arr('u16','notes',[0,...table(107,i=>Math.min(65535,Math.max(0,Math.round(1789773/2/freq(i+1))-7)))]);
+ const {code,end}=compile('xt',h,'SECTIONS{. = 0;.text :{*s.o(.text)*(.text.start)*(.text*)*(.rodata*)*(.data*)} . = ALIGN(4);bss_from = .;.bss :{*(.bss*)*(COMMON)} bss_to = .;}',here('../apple/start.s'),0,n);if(end>0x7c000)throw new Error('program ends at '+end.toString(16));
+ const data=require('../xt/disk.cjs')(code,sets);
+ console.log('xt',demo?'demo':'full','program',code.length,'packed',write(`G3P-Sub87-XT${demo?'-Demo':''}.js`,'MDG3PSub87XT'+(demo?'Demo':''),data,'PC/XT with the Dream and G3P card'+(demo?', the demo':'')));
+}
 const MAKE={
+ xt(){xt(false);xt(true);},
  apple(){apple(false);},'apple-demo'(){apple(true);},
  dream(){
   const BANK=16384,BANKS=32,FIRST=7,rom=Buffer.alloc(BANKS*BANK,0xff),{h:base,l,pool}=common(2);let bank=FIRST,used=0;const put=d=>{if(d.length>BANK)throw new Error('kus '+d.length);if(used+d.length>BANK){bank++;used=0;}rom.set(d,bank*BANK+used);const p=[bank,used];used=(used+d.length+3)&~3;return p;};

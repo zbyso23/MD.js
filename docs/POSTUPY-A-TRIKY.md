@@ -117,3 +117,9 @@ SERPENTINE DELUXE vznikla z verze pro 7800 tak, že přibyl jen soubor stroje (`
 - Odhad rychlosti v emulátoru (10 taktů CPU na bajt): CGA asi 14, Hercules 9, VGA 6 snímků za sekundu. Na hardwaru neověřeno. VGA by šlo zhruba zdvojnásobit v neřetězeném režimu (jeden bajt zapíše dva body), MCGA to neumí.
 - VGA se pozná podle DAC. `INT 10h` v emulátoru vrátí číslo režimu i kartě CGA.
 - Po resetu karty musí zůstat profil obrazovky, který nastavil počítač.
+
+## Sub-87 na PC/XT: palety scén přes DMA
+
+- Hra mění barvy podle scény, záblesku a tmy. 68000 proto nezapisuje barvy, jen číslo sady do `REG(4)`; zavaděč 8088 má v sobě až 16 sad po 80 bajtech (48 pro DAC VGA, 32 pro tabulky CGA a Herculesu v kartě) a přepne je, když se číslo změní.
+- Tabulky pro CGA a Hercules si `xt/disk.cjs` spočítá z barev (nejbližší směs dvou barev CGA, jas pro Hercules); ručně je zadává jen Boxer.
+- Obraz i modely jdou ze stejné vrstvy jako Dream pro Atari 7800 (160 bodů, barvy hry beze změny), takže odpadá překládací tabulka jako na Apple II.
