@@ -42,3 +42,7 @@ Mlýn (noční a zamrzlé obrázky, utopenec, vodník) se čte z `KARPATY2.DAT` 
 - Utopenec se po třetím zásahu propadne a vynoří se ti za zády; jeho těžký chvat bere i výdrž.
 - Vodník pije z hrnečku duší a léčí se (nejvýš dvakrát). Silný sek během pití hrneček vylije, slabý pití jen přeruší. Bez hrnečku je rychlejší.
 - `mock-cemetery-gate.png`, `-raven`, `-grave`, `-striga`: hřbitov (brána s havranem, havran s klíčem, otevřený hrob se schody, noční střetnutí se strigou), autor zbyso23, 2027-01-02.
+
+## Hřbitov
+
+Z vesnice branou na jihu. Havran na bráně pustí klíč (E), ten odemkne hrob u kamene s hvězdou. V hrobě leží magický meč, setmí se a vstane striga se třemi svícemi: po každé třetině zdraví jedna zhasne a ona se rozplyne a vynoří za zády. Po ní zůstanou schody dolů (krypta pod nimi zatím není). Kresby: `draw/cemetery.cjs`.

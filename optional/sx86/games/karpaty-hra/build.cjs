@@ -25,26 +25,29 @@ paste(screen,S('hero'),58,42);
 [['helmet','mail','belt','boots','ruby'],['cross','gloves','pouch',null,'emerald']].forEach((col,c)=>col.forEach((n,i)=>{if(!n)return;const [x,y]=sp([50,414][c],[125,232,340,449,560][i]);paste(screen,S('wear-'+n),x+6,y+2);}));
 /* a hand: cut to what is painted, its place in the units of the drawing */
 const crop=p=>{let x0=p.w,y0=p.h,x1=0,y1=0;p.p.forEach((c,i)=>{if(c){const x=i%p.w,y=i/p.w|0;x0=Math.min(x0,x);y0=Math.min(y0,y);x1=Math.max(x1,x+1);y1=Math.max(y1,y+1);}});const w=x1-x0,h=y1-y0;return {w,h,x:x0,y:y0,p:Array.from({length:w*h},(_,i)=>p.p[(y0+(i/w|0))*p.w+x0+i%w])};};
-const HANDS=['sword-rest','sword-charge','sword-cut-0','sword-cut-1','sword-cut-2','shield-rest','shield-block','bow-rest','bow-draw-0','bow-draw-1','bow-loose','torch-0','torch-1','torch-2','icesword-rest','icesword-charge','icesword-cut-0','icesword-cut-1','icesword-cut-2'].map(n=>[n.replace(/-/g,'_'),crop(S(n))]);
+const HANDS=['sword-rest','sword-charge','sword-cut-0','sword-cut-1','sword-cut-2','shield-rest','shield-block','bow-rest','bow-draw-0','bow-draw-1','bow-loose','torch-0','torch-1','torch-2','icesword-rest','icesword-charge','icesword-cut-0','icesword-cut-1','icesword-cut-2','magicsword-rest','magicsword-charge','magicsword-cut-0','magicsword-cut-1','magicsword-cut-2'].map(n=>[n.replace(/-/g,'_'),crop(S(n))]);
 /* the left hand goes to Fast RAM and is packed in the ROM; the right one is still read raw */
 const IN_RAM=n=>/^(shield|torch)/.test(n);
 /* a picture cut to what is painted and shrunk into the box of another */
 function small(from,box){let x0=from.w,y0=from.h,x1=0,y1=0;from.p.forEach((c,i)=>{if(c){const x=i%from.w,y=i/from.w|0;x0=Math.min(x0,x);y0=Math.min(y0,y);x1=Math.max(x1,x);y1=Math.max(y1,y);}});
  const k=Math.max((x1-x0+1)/box.w,(y1-y0+1)/box.h);return {w:box.w,h:box.h,p:Array.from({length:box.w*box.h},(_,i)=>{const x=x0+((i%box.w)*k|0),y=y0+((i/box.w|0)*k|0);return x<=x1&&y<=y1?from.p[y*from.w+x]:null;})};}
 const ICONS=['ring','bread','keys','apple','water','band','sword','shield','torch'];
-const SWAP=[['sky',S('sky')],['screen',screen],['sky_mill',S('sky-mill')],['sky_night',S('sky-night')],['sky_ice',S('sky-ice')]];   /* packed, one of them unpacked at a time: the sky or the pack */
-const ROM=[['hud',hud],['title',S('frame-title')],['compass',S('frame-compass')],...ICONS.map(n=>['icon_'+n,S('item-'+n)]),['quick_axe',S('quick-axe')],['quick_ice',small(S('icesword-rest'),S('quick-sword'))]];
+const SWAP=[['sky',S('sky')],['screen',screen],['sky_mill',S('sky-mill')],['sky_night',S('sky-night')],['sky_ice',S('sky-ice')],['sky_cem',S('sky-cem')],['sky_moon',S('sky-moon')]];   /* packed, one of them unpacked at a time: the sky or the pack */
+const ROM=[['hud',hud],['title',S('frame-title')],['compass',S('frame-compass')],...ICONS.map(n=>['icon_'+n,S('item-'+n)]),['quick_axe',S('quick-axe')],['quick_ice',small(S('icesword-rest'),S('quick-sword'))],['quick_magic',small(S('magicsword-rest'),S('quick-sword'))]];
 const RAM=[...TEX,...PROPS,...skel,['axe',S('axe')],...HANDS.filter(([n])=>IN_RAM(n))];
 /* ---- 255 colours by median cut; 0 is see-through */
 const count=new Map(),key=c=>(c[0]>>2)<<12|(c[1]>>2)<<6|c[2]>>2,see=(c,n)=>{const k=key(c),e=count.get(k);if(e)e.n+=n;else count.set(k,{c,n});};
 const INKS={black:[8,6,8],gold:[240,200,110],wood:[44,26,20],snow:[230,236,246],red:[196,36,30],green:[92,170,48],blue:[44,110,220],sky:[26,32,62],white:[236,232,220],brown:[52,30,16]};
 /* at the mill these take the places of those in Fast RAM: [place in RAM, the mill's picture] */
 const MILL=[['snow','tex-leaves'],['forest','tex-autumn'],['flag','tex-water'],['vault','tex-shingle'],['tree','prop-rowan'],['tomb','prop-reeds'],['brazier','prop-rock'],['torch','prop-peek']];
+/* the cemetery takes these places, and also some that only the houses and the crypt use; null: as in the village */
+const CEM={snow:'tex-leaves',forest:'tex-autumn',flag:'prop-carved',vault:'tex-shingle',tree:'prop-cross',tomb:'prop-star',brazier:null,torch:'prop-raven',stone:'tex-cem-wall',timber:'tex-cem-boards',window:'tex-cem-window',door:'prop-gatepillar',fresco:'prop-lime',niche:'tex-cem-pit'};
+const EXTRA=['stone','timber','window','door','fresco','niche'];
 const ICE={snow:'tex-ice-ground',forest:'tex-ice-wood',flag:'tex-ice',vault:'tex-ice-shingle',tree:'prop-ice-rowan',tomb:'prop-ice-reeds',brazier:'prop-ice-rock',torch:'prop-peek'};
 /* the drowned man and the vodnik, halved into the skeleton's places */
 const half=p=>({w:128,h:160,p:Array.from({length:128*160},(_,i)=>{const x=i%128,y=(i/128|0)-32;if(y<0)return null;for(const [a,b] of [[0,0],[1,1],[1,0],[0,1]]){const c=p.p[(y*2+b)*p.w+x*2+a];if(c)return c;}return null;})});
-const MFOES=['utopenec','vodnik'].map(w=>['idle-0','idle-1','walk-0','walk-1','walk-2','walk-3','windup-0','windup-1','attack-0','attack-1','attack-2','hurt-0','death-0','death-2'].map(n=>[w+n,half(S(w+'-'+n))]));
-for(const [,p] of [...MFOES.flat(),...Object.values(ICE).map(n=>[n,S(n)]),...MILL.map(([,n])=>[n,S(n)]),...RAM,...ROM,...HANDS.filter(([n])=>!IN_RAM(n)),...SWAP,...RISEN.map(n=>[n,S('dead-'+n)]),...WISPS.map(n=>[n,S('wisp-'+n)]),...FOLK.map(n=>[n,S('folk-'+n)])])for(const c of p.p)if(c)see(c,1);for(const c of Object.values(INKS))see(c,4000);
+const MFOES=['utopenec','vodnik','striga'].map(w=>['idle-0','idle-1','walk-0','walk-1','walk-2','walk-3','windup-0','windup-1','attack-0','attack-1','attack-2','hurt-0','death-0','death-2'].map(n=>[w+n,half(S(w+'-'+n))]));
+for(const [,p] of [...MFOES.flat(),...Object.values(ICE).map(n=>[n,S(n)]),...MILL.map(([,n])=>[n,S(n)]),...Object.values(CEM).filter(Boolean).map(n=>[n,S(n)]),...RAM,...ROM,...HANDS.filter(([n])=>!IN_RAM(n)),...SWAP,...RISEN.map(n=>[n,S('dead-'+n)]),...WISPS.map(n=>[n,S('wisp-'+n)]),...FOLK.map(n=>[n,S('folk-'+n)])])for(const c of p.p)if(c)see(c,1);for(const c of Object.values(INKS))see(c,4000);
 const boxes=[[...count.values()]],spread=b=>{let best=[0,0];for(let k=0;k<3;k++){let lo=255,hi=0;for(const e of b){lo=Math.min(lo,e.c[k]);hi=Math.max(hi,e.c[k]);}const s=(hi-lo)*[2,3,1][k];if(s>best[0])best=[s,k];}return best;};
 while(boxes.length<255){let at=-1,top=0,axis=0;boxes.forEach((b,i)=>{if(b.length<2)return;const [s,k]=b.s||(b.s=spread(b)),w=s*Math.sqrt(b.w||(b.w=b.reduce((a,e)=>a+e.n,0)));if(w>top){top=w;at=i;axis=k;}});if(at<0)break;
  const b=boxes[at].sort((x,y)=>x.c[axis]-y.c[axis]),half=b.reduce((a,e)=>a+e.n,0)/2;let n=0,cut=0;while(cut<b.length-1&&n<half)n+=b[cut++].n;boxes.splice(at,1,b.slice(0,cut||1),b.slice(cut||1));}
@@ -89,7 +92,9 @@ for(const [n,p] of ROM)at[n]={at:put(index(p)),w:p.w,h:p.h,x:p.x,y:p.y};
 at.font={at:put(font),w:FW,h:50};at.light={at:put(light),w:4096,h:3};
 const others=(who,list)=>list.map((n,i)=>{const q=S(who+'-'+n),to=at[skel[i][0]].at;if(q.w!==at[skel[i][0]].w||q.h!==at[skel[i][0]].h)throw new Error(who+'-'+n+' does not fit the skeleton');const k=who+n;risen_[k]=risen_[k]||put(pack(index(q)));return [risen_[k],to,q.w*q.h];});
 const risen=others('dead',RISEN),wisps=others('wisp',WISPS),folk=others('folk',Array.from({length:RISEN.length},(_,i)=>FOLK[i<FOLK.length?i:0]));
-const theme=[[],[],[]];for(const [slot,name] of MILL){const i=RAM.findIndex(r=>r[0]===slot),p=S(name),to=at[slot];if(p.w!==to.w||p.h!==to.h)throw new Error(name+' does not fit '+slot);theme[0].push(packs[i]);theme[1].push([dput(pack(index(p))),to.at,p.w*p.h]);const q=S(ICE[slot]);theme[2].push([dput(pack(index(q))),to.at,q.w*q.h]);}
+const theme=[[],[],[],[]];
+for(const [slot,name] of [...MILL,...EXTRA.map(s=>[s,null])]){const key=RAM.some(r=>r[0]===slot)?slot:'tx_'+slot,i=RAM.findIndex(r=>r[0]===slot),to=at[slot];if(i<0)throw new Error('no place '+slot);
+ [name,name&&ICE[slot],CEM[slot]].forEach((n,k)=>{if(!n){theme[k+1].push(packs[i]);return;}let p=S(n);if(p.w!==to.w||p.h!==to.h){const q=p;p={w:to.w,h:to.h,p:Array.from({length:to.w*to.h},(_,j)=>q.p[((j/to.w|0)*q.h/to.h|0)*q.w+((j%to.w)*q.w/to.w|0)])};}theme[k+1].push([dput(pack(index(p))),to.at,p.w*p.h]);});theme[0].push(packs[i]);}
 const mfoes=MFOES.map(l=>l.map(([n,p],i)=>{const to=at[skel[i][0]].at;return [dput(pack(index(p))),to,p.w*p.h];}));
 const bones=skel.slice(0,14).map(([n])=>packs[RAM.findIndex(r=>r[0]===n)]);
 const rom=Buffer.concat(parts.map(p=>Buffer.from(p)));if(rom.length>1<<20)throw new Error('Game ROM is full: '+rom.length);
@@ -107,8 +112,8 @@ h+=`#define SWAP_AT ${buffer}UL\n`+swaps.map(([a,l],i)=>`#define SWAP_${SWAP[i][
 h+=[...SWAP,...ROM].filter(([n])=>!HANDS.some(([m])=>m===n)).map(([n])=>`static const struct pic P_${n}=${ref(n)};\n`).join('');
 h+=HANDS.map(([n,p])=>{const list=parted[n]||[[at[n].at,0,0,p.w,p.h]];return `static const struct part Q_${n}[]={${list.map(([a,x,y,w,h])=>`{${a}UL,${x},${y},${w},${h}}`)}};\nstatic const struct hand H_${n}={Q_${n},${list.length},${p.x},${p.y}};\n`;}).join('');
 h+=`static const struct{u32 from,to,len;}PACKS[]={${packs.map(([a,b,c])=>`{${a}UL,${b}UL,${c}UL}`)}};\n#define PACKS_N ${packs.length}\n`;
-h+=`static const struct{u32 from,to,len;}FOES[6][${risen.length}]={${[bones,risen,wisps,folk,...mfoes].map(l=>`{${l.map(([a,b,c])=>`{${a}UL,${b}UL,${c}UL}`)}}`)}};\n#define FOES_N ${risen.length}\n`;
-h+=`static const struct{u32 from,to,len;}THEME[3][${MILL.length}]={${theme.map(l=>`{${l.map(([a,b,c])=>`{${a}UL,${b}UL,${c}UL}`)}}`)}};\n#define THEME_N ${MILL.length}\n`;
+h+=`static const struct{u32 from,to,len;}FOES[7][${risen.length}]={${[bones,risen,wisps,folk,...mfoes].map(l=>`{${l.map(([a,b,c])=>`{${a}UL,${b}UL,${c}UL}`)}}`)}};\n#define FOES_N ${risen.length}\n`;
+h+=`static const struct{u32 from,to,len;}THEME[4][${theme[0].length}]={${theme.map(l=>`{${l.map(([a,b,c])=>`{${a}UL,${b}UL,${c}UL}`)}}`)}};\n#define THEME_N ${theme[0].length}\n`;
 h+=`static const struct pic P_font=${ref('font')},P_light=${ref('light')};\n`;
 h+=`static const struct pic *const P_icon[]={${ICONS.map(n=>'&P_icon_'+n).join(',')}};\n`;
 h+=Object.entries(INKS).map(([n,c])=>`#define ink_${n} ${nearest(c)}\n`).join('');

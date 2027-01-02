@@ -3,8 +3,8 @@
  * mul(s16,s16), divs(s32,s16), SIN(a) of 8.8 and sound(n). GPL-3.0-only. */
 enum{K_FIRE=1,K_BLOCK=2,K_DOWN=4,K_LEFT=8,K_RIGHT=16,K_UP=32,K_FWD=64,K_LOOKDN=128,K_SL=0x100,K_SR=0x200,K_BACK_=0x400,K_USE=0x800,K_PACK=0x1000,K_CANCEL=0x2000,K_RUN=0x4000,K_LOOKUP=0x8000};
 enum{C_FLOOR,C_STONE,C_FRESCO,C_NICHE,C_TIMBER,C_WINDOW,C_DOOR,C_FOREST,C_ARCH};
-enum{SURFACE,CRYPT,VAULT,MILL};
-#define OUTDOOR (G.place==SURFACE||G.place==MILL)
+enum{SURFACE,CRYPT,VAULT,MILL,CEMETERY};
+#define OUTDOOR (G.place==SURFACE||G.place==MILL||G.place==CEMETERY)
 enum{M_LANG,M_MENU,M_HELP,M_PLAY,M_TALK,M_BAG,M_DEAD,M_END};
 enum{S_SWING,S_HIT,S_HURT,S_BLOCK,S_DOOR,S_STEP,S_BELL,S_CLICK};
 enum{FOE_IDLE,FOE_CHASE,FOE_WINDUP,FOE_STRIKE,FOE_REST,FOE_DEAD,FOE_BACK,FOE_SIDE,FOE_DIVE,FOE_DRINK};
@@ -13,7 +13,7 @@ enum{FOE_IDLE,FOE_CHASE,FOE_WINDUP,FOE_STRIKE,FOE_REST,FOE_DEAD,FOE_BACK,FOE_SID
 static void sound(u8 n);
 /* # stone, F fresco, N niches of bones, T timber, W lit window, D door, R forest, A archway (the way between the two places),
  * S the fresco with a keyhole that gives way */
-static const char *const MAPS[4][MH]={{
+static const char *const MAPS[5][MH]={{
  "RRRRRRRRRRRRRRRRRRRR",
  "RR.....R###A###..RRR",
  "R......R#......#..RR",
@@ -31,7 +31,7 @@ static const char *const MAPS[4][MH]={{
  "RRR..............RRR",
  "RRRR....R.......RRRR",
  "RRRRRR.......RRRRRRR",
- "RRRRRRRRRRRRRRRRRRRR"},{
+ "RRRRRRRRRGRRRRRRRRRR"},{
  "####################",
  "########FNFNF#######",
  "########.....#######",
@@ -86,17 +86,37 @@ static const char *const MAPS[4][MH]={{
  "RR................RR",
  "RRR..............RRR",
  "RRRRR..........RRRRR",
- "RRRRRRRRRRRRRRRRRRRR"}};
+ "RRRRRRRRRRRRRRRRRRRR"},{
+ /* the cemetery: the wooden church, the graves inside the wall, the gate to the south */
+ "RRRRRRRRRRRRRRRRRRRR",
+ "R##################R",
+ "R#................#R",
+ "R#.TWTWT..........#R",
+ "R#.T...T..........#R",
+ "R#.TW.WT..........#R",
+ "R#................#R",
+ "R#................#R",
+ "R#................#R",
+ "R#................#R",
+ "R#................#R",
+ "R#................#R",
+ "R#................#R",
+ "R#######....#######R",
+ "RR................RR",
+ "RR................RR",
+ "RRR..............RRR",
+ "RRRRRRRRRGRRRRRRRRRR"}};
 /* things that stand in the way and are drawn as pictures: kind, cell.x8, cell.y8, height in cells 8.8 */
-enum{O_TREE,O_WELL,O_FIRE,O_TOMB,O_TORCH,O_PRIEST,O_PILLAR,O_CHEST,O_BUSH,O_ROCK,O_WHEEL,O_PEEK,O_FOLK};   /* O_FOLK+n: the n-th of the people after the priest */
+enum{O_TREE,O_WELL,O_FIRE,O_TOMB,O_TORCH,O_PRIEST,O_PILLAR,O_CHEST,O_BUSH,O_ROCK,O_WHEEL,O_PEEK,O_CROSS,O_CARVED,O_STAR,O_GATE,O_LIME,O_RAVEN,O_PIT,O_FOLK};   /* O_FOLK+n: the n-th of the people after the priest */
 /* who walks in the crypt: the skeleton first, behind the secret wall the restless dead */
-enum{K_SKELETON,K_RISEN,K_WISP,K_UTOPENEC,K_VODNIK};
-#define FOE_HERE (!OUTDOOR||(G.place==MILL&&G.mill))
+enum{K_SKELETON,K_RISEN,K_WISP,K_UTOPENEC,K_VODNIK,K_STRIGA};
+#define FOE_HERE (!OUTDOOR||(G.place==MILL&&G.mill)||(G.place==CEMETERY&&G.ceme>=2))
 /* the foe of a place: the one in the vault waits aside while the crypt's one is current, and the other way round */
 struct foe_{u8 foe,kind;s16 fx,fy,fhp,ft,fhurt,fanim;};
 struct thing{u8 place,kind;s16 x,y,high,wide;};
 #define AT(x) ((s16)((x)*256))
 static const struct thing THINGS[]={
+ {CEMETERY,O_GATE,AT(8.45),AT(14.15),AT(1.15),0},{CEMETERY,O_GATE,AT(11.55),AT(14.15),AT(1.15),0},{CEMETERY,O_CROSS,AT(4),AT(11.5),AT(0.9),60},{CEMETERY,O_CROSS,AT(6),AT(10.5),AT(0.9),60},{CEMETERY,O_CROSS,AT(7.5),AT(12),AT(0.9),60},{CEMETERY,O_CROSS,AT(14),AT(11),AT(0.9),60},{CEMETERY,O_CROSS,AT(15.5),AT(9.5),AT(0.9),60},{CEMETERY,O_CROSS,AT(13),AT(9),AT(0.9),60},{CEMETERY,O_CROSS,AT(16),AT(12),AT(0.9),60},{CEMETERY,O_CROSS,AT(5),AT(8.5),AT(0.9),60},{CEMETERY,O_CROSS,AT(15),AT(3.5),AT(0.9),60},{CEMETERY,O_CROSS,AT(13),AT(3),AT(0.9),60},{CEMETERY,O_CROSS,AT(4),AT(7),AT(0.9),60},{CEMETERY,O_CROSS,AT(16.5),AT(6),AT(0.9),60},{CEMETERY,O_CROSS,AT(9),AT(3),AT(0.9),60},{CEMETERY,O_CROSS,AT(11),AT(2.6),AT(0.9),60},{CEMETERY,O_CARVED,AT(5),AT(12),AT(0.75),60},{CEMETERY,O_CARVED,AT(8),AT(9),AT(0.75),60},{CEMETERY,O_CARVED,AT(12.5),AT(11.5),AT(0.75),60},{CEMETERY,O_CARVED,AT(16),AT(8),AT(0.75),60},{CEMETERY,O_CARVED,AT(6.5),AT(7),AT(0.75),60},{CEMETERY,O_CARVED,AT(11),AT(4),AT(0.75),60},{CEMETERY,O_CARVED,AT(14.5),AT(7.5),AT(0.75),60},{CEMETERY,O_STAR,AT(12.5),AT(5.4),AT(1.0),70},{CEMETERY,O_LIME,AT(15.2),AT(5.2),AT(3.0),90},{CEMETERY,O_RAVEN,AT(11.55),AT(14.2),AT(0.55),0},{CEMETERY,O_PIT,AT(12.5),AT(6.5),AT(0.01),0},
  {SURFACE,O_WELL,AT(9.5),AT(9.5),AT(1.15),100},{SURFACE,O_TREE,AT(5.5),AT(11.5),AT(2.4),50},{SURFACE,O_TREE,AT(15.5),AT(5),AT(2.8),50},{SURFACE,O_TREE,AT(3.5),AT(4),AT(2.1),50},
  {SURFACE,O_TREE,AT(11),AT(14.5),AT(2.6),50},{SURFACE,O_TREE,AT(16.5),AT(12.5),AT(2.3),50},{SURFACE,O_TREE,AT(2.5),AT(10),AT(2.5),50},{SURFACE,O_FIRE,AT(10.3),AT(3.5),AT(.55),40},{SURFACE,O_FIRE,AT(12.7),AT(3.5),AT(.55),40},
  {MILL,O_PEEK,AT(15.3),AT(8.5),AT(.5),0},{MILL,O_FOLK+3,AT(12.5),AT(6.4),AT(1.05),70},{MILL,O_TREE,AT(3.5),AT(12),AT(2.6),50},{MILL,O_TREE,AT(16.5),AT(12.5),AT(2.3),50},{MILL,O_TREE,AT(3),AT(4.5),AT(2.4),50},{MILL,O_TREE,AT(6.5),AT(3),AT(2.2),50},
@@ -124,8 +144,8 @@ static struct{
  s16 bag_at,bread,apple,water,band,salve;
  u16 seed;u32 t;
  u8 kind,secret;s16 rx,ry;   /* who the foe is now, the wall, where the skeleton's bones stayed */
- u8 has_axe,axe,car,mill,ice,frozen;struct foe_ keep2;struct foe_ keep;
- u8 heavy,combo,hits,cup,sips,dived,side;   /* the cunning of the ones who matter, and the vodnik's cup of souls */
+ u8 has_axe,axe,car,mill,ice,frozen,magic;struct foe_ keep2;struct foe_ keep;
+ u8 heavy,combo,hits,cup,sips,dived,side,ceme;struct foe_ keep3;   /* the cunning of the ones who matter, and the vodnik's cup of souls */
 }G;
 static u8 grid[MW*MH];
 static u8 no_disk;   /* set by the machine when the data of the further places cannot be read */
@@ -136,7 +156,7 @@ static s16 dist_(s16 x,s16 y){s16 dx=x-G.x,dy=y-G.y;return iroot(mul(dx,dx)+mul(
 /* how far ahead and to the right a place is */
 static void seen(s16 x,s16 y,s16 *ahead,s16 *right){s16 dx=x-G.x,dy=y-G.y,c=SIN(G.a+256),s=SIN(G.a);*ahead=(mul(dx,c)+mul(dy,s))>>8;*right=(mul(dy,c)-mul(dx,s))>>8;}
 static void thing_at(const struct thing *t,s16 *x,s16 *y){*x=t->x;*y=t->y;if(t->place==SURFACE&&(t->kind==O_FOLK+8||t->kind==O_FOLK+12)){const s16 *c=CARAVAN[G.car]+(t->kind==O_FOLK+12?2:0);*x=c[0];*y=c[1];}}
-static void load_grid(void){s16 x,y;for(y=0;y<MH;y++)for(x=0;x<MW;x++){char c=MAPS[G.place][y][x];grid[y*MW+x]=c=='#'?C_STONE:c=='F'?C_FRESCO:c=='N'?C_NICHE:c=='T'?C_TIMBER:c=='W'?C_WINDOW:c=='D'?(G.door_open?C_FLOOR:C_DOOR):c=='R'?C_FOREST:(c=='A'||c=='M')?C_ARCH:c=='S'?(G.secret?C_FLOOR:C_FRESCO):C_FLOOR;}}
+static void load_grid(void){s16 x,y;for(y=0;y<MH;y++)for(x=0;x<MW;x++){char c=MAPS[G.place][y][x];grid[y*MW+x]=c=='#'?C_STONE:c=='F'?C_FRESCO:c=='N'?C_NICHE:c=='T'?C_TIMBER:c=='W'?C_WINDOW:c=='D'?(G.door_open?C_FLOOR:C_DOOR):c=='R'?C_FOREST:(c=='A'||c=='M'||c=='G')?C_ARCH:c=='S'?(G.secret?C_FLOOR:C_FRESCO):C_FLOOR;}}
 static u8 solid(s16 x,s16 y){return grid[(y>>8)*MW+(x>>8)];}
 #define RADIUS 36
 static u8 wet(s16 x,s16 y){return MAPS[G.place][y>>8][x>>8]=='~';}
@@ -152,13 +172,14 @@ static void go_to(u8 place){u8 was=G.place;if(was==VAULT||place==VAULT)swap_foe(
  if(place==CRYPT){G.x=AT(9.5);G.y=AT(14.5);G.a=768;say(T_M_DOWN);}else if(place==VAULT){G.x=AT(14.4);G.y=AT(8.5);G.a=512;say(T_M_VAULT);}
  else{if(was==VAULT){G.x=AT(1.6);G.y=AT(11.5);G.a=0;}else{G.x=AT(11.5);G.y=AT(2.6);G.a=256;}say(T_M_UP);}G.fade=40;sound(S_DOOR);}
 static void go_mill(u8 there){if(there&&no_disk){say(T_M_NODISK);return;}swap_foe(&G.keep2);G.place=there?MILL:SURFACE;load_grid();if(there){G.x=AT(1.7);G.y=AT(13.5);G.a=0;say(T_M_MILL);}else{G.x=AT(17.6);G.y=AT(9.5);G.a=256;say(T_M_UP);}G.fade=40;sound(S_DOOR);}
+static void go_cem(u8 there){if(there&&no_disk){say(T_M_NODISK);return;}swap_foe(&G.keep3);G.place=there?CEMETERY:SURFACE;load_grid();if(there){G.x=AT(9.9);G.y=AT(16.2);G.a=768;say(T_M_CEM);}else{G.x=AT(9.5);G.y=AT(15.8);G.a=768;say(T_M_UP);}G.fade=40;sound(S_DOOR);}
 static void new_game(void){
  u8 l=G.lang,g=G.gpu;u16 s=G.seed;u8 *p=(u8*)&G;s16 i;for(i=0;i<(s16)sizeof G;i++)p[i]=0;G.lang=l;G.gpu=g;G.seed=s|1;
  G.mode=M_PLAY;G.started=1;G.place=SURFACE;G.x=AT(9.6);G.y=AT(14.4);G.a=768;G.hp=105;G.sta=120;G.res=65;G.coins=12;G.sword=G.shield=G.torch=1;G.arrows=12;G.bread=G.apple=G.band=G.salve=G.water=1;
- G.foe=FOE_IDLE;G.fx=AT(10.5);G.fy=AT(3.5);G.fhp=38;G.bell_t=900;G.car=rnd(4);G.keep.foe=FOE_IDLE;G.keep.kind=K_WISP;G.keep.fx=AT(7.5);G.keep.fy=AT(8.5);G.keep.fhp=30;G.keep2.foe=FOE_DEAD;load_grid();say(T_INTRO);
+ G.foe=FOE_IDLE;G.fx=AT(10.5);G.fy=AT(3.5);G.fhp=38;G.bell_t=900;G.car=rnd(4);G.keep.foe=FOE_IDLE;G.keep.kind=K_WISP;G.keep.fx=AT(7.5);G.keep.fy=AT(8.5);G.keep.fhp=30;G.keep2.foe=G.keep3.foe=FOE_DEAD;load_grid();say(T_INTRO);
 }
-static s16 foe_life(void){return G.kind==K_UTOPENEC?70:G.kind==K_VODNIK?110:G.kind==K_WISP?30:G.kind==K_RISEN?60:38;}
-static void die(void){G.foe=FOE_DEAD;G.ft=0;if(G.kind==K_VODNIK){G.mill=3;say(T_M_VGONE);sound(S_BELL);}else say(G.kind==K_WISP?T_M_GONE:G.kind==K_UTOPENEC?T_M_DROWNED:T_M_DEAD);}
+static s16 foe_life(void){return G.kind==K_UTOPENEC?70:G.kind==K_VODNIK?110:G.kind==K_STRIGA?130:G.kind==K_WISP?30:G.kind==K_RISEN?60:38;}
+static void die(void){G.foe=FOE_DEAD;G.ft=0;if(G.kind==K_STRIGA){G.ceme=3;say(T_M_SGONE);sound(S_BELL);}else if(G.kind==K_VODNIK){G.mill=3;say(T_M_VGONE);sound(S_BELL);}else say(G.kind==K_WISP?T_M_GONE:G.kind==K_UTOPENEC?T_M_DROWNED:T_M_DEAD);}
 /* the next one of the mill rises where it belongs */
 static void rise(u8 kind,s16 x,s16 y){G.kind=kind;G.foe=FOE_IDLE;G.fx=x;G.fy=y;G.fhp=foe_life();G.fhurt=G.ft=0;G.heavy=G.combo=G.hits=G.dived=0;G.cup=kind==K_VODNIK;G.sips=2;}
 /* ---- what is in front: 1 priest, 2 door, 3 way down or up, 4 remains */
@@ -166,21 +187,26 @@ static u8 focus(void){
  s16 a,r,i;u8 c;
  for(i=0;i<THINGS_N;i++)if(THINGS[i].kind==O_PRIEST&&THINGS[i].place==G.place){seen(THINGS[i].x,THINGS[i].y,&a,&r);if(a>0&&a<300&&r>-110&&r<110)return 1;}
  for(i=0;i<THINGS_N;i++)if(THINGS[i].kind>O_FOLK&&THINGS[i].kind<O_FOLK+12&&THINGS[i].place==G.place&&!(G.place==MILL&&G.mill)){s16 x,y;thing_at(THINGS+i,&x,&y);seen(x,y,&a,&r);if(a>0&&a<300&&r>-110&&r<110)return 10+THINGS[i].kind-O_FOLK;}
+ if(G.place==CEMETERY){if(G.ceme==0){seen(AT(11.55),AT(14.2),&a,&r);if(a>0&&a<480&&r>-170&&r<170)return 30;}
+  if(G.ceme==1){seen(AT(12.5),AT(6.3),&a,&r);if(a>0&&a<480&&r>-200&&r<200)return 31;}}
  if(G.place==CRYPT&&G.foe==FOE_DEAD&&!G.looted){seen(G.fx,G.fy,&a,&r);if(a>0&&a<850&&r>-200&&r<200)return 4;}
  if(G.place==CRYPT&&G.secret){seen(AT(18.4),AT(4.6),&a,&r);if(a>0&&a<420&&r>-150&&r<150)return 6;}
  if(G.place==VAULT&&!G.has_axe){seen(AT(5.7),AT(8.5),&a,&r);if(a>0&&a<420&&r>-150&&r<150)return 7;}
- for(i=96;i<=256;i+=80){s16 x=G.x+((mul(SIN(G.a+256),i))>>8),y=G.y+((mul(SIN(G.a),i))>>8);c=MAPS[G.place][y>>8][x>>8];if(c=='D')return 2;if(c=='A')return 3;if(c=='M')return 8;if(c=='S'&&!G.secret)return 5;if(solid(x,y))break;}
+ for(i=96;i<=256;i+=80){s16 x=G.x+((mul(SIN(G.a+256),i))>>8),y=G.y+((mul(SIN(G.a),i))>>8);c=MAPS[G.place][y>>8][x>>8];if(c=='D')return 2;if(c=='A')return 3;if(c=='M')return 8;if(c=='G')return 9;if(c=='S'&&!G.secret)return 5;if(solid(x,y))break;}
  return 0;
 }
 static void use(void){
  u8 f=focus();
  if(f==13&&G.place==MILL&&!G.mill){G.mill=1;G.ice=G.sword=1;G.axe=G.bow=0;rise(K_UTOPENEC,AT(8),AT(9.5));G.fade=80;say(T_M_BLADE);sound(S_BELL);return;}
+ if(f==30){G.ceme=1;say(T_M_RAVEN);sound(S_BELL);return;}
+ if(f==31){G.ceme=2;G.magic=G.sword=1;G.ice=G.axe=G.bow=0;rise(K_STRIGA,AT(9.5),AT(8.5));G.fade=90;say(T_M_GRAVE);sound(S_BELL);return;}
  if(f>10){say(f==20?T_D1+G.car:T_F1+f-11);sound(S_CLICK);return;}
  switch(f){
  case 1:G.mode=M_TALK;G.choice=0;G.asked=0;sound(S_CLICK);break;
  case 2:if(G.door_open&&(G.y>>8)==10&&(G.x>>8)==9)return;G.door_open^=1;load_grid();sound(S_DOOR);break;
  case 3:go_to(G.place!=SURFACE?SURFACE:G.x<AT(4)?VAULT:CRYPT);break;
  case 8:go_mill(G.place!=MILL);break;
+ case 9:go_cem(G.place!=CEMETERY);break;
  case 7:if(G.foe!=FOE_DEAD){say(T_M_WGUARD);break;}G.has_axe=G.axe=G.sword=1;G.bow=0;say(T_M_AXE);sound(S_BELL);break;
  case 4:G.looted=1;G.coins+=7;G.key=1;say(T_M_LOOT);sound(S_CLICK);break;
  case 5:if(!G.key){say(T_M_KEYHOLE);sound(S_CLICK);break;}
@@ -201,7 +227,7 @@ static void strike(u8 strong){
  G.sta-=cost;G.swing=1;G.swing_kind=strong?2:!G.swing_kind?1:G.swing_kind==1?0:1;G.cool=axe?(strong?62:42):strong?44:28;sound(S_SWING);
  if(G.place==MILL&&G.ice&&!G.frozen&&G.mill==2){for(d=128;d<=512;d+=128){s16 x=G.x+((mul(SIN(G.a+256),d))>>8),y=G.y+((mul(SIN(G.a),d))>>8);if(wet(x,y)){G.frozen=1;G.fade=50;say(T_M_FREEZE);sound(S_BELL);return;}}}
  if(!FOE_HERE||G.foe==FOE_DEAD||G.foe==FOE_DIVE)return;seen(G.fx,G.fy,&a,&r);if(a<=0||a>(axe?300:260)||r>a*3/4+50||r<-(a*3/4+50))return;
- d=(axe?11+rnd(9):6+rnd(7))+2+2;if(strong)d+=d>>1;if(G.ice&&!axe&&(G.kind==K_VODNIK||G.kind==K_UTOPENEC))d+=d>>1;if(cost<8)d>>=1;G.fhp-=d;G.fhurt=14;say(G.kind==K_WISP?T_M_HITW:G.kind>=K_UTOPENEC?T_M_FROSTHIT:T_M_HIT);sound(S_HIT);
+ d=(axe?11+rnd(9):6+rnd(7))+2+2;if(strong)d+=d>>1;if(!axe&&((G.ice&&(G.kind==K_VODNIK||G.kind==K_UTOPENEC))||(G.magic&&G.kind==K_STRIGA)))d+=d>>1;if(cost<8)d>>=1;G.fhp-=d;G.fhurt=14;say(G.kind==K_WISP?T_M_HITW:G.kind==K_UTOPENEC||G.kind==K_VODNIK?T_M_FROSTHIT:T_M_HIT);sound(S_HIT);
  if(strong&&G.foe==FOE_WINDUP){G.foe=FOE_REST;G.ft=30;}
  if(G.fhp<=0){die();fall_back();}else struck(strong);
 }
@@ -212,6 +238,8 @@ static void struck(u8 strong){
  if(G.foe==FOE_DRINK){if(strong){G.cup=0;then(FOE_REST);G.ft=-70;say(T_M_SPILL);sound(S_BELL);}else{then(FOE_BACK);say(T_M_SIP);}return;}
  G.combo++;G.hits++;
  if((G.kind==K_UTOPENEC&&G.hits>=3)||(G.kind==K_VODNIK&&!G.dived&&G.fhp<foe_life()*2/5)){G.hits=0;G.dived=1;then(FOE_DIVE);say(T_M_SINK);sound(S_DOOR);return;}
+ /* the striga has three candles: as each third of her life goes, one goes out and she with it */
+ if(G.kind==K_STRIGA&&G.dived<2&&G.fhp<foe_life()*(2-G.dived)/3){G.dived++;then(FOE_DIVE);say(T_M_CANDLE);sound(S_DOOR);return;}
  if(G.foe!=FOE_REST&&G.combo>=2){G.combo=0;then(FOE_BACK);}
 }
 /* the dead man goes round what is built of stone */
@@ -220,7 +248,7 @@ static u8 stone_at(s16 x,s16 y){s16 i;for(i=0;i<THINGS_N;i++){const struct thing
 static void loose(void){
  s16 a,r,d;if(G.cool)return;if(!G.arrows){say(T_M_LATER);return;}G.arrows--;G.loose=14;G.cool=30;sound(S_SWING);
  if(!FOE_HERE||G.foe==FOE_DEAD||G.foe==FOE_DIVE||!sees_foe())return;seen(G.fx,G.fy,&a,&r);if(a<=0||r>70||r<-70)return;
- d=7+rnd(9);G.fhp-=d;G.fhurt=14;say(G.kind==K_WISP?T_M_HITW:G.kind>=K_UTOPENEC?T_M_FROSTHIT:T_M_HIT);sound(S_HIT);if(G.foe==FOE_IDLE)G.foe=FOE_CHASE;
+ d=7+rnd(9);G.fhp-=d;G.fhurt=14;say(G.kind==K_WISP?T_M_HITW:G.kind==K_UTOPENEC||G.kind==K_VODNIK?T_M_FROSTHIT:T_M_HIT);sound(S_HIT);if(G.foe==FOE_IDLE)G.foe=FOE_CHASE;
  if(G.fhp<=0){die();fall_back();}else struck(0);
 }
 static u8 sees_foe(void){s16 i,dx=G.x-G.fx,dy=G.y-G.fy;for(i=1;i<8;i++)if(solid(G.fx+((mul(dx,i))>>3),G.fy+((mul(dy,i))>>3)))return 0;return 1;}
@@ -234,7 +262,7 @@ static void blow(u8 blocking){
  if(d>=(G.heavy?280:250)){if(G.heavy){then(FOE_REST);G.ft=-30;}return;}   /* stepped out from under it: he is left open */
  seen(G.fx,G.fy,&a,&r);r=r<0?-r:r;if(G.heavy)hurt+=hurt+2;
  if(blocking&&a>0&&r<a&&G.sta>=(G.heavy?20:8)){G.sta-=G.heavy?20:8;G.hp-=G.heavy?hurt>>1:2+rnd(3);say(T_M_BLOCK);sound(S_BLOCK);G.shake=G.heavy?20:8;}
- else{G.hp-=hurt;if(G.heavy&&G.kind==K_UTOPENEC)G.sta=G.sta>40?G.sta-40:0;say(G.kind>=K_UTOPENEC?T_M_CLUTCH:G.kind==K_RISEN?T_M_CLAW:G.kind==K_WISP?T_M_BURN:T_M_HURT);sound(S_HURT);G.flash=12;G.shake=16;}
+ else{G.hp-=hurt;if(G.heavy&&G.kind==K_UTOPENEC)G.sta=G.sta>40?G.sta-40:0;say(G.kind==K_UTOPENEC||G.kind==K_VODNIK?T_M_CLUTCH:G.kind==K_RISEN||G.kind==K_STRIGA?T_M_CLAW:G.kind==K_WISP?T_M_BURN:T_M_HURT);sound(S_HURT);G.flash=12;G.shake=16;}
  if(G.hp<=0){G.hp=0;G.mode=M_DEAD;}
 }
 static void foe_tick(u8 blocking){
