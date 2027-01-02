@@ -60,7 +60,7 @@ static void floors(s16 step){
  texture(G.place==SURFACE?TEX_AT(TX_SNOW):TEX_AT(TX_FLAG),7,7);
  for(y=hor_+2;y<VIEW;y+=step){s16 d=udiv(78105,y-hor_);s32 u=((s32)G.x+(mul(lx,d)>>8))<<15,v=((s32)G.y+(mul(ly,d)>>8))<<15,du=(mul(dx,d)>>8)*51,dv=(mul(dy,d)>>8)*51;
   P(0,y);P(1,0);P(2,640);P(3,u>>16);P(4,u);P(5,v>>16);P(6,v);P(7,du>>16);P(8,du);P(9,dv>>16);P(10,dv);P(11,level_at(d));P(12,0);P(13,step);card(0x26);}
- if(G.place==CRYPT){texture(TEX_AT(TX_VAULT),7,7);
+ if(G.place!=SURFACE){texture(TEX_AT(TX_VAULT),7,7);
   for(y=hor_-2-step;y>-step;y-=step){s16 d=udiv(68199,hor_-y);s32 u=((s32)G.x+(mul(lx,d)>>8))<<15,v=((s32)G.y+(mul(ly,d)>>8))<<15,du=(mul(dx,d)>>8)*51,dv=(mul(dy,d)>>8)*51;
    P(0,y);P(1,0);P(2,640);P(3,u>>16);P(4,u);P(5,v>>16);P(6,v);P(7,du>>16);P(8,du);P(9,dv>>16);P(10,dv);P(11,level_at(d));P(12,0);P(13,step);card(0x26);}}
 }
@@ -153,7 +153,7 @@ static u8 phase(void){
 static void sprite_tex(const struct pic *p){u8 ws=0,hs=0;while((1<<ws)<p->w)ws++;while((1<<hs)<p->h)hs++;texture(p->at,ws,hs);}
 static void things(void){
  s16 i,j,n=0,far_[THINGS_N+2];u8 order[THINGS_N+2];
- for(i=0;i<THINGS_N+1+G.kind;i++){s16 x,y,a,r;if(i==THINGS_N+1){x=G.rx;y=G.ry;if(G.place!=CRYPT)continue;}else if(i<THINGS_N){if(THINGS[i].place!=G.place)continue;x=THINGS[i].x;y=THINGS[i].y;}else{if(G.place!=CRYPT)continue;x=G.fx;y=G.fy;}
+ for(i=0;i<THINGS_N+1+(G.place==CRYPT&&G.kind==K_RISEN);i++){s16 x,y,a,r;if(i==THINGS_N+1){x=G.rx;y=G.ry;if(G.place!=CRYPT)continue;}else if(i<THINGS_N){if(THINGS[i].place!=G.place)continue;x=THINGS[i].x;y=THINGS[i].y;}else{if(G.place==SURFACE)continue;x=G.fx;y=G.fy;}
   seen(x,y,&a,&r);for(j=n;j>0&&far_[j-1]<a;j--){far_[j]=far_[j-1];order[j]=order[j-1];}far_[j]=a;order[j]=i;n++;}
  P(0,1);card(0x15);
  if(G.place==SURFACE){roof(3,5,7,9);roof(12,7,17,11);}
@@ -161,7 +161,7 @@ static void things(void){
   if(order[i]==THINGS_N+1){const struct pic *p=&R_skel[SKEL_DEATH+2];sprite_tex(p);figure(p,G.rx,G.ry,370,0,0);}
   else if(order[i]==THINGS_N){const struct pic *p=&R_skel[phase()];s16 x=G.fx,y=G.fy;
    if(G.foe==FOE_STRIKE){x+=(SIN(G.a+512+256)*(16-G.ft))>>9;y+=(SIN(G.a+512)*(16-G.ft))>>9;}
-   sprite_tex(p);figure(p,x,y,370,0,G.fhurt>10?2:0);}
+   sprite_tex(p);figure(p,x,y,G.kind==K_WISP?240:370,G.kind==K_WISP?80:0,G.fhurt>10?2:G.kind==K_WISP);}
   else{const struct thing *t=THINGS+order[i];
    if(t->kind==O_WELL){well(t->x,t->y);continue;}if(t->kind==O_PILLAR){pillar(t->x,t->y);continue;}if(t->kind==O_CHEST){chest(t->x,t->y);continue;}if(t->kind==O_TOMB){coffin(t->x,t->y);continue;}
    const struct pic *p=t->kind==O_TREE?&R_tree:t->kind==O_FIRE?&R_brazier:t->kind==O_TORCH?&R_torch:&R_priest[(G.mode==M_TALK?2+(G.t>>4&1):G.t>>6&1)];
@@ -201,6 +201,19 @@ static void world(void){
 /* ---- hands, HUD */
 /* a hand is drawn in half the units of the screen */
 static void held(const struct hand *q,s16 dx,s16 dy){blit(q->p.at,q->p.w,q->x+dx,q->y+dy,q->p.w,q->p.h,0,0,q->p.w,q->p.h);}
+/* the axe is one picture that the card turns about the wrist: two textured triangles, so that the swing is smooth and costs one texture */
+static void axe(s16 bx,s16 by){
+ static const s16 C[4][2]={{-80,-264},{80,-264},{80,56},{-80,56}},UV[4][2]={{0,0},{128,0},{128,256},{0,256}};
+ static const u8 T_[6]={0,1,2,0,2,3};
+ s16 w=G.swing,px=486+bx,py=282+by,a=-70,i,c,s;s16 X[4],Y[4];
+ if(w){if(w<5){a=90+w*6;px+=20;py-=20;}else if(w<13){a=114-(w-5)*52;px-=(w-5)*30;py+=(w-5)*3;}else{a=-302+(w-13)*29;px-=240-(w-13)*30;py+=24-(w-13)*3;}}
+ else if(G.charge>8){i=G.charge>30?22:G.charge-8;a=-70+i*8;px+=i;py-=i;}
+ s=SIN(a);c=SIN(a+256);
+ for(i=0;i<4;i++){X[i]=px+((mul(C[i][0],c)-mul(C[i][1],s))>>8);Y[i]=py+((mul(C[i][0],s)+mul(C[i][1],c))>>8);}
+ light(0,255);texture(R_axe.at,7,8);P(0,1);card(0x15);
+ for(i=0;i<6;i++){s16 k=T_[i],r=(i%3)*5;P(r,X[k]);P(r+1,Y[k]);P(r+2,256);P(r+3,UV[k][0]);P(r+4,UV[k][1]);if(i%3==2)card(0x1d);}
+ P(0,0);card(0x15);
+}
 static void hands(void){
  s16 bx=SIN(G.bob>>1)>>6,by=(SIN(G.bob)>>6);u8 block=stick_&K_BLOCK;
  P(0,0);P(1,0);P(2,640);P(3,VIEW);card(0x12);
@@ -208,7 +221,8 @@ static void hands(void){
  else{
   if(G.shield)held(block?&H_shield_block:&H_shield_rest,bx,by+(block?0:8));
   else if(G.torch)held((G.t&16)?&H_torch_1:(G.t&8)?&H_torch_2:&H_torch_0,bx,by+6);
-  if(G.sword){const struct hand *q=&H_sword_rest;s16 w=G.swing;
+  if(G.sword&&G.axe)axe(bx,by);
+  else if(G.sword){const struct hand *q=&H_sword_rest;s16 w=G.swing;
    if(G.charge>8)q=&H_sword_charge;if(w)q=w<6?&H_sword_cut_0:w<11?&H_sword_cut_1:w<17?&H_sword_cut_2:&H_sword_rest;
    held(q,(G.swing_kind==1?40:0)+bx,by+8);}
  }
@@ -222,6 +236,7 @@ static void hud(void){
  for(i=0;i<4;i++){static const u8 *const L_[4]={L_N,L_E,L_S,L_W};s16 d=(s16)(((i*256+768-G.a+512)&1023)-512),x=567+(d>>3);if(x>526&&x<606)text(L_[i],x,3,i?0:1,1);}
  bar(294,G.hp,105,ink_red);bar(314,G.sta,120,ink_green);bar(334,G.res,65,ink_blue);
  {static const s16 SX_[8]={202,241,280,318,357,396,435,473};u8 used[8];used[0]=!G.sword;used[1]=0;used[2]=!G.shield;used[3]=!G.torch;used[4]=!G.band;used[5]=!G.salve;used[6]=!G.water;used[7]=0;
+  if(G.axe){fill(SX_[0],284,34,43,ink_black);pic(&P_quick_axe,SX_[0],284);}
   for(i=0;i<8;i++)if(used[i])fill(SX_[i]+2,327,30,3,ink_red);}
 }
 static void bag(void){
@@ -265,7 +280,7 @@ static void menu(void){
 }
 static void prompt(void){
  u8 f=focus();const u8 *name=0,*what=0;
- if(f==1){name=STR(T_PRIEST);what=STR(T_TALK);}else if(f==2){name=STR(T_DOOR);what=STR(G.door_open?T_CLOSE:T_OPEN);}else if(f==3)what=STR(G.place==SURFACE?T_DOWN:T_UP);else if(f==4){name=STR(T_BONES);what=STR(T_SEARCH);}else if(f==5){name=STR(T_FRESCO);what=STR(T_PUSH);}else if(f==6){name=STR(T_BUNDLE);what=STR(T_LOOK);}
+ if(f==1){name=STR(T_PRIEST);what=STR(T_TALK);}else if(f==2){name=STR(T_DOOR);what=STR(G.door_open?T_CLOSE:T_OPEN);}else if(f==3)what=STR(G.place==SURFACE?T_DOWN:T_UP);else if(f==4){name=STR(T_BONES);what=STR(T_SEARCH);}else if(f==5){name=STR(T_FRESCO);what=STR(T_PUSH);}else if(f==6){name=STR(T_BUNDLE);what=STR(T_LOOK);}else if(f==7){name=STR(T_CHEST);what=STR(T_OPEN_);}
  fill(319,hor_-6,2,12,ink_snow);fill(314,hor_-1,12,2,ink_snow);
  if(name)centre(name,hor_+14,1,1);if(what)centre(what,hor_+36,0,1);
 }
@@ -278,7 +293,7 @@ static void picture(void){
  if(G.mode==M_END){panel(70,56,500,180);centre(STR(T_END_TITLE),68,1,3);for(i_=0;i_<3;i_++)centre(STR(T_END1+i_),118+i_*24,0,2);centre(STR(T_END_KEY),204,1,2);hud();return;}
  if(G.mode==M_BAG){light(0,255);fill(0,0,640,16,ink_black);bag();hud();}
  else{hands();if(G.mode==M_PLAY)prompt();hud();if(G.mode==M_TALK)talk();}
- if(G.place==CRYPT&&G.foe!=FOE_DEAD&&G.fhp<foe_life()&&G.mode==M_PLAY){centre(STR(G.kind?T_RISEN:T_SKEL),18,0,1);fill(270,40,100,4,ink_black);fill(270,40,udiv(mul(G.fhp,100),foe_life()),4,ink_red);}
+ if(G.place!=SURFACE&&G.foe!=FOE_DEAD&&G.fhp<foe_life()&&G.mode==M_PLAY){centre(STR(G.kind==K_WISP?T_WISP:G.kind?T_RISEN:T_SKEL),18,0,1);fill(270,40,100,4,ink_black);fill(270,40,udiv(mul(G.fhp,100),foe_life()),4,ink_red);}
  if(G.msg_t&&G.mode==M_PLAY)centre(STR(G.msg),254,0,width(STR(G.msg),2)>620?1:2);
  if(G.flash){fill(0,0,640,4,ink_red);fill(0,270,640,4,ink_red);fill(0,0,4,VIEW,ink_red);fill(636,0,4,VIEW,ink_red);}
  if(G.mode==M_DEAD){panel(180,100,280,80);centre(STR(T_DEAD1),112,3,3);centre(STR(T_DEAD2),152,0,1);}

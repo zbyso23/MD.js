@@ -34,7 +34,23 @@ function shield(cx,cy,rx,ry,turn){
  for(let i=0;i<14;i++){const u=(hash(i,1,9)-.5)*1.5,v=(hash(i,2,9)-.5)*1.5;if(u*u+v*v<.7&&u*u+v*v>.09)c.capsule([...at(u,v),7],[...at(u+.09*(hash(i,3,9)-.3),v+.12),7],1,.6,M.leather);}
  return c.image();
 }
+/* the axe and the arm that holds it, upright, 128 x 256: the wrist (the turning point) is at 64,264/320 of the height */
+function axe(){
+ const c=new Canvas(128,256),z=(x,y,k)=>[x,y,k];
+ c.capsule(z(64,28,10),z(64,236,12),7,8,M.wood);
+ c.plate([[58,30],[40,22],[16,8],[6,40],[8,78],[18,104],[30,84],[46,70],[58,66]],14,M.steel,[-.45,-.3,.85],3);
+ c.plate([[70,34],[88,40],[96,50],[70,62]],14,M.steel,[.4,-.3,.85],3);
+ c.capsule(z(16,12,18),z(9,60,18),2,2,M.steel);c.capsule(z(9,60,18),z(18,100,18),2,2,M.steel);
+ for(const y of [30,66]){c.capsule(z(55,y,20),z(73,y,20),4,4,M.steel);c.ball(z(64,y,26),3,3,M.gold);}
+ c.capsule(z(64,150,16),z(64,196,16),9,9,M.wrap);c.ball(z(64,240,18),9,8,M.steel);
+ c.capsule(z(70,214,20),z(86,256,22),18,27,M.leather);c.capsule(z(82,246,20),z(96,262,20),28,34,M.mail);
+ c.ball(z(66,206,26),19,18,M.leather);
+ for(let i=0;i<4;i++){const y=190+i*10;c.capsule(z(80,y,30),z(62,y+1,40),6.4,5.8,M.leather);c.capsule(z(62,y+1,40),z(48,y,28),5.6,4.6,M.leather);}
+ c.capsule(z(78,222,34),z(56,196,44),7,5,M.leather);
+ return c.image();
+}
 module.exports=()=>({
+ axe:axe(),
  'sword-rest':sword([236,222],-1.08,190,[352,300]),
  'sword-charge':sword([268,186],-1.42,176,[360,300],.2),
  'sword-cut-0':sword([232,160],-2.15,180,[352,268],0,300),

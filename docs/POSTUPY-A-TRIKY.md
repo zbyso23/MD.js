@@ -192,3 +192,5 @@ Velké obrázky se dají držet v ROM zabalené (LZ) a rozbalovat do jednoho sd�
 Dělení `u32/u16` smyčkou o 32 posuvech sežralo v KARPATECH většinu snímku (3 dělení na každý sloupec stěny).
 Dvě `divu.w` za sebou: z 4,2 M na 0,9 M cyklů na obrázek, z 10 na 30 obrázků/s.
 V režimu COMPAT (16 MHz) kreslí karta 320×180 a každý druhý bod zmizí. Písmo 5×7 tam musí být aspoň 2×; v KARPATECH je teď 2× ve všech režimech a rámečky jsou vyšší.
+- **Zbraň jako otáčená textura:** místo pěti velkých obrázků v Game ROM jedna textura 128×256 a dva otočené trojúhelníky (sekera v KARPATY): 32 KB RAM, plynulý sek.
+- **LZ:** hledat 400 kandidátů místo 48 ušetřilo 12 KB ROM za nepatrný čas sestavení.

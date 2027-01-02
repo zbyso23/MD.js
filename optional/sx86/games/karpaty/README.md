@@ -18,6 +18,8 @@ Nakreslené, ale v demu nezapojené: hůl, vlk, lupič, bludička, strážce.
 
 Bestiář II (`assets/mock-bestiary-2.png`) čeká na plnou hru.
 
+V západním kraji vsi je druhý, malý sklep: bludička a truhla s bradaticí (klávesa 1 střídá meč, sekeru a prázdnou ruku). Sekera je pomalejší, silnější a víc unaví; kreslí se jako jeden obrázek, který karta otáčí kolem zápěstí.
+
 ## Soubory
 - `sx86.c`, `game.h`, `start.s`, `l.ld`: program (obraz a pravidla).
 - `text.cjs`: texty EN/CS a písmo.

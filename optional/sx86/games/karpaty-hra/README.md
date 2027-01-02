@@ -1,0 +1,18 @@
+# KARPATY 1476: plná hra
+
+Rozpracovaná plná hra. Začíná jako kopie uzavřeného dema z `../karpaty/`; demo se tím nemění.
+
+Zatím obsahuje totéž co demo: ves, kryptu s tajnou místností a malý sklep s bludičkou a sekerou.
+
+## Co čeká na zařazení
+
+Předlohy jsou v `assets/` (viz `assets/README.md`): Bestiář II, kouzelný luk, palcát, tři kostlivci odlišení barvou a zbraní.
+Zadání jsou v `docs/`.
+
+## Omezení, se kterým se počítá
+
+Game ROM karty má 1 MiB a demo ho skoro zaplnilo. Plná hra bude muset nahrávat lokace z disku po částech.
+
+## Sestavení
+
+`node build.cjs` (potřebuje `m68k-linux-gnu-gcc`) udělá `dist/karpaty.bin` a `dist/karpaty.rom`. Kresby znovu: `node draw/all.cjs`.

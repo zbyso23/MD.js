@@ -14,6 +14,7 @@ const ring=(c,pts,r,z,m)=>pts.forEach((p,i)=>{const q=pts[(i+1)%pts.length];c.ca
 const oval=(cx,cy,rx,ry,n=24)=>Array.from({length:n},(_,i)=>[cx+Math.cos(i*6.2832/n)*rx,cy+Math.sin(i*6.2832/n)*ry]);
 const D={
  sword(c){c.plate([[46,8],[55,6],[54,17],[25,50],[18,43]],10,M.steel,[-.5,-.5,.7],3);c.capsule([50,11,12],[24,45,12],1.4,1.4,M.steel);c.capsule([12,36,14],[32,56,14],3.4,3.4,M.gold);c.capsule([20,48,12],[10,60,12],4,4,M.wrap);c.ball([8,64,14],6,6,M.gold);},
+ axe(c){c.capsule([12,72,10],[40,18,12],3.4,3.4,M.wood);c.plate([[34,14],[50,6],[60,22],[58,44],[50,34],[40,30],[32,26]],14,M.steel,[-.4,-.4,.8],3);c.capsule([16,64,16],[24,50,16],4.4,4.4,M.wrap);},
  bow(c){const p=[[14,8],[26,10],[36,22],[40,38],[37,52],[27,66],[15,72]];for(let i=0;i+1<p.length;i++)c.capsule([...p[i],12],[...p[i+1],12],3,3,M.wood);c.capsule([14,8,8],[15,72,8],.9,.9,M.linen);c.capsule([39,32,14],[40,44,14],4.4,4.4,M.wrap);
   for(const k of [0,7]){c.capsule([20+k,66,16],[50+k,16,16],1.5,1.5,M.leather);c.plate([[47+k,18],[54+k,7],[55+k,21]],18,M.steel,[-.4,-.4,.8],1);c.plate([[19+k,62],[15+k,74],[26+k,72]],18,M.red,[0,0,1],1);}},
  shield(c){c.plate([[12,12],[52,12],[52,36],[44,58],[32,72],[20,58],[12,36]],8,M.red,[-.25,-.2,1],6);ring(c,[[12,12],[52,12],[52,36],[44,58],[32,72],[20,58],[12,36]],2.6,14,M.steel);for(const [a,b] of [[[32,20],[32,60]],[[18,32],[46,32]],[[22,22],[42,44]],[[42,22],[22,44]]])c.capsule([...a,12],[...b,12],2,2,M.linen);c.ball([32,32,12],5,5,M.steel);},
@@ -45,6 +46,7 @@ const D={
 const icon=(name,w,h)=>{const c=new Canvas(64,80,Math.min(w/64,h/80));D[name](c);return c.image();};
 module.exports=()=>{const out={};
  for(const n of ['sword','bow','shield','torch','band','salve','water','picks'])out['quick-'+n]=icon(n,34,43);
+ out['quick-axe']=icon('axe',34,43);
  for(const n of ['ring','bread','keys','apple','water','band','sword','shield','torch'])out['item-'+n]=icon(n,27,34);
  for(const n of ['helmet','mail','belt','boots','ruby','cross','gloves','pouch','emerald','ring'])out['wear-'+n]=icon(n,27,34);
  for(const n of ['pack','head','map','book'])out['button-'+n]=icon(n,30,23);
