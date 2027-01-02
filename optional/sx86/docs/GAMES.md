@@ -60,3 +60,5 @@ Každá hra má v menu nastavení GPU (`LOW`, `MED`, `HIGH`; mění jen efekty, 
 Dungeon a Road: menu po startu, šipky vlevo/vpravo mění GPU, `Mezera` začne, šipka dolů menu vrátí.
 Dungeon: `LOW` jednobarevná podlaha, `MED` texturovaná, `HIGH` i strop a rozptýlené stínování.
 Road: `LOW` jen silnice a auta, `MED` hory, kopce a stromy, `HIGH` i hvězdy a pes.
+
+**Sub-87 sprites.** The small pictures (shots, bubbles, blasts, mines, orbs, weeds, gates) are painted for this machine in `games/sub87/sprites.cjs` at 640×360: lit bodies, highlights, dithered glows. They share one sheet in the Game ROM.

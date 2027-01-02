@@ -11,9 +11,10 @@ const base=(m,i)=>({...A.WATER[m],...A.FIXED}[i]||[0,0,0]);
 const colour=(m,v)=>{if(v===4)return null;if(v<A.BLEND)return base(m,v);const q=v-A.BLEND,a=q>>16&255,b=q>>8&255,t=(q&255)/255;if((a===4||b===4))return base(m,a===4?b:a);const p=base(m,a),r=base(m,b);return p.map((c,i)=>Math.round(c+(r[i]-c)*t));};
 const draw2=(w,h,f,m)=>{const W=w*2,H=h*2,p=[];for(let y=0;y<H;y++)for(let x=0;x<W;x++){const v=f((x+.5)/2-w/2,(y+.5)/2-h/2,x,y);p.push(v===null||v===undefined?null:colour(m,v));}return {W,H,p};};
 const pictures={},add=(name,img)=>pictures[name]=img;
-/* sprite sheets: the layout at one point a point, the pictures at two */
-const sheets=[0,1,2].map(g=>A.sheet(1,g));
-sheets.forEach((s,g)=>{const W=s.W*2,H=s.H*2,p=new Array(W*H).fill(null);if(g<2)for(const q of A.SPRITES.filter(q=>q.g===g)){const [x,y]=s.list[q.name],img=draw2(q.w,q.h,q.f,0);for(let j=0;j<img.H;j++)for(let i=0;i<img.W;i++)p[(y*2+j)*W+x*2+i]=img.p[j*img.W+i];}add('sheet'+g,g<2?{W,H,p}:{W:1,H:1,p:[null]});});
+/* the small pictures are painted again for this machine (sprites.cjs), twice the game's points, into one sheet */
+const HI=require('./sprites.cjs'),placed=[];
+{const W=1024,img=[];let x=0,y=0,row=0;for(const q of A.SPRITES){const s=HI.paint(q.name,q.w,q.h);if(!s)throw new Error('no picture for '+q.name);if(x+s.W>W){x=0;y+=row+2;row=0;}placed.push([x>>1,y>>1,q.w,q.h,s,x,y]);x+=s.W+2;x+=x&1;row=Math.max(row,s.H+(s.H&1));}
+ const H=y+row;for(let i=0;i<W*H;i++)img.push(null);for(const [,,,,s,X,Y] of placed)for(let j=0;j<s.H;j++)for(let i=0;i<s.W;i++)img[(Y+j)*W+X+i]=s.p[j*s.W+i];add('sheet0',{W,H,p:img});add('sheet1',{W:1,H:1,p:[null]});add('sheet2',{W:1,H:1,p:[null]});}
 for(let m=0;m<2;m++){const b=[];for(let y=0;y<176;y++)for(let x=0;x<320;x++)b.push(colour(m,A.back[m](x,y,x,y)??4)||base(m,1));add('back'+m,{W:320,H:176,p:b});
  const t=[];for(let y=0;y<192;y++)for(let x=0;x<640;x++){const v=A.middle[m](x/2,y/2,x,y);t.push(v===null?null:colour(m,v));}add('town'+m,{W:640,H:192,p:t});}
 /* the logo as build.cjs of the game draws it */
@@ -36,7 +37,7 @@ const rom=Buffer.concat(parts.map(p=>Buffer.from(p)));
 /* ---- tables for the game */
 const ball12=(()=>{const g=(1+Math.sqrt(5))/2,l=Math.hypot(1,g),o=[];for(const s of [-1,1])for(const t of [-g,g])o.push([0,s,t],[s,t,0],[t,0,s]);return o.map(v=>v.map(c=>Math.round(c/l*127)));})();
 const freq=n=>16.3516*2**((n-1)/12),RATES=[6000,8000,11000,16000];
-const list=sheets.map(s=>s.list),sprite=A.SPRITES.map(s=>[...list[s.g][s.name],s.g]);
+const sprite=placed.map(([x,y,w,h])=>[x,y,w,h,2]);   /* 2: A_SHEET */
 let h='extern u8 bss_from,bss_to;\nenum{A_MODELS=1,A_SHEET,A_FONT,A_YELLOW,A_BACK,A_TOWN,A_LOGO,A_EYE,A_KEEPER,A_SCALES};\n#define A_COLUMNS 32\n#define SHEETS 0\n';
 h+=`#define MAT_FLAT ${D.FLAT}\n${D.NAMES.map((n,i)=>`#define ROW_${n.toUpperCase()} ${i}\n`).join('')}enum{${A.SPRITES.map(s=>s.name==='SHIELD'?'SHIELD_':s.name).join(',')}};struct sprite{u16 x,y,w,h;u8 sheet;};static const struct sprite sprites[]={${sprite.map(s=>`{${s}}`).join(',')}};\n`;
 h+=`enum{${D.parts.map(p=>p[0]).join(',')}};\nenum{${D.KEEPER.map(p=>p[0]).join(',')}};\n`+arr2('u16','keeper_parts',2,D.KEEPER.map(p=>[p[1],p[2]]))+arr2('u16','parts',2,D.parts.map(p=>[p[1],p[2]]))+arr2('u8','materials_',6,D.materials)+arr2('u8','dress_',5,D.DRESS)+arr2('s8','ball12',3,ball12)+arr('u8','rock_tex',A.rockTex(1))+arr('u8','ground_',A.ground)+arr('u8','roof_',A.roof)+arr('u8','plate_',A.plate(1));
