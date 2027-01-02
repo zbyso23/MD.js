@@ -143,3 +143,10 @@ SERPENTINE DELUXE vznikla z verze pro 7800 tak, že přibyl jen soubor stroje (`
 - DMA v XT: technická příručka IBM udává 5 taktů na bajt, emulátor počítá 6 (jeden navíc je odhad na předání sběrnice). Čekací stavy grafické karty se nepočítají, na skutečném stroji ověřit.
 - Turbo 8 MHz: `new PCMachine('xt',{xtTurbo:true})`; DMA v emulátoru běží v taktech procesoru, takže zrychlí také.
 - Stíny na čekání na DMA zatím zůstávají (na přání).
+
+## AdLib a Sound Blaster 2.0 ve hrách na XT
+
+- 68000 na porty PC nedosáhne: v paměti karty nechává poštovní schránku (`xt/sound.h`, adresa 7EE02h: krok hudby, noty, buben, číslo zvuku a jeho důležitost), 8088 ji čte ve smyčce.
+- AdLib hraje noty spolu s POKEY z Dreamu. Sound Blaster přebírá digitální zvuky (8000 Hz, DMA kanál 1); smyčky haly zůstávají na Dreamu.
+- Zvuky pro SB jsou na disketě za programem a zavádějí se od 20000h, žádný nesmí přes hranici 64 KB.
+- AdLib se hledá podle časovače. Emulátor při čtení portu 388h dřív neposunul čas, takže časovač nikdy nedoběhl.

@@ -64,7 +64,9 @@ function xt(demo){
  const sets=A.palettes.flatMap(p=>[p.amiga,p.amiga.map((c,i)=>i===0?0xccd:[8,4,0].reduce((a,s)=>a<<4|Math.min(15,(c>>s&15)+6),0)),p.amiga.map((c,i)=>i===0||i>10?c:[8,4,0].reduce((a,s)=>a<<4|(c>>s&15)>>2,0))]).map(rgb=>({rgb}));
  const h='extern u8 bss_from,bss_to;\n'+base.replace(`#define SHEETS ${own.l.length}`,`#define SHEETS ${rows.length}`)+songs+`#define DEMO_ ${demo?1:0}\nstruct sheet{u8 id,when;u16 w,h;u32 at;u16 from,size;};static const struct sheet sheets[]={${rows.map(r=>`{${r}}`).join(',')}};\n`+arr('u8 __attribute__((aligned(4)))','pictures',pics)+voices.map((v,i)=>arr('u8 __attribute__((aligned(4)))','voice'+i,v.d)).join('')+`struct voice{const u8 *at;u16 size;u8 rate;};static const struct voice voices[]={${voices.map((v,i)=>`{voice${i},${v.size},${v.rate}}`).join(',')}};\n`+arr('u16','notes',[0,...table(107,i=>Math.min(65535,Math.max(0,Math.round(1789773/2/freq(i+1))-7)))]);
  const {code,end}=compile('xt',h,'SECTIONS{. = 0;.text :{*s.o(.text)*(.text.start)*(.text*)*(.rodata*)*(.data*)} . = ALIGN(4);bss_from = .;.bss :{*(.bss*)*(COMMON)} bss_to = .;}',here('../apple/start.s'),0,n);if(end>0x7c000)throw new Error('program ends at '+end.toString(16));
- const data=require('../xt/disk.cjs')(code,sets);
+ /* the same sounds for a Sound Blaster: 8000 samples a second, unsigned */
+ const blaster=Snd.map(v=>{const s=pcm(v),r=RATES[v.r],n=Math.floor(s.length*8000/r),k=r/8000;return Uint8Array.from({length:n},(_,i)=>Math.max(0,Math.min(255,Math.round(s[Math.floor(i*k)]*127)+128)));});
+ const data=require('../xt/disk.cjs')(code,sets,blaster);
  console.log('xt',demo?'demo':'full','program',code.length,'packed',write(`G3P-Sub87-XT${demo?'-Demo':''}.js`,'MDG3PSub87XT'+(demo?'Demo':''),data,'PC/XT with the Dream and G3P card'+(demo?', the demo':'')));
 }
 const MAKE={

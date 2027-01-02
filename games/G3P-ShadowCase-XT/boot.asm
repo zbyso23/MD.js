@@ -1,11 +1,11 @@
 ; A disk of 720 KB for a game of the Dream and G3P card in a PC/XT. No DOS: the first sector loads this loader, the loader puts the program of the
 ; 68000 into the card, chooses the screen (Hercules, Tandy 1000 160x200x16, VGA and EGA 320x200x16, MCGA 13h, CGA). Tandy needs the DMA controller of its
 ; memory board, starts the card and then only sends the keys and lets channel 3 of the system
-; DMA carry the pictures. C at the start asks for CGA on a VGA. The builder fills in the numbers at `info`. GPL-3.0-only.
+; DMA carry the pictures. AdLib adds FM voices to the music of the Dream, a Sound Blaster plays the digital sounds (port 220h, channel 1). C at the start asks for CGA on a VGA. The builder fills in the numbers at `info`. GPL-3.0-only.
         cpu 8086
         org 7c00h
 CARD    equ 300h
-SECTORS equ 7                   ; of this loader
+SECTORS equ 9                   ; of this loader
 start:  cli
         xor ax,ax
         mov ds,ax
@@ -48,7 +48,8 @@ card:   mov si,loading
         mov bx,7
         int 10h
         jmp .l
-.done:  mov dx,CARD+6           ; the pointer of the card to zero
+.done:  call find_sb
+        mov dx,CARD+6           ; the pointer of the card to zero
         xor al,al
         out dx,al
         out dx,al
@@ -56,24 +57,10 @@ card:   mov si,loading
         mov word [lba],SECTORS
         mov cx,[count]
 load:   push cx
-        mov ax,[lba]
-        mov bl,18
-        div bl                  ; al: cylinder, ah: sector of both sides
-        mov ch,al
-        mov al,ah
-        xor ah,ah
-        mov bl,9
-        div bl                  ; al: head, ah: sector
-        mov dh,al
-        mov cl,ah
-        inc cl
-        mov dl,[drive]
         mov bx,1000h
         mov es,bx
         xor bx,bx
-        mov ax,0201h
-        int 13h
-        jc failed
+        call sector
         xor si,si
         mov cx,512
         mov dx,CARD+7
@@ -84,7 +71,20 @@ load:   push cx
         inc word [lba]
         pop cx
         loop load
-        xor ax,ax
+        cmp byte [has_sb],0
+        je .nopcm
+        mov cx,[pcm_count]      ; the sounds of a Sound Blaster, from 2000:0
+        jcxz .nopcm
+        mov word [pcm_at],2000h
+.pcm:   push cx
+        mov es,[pcm_at]
+        xor bx,bx
+        call sector
+        add word [pcm_at],20h
+        inc word [lba]
+        pop cx
+        loop .pcm
+.nopcm: xor ax,ax
         mov es,ax
         ; ---- the screen
         mov ah,1
@@ -209,6 +209,21 @@ load:   push cx
         mov word [9*4],key
         mov [9*4+2],cs
         sti
+        call find_adlib
+        mov dx,CARD+6           ; an empty mailbox, and who plays the digital sounds
+        mov al,02h
+        out dx,al
+        mov al,0eeh
+        out dx,al
+        mov al,07h
+        out dx,al
+        inc dx
+        xor al,al
+        mov cx,14
+.z:     out dx,al
+        loop .z
+        mov al,[has_sb]
+        out dx,al
         mov dx,CARD+2
         mov al,81h
         out dx,al
@@ -230,6 +245,7 @@ run:    mov dx,CARD+4           ; which set of colours the picture wants (a scen
         out dx,al
         mov al,[sticks+1]
         out dx,al
+        call sound              ; the pointer stands at the mailbox
         mov dx,CARD+8
         in al,dx
         cmp byte [flip],0
@@ -297,6 +313,275 @@ run:    mov dx,CARD+4           ; which set of colours the picture wants (a scen
         mov dx,CARD+14
         out dx,al
         jmp run
+sector: push bx
+        mov ax,[lba]
+        mov bl,18
+        div bl                  ; al: cylinder, ah: sector of both sides
+        mov ch,al
+        mov al,ah
+        xor ah,ah
+        mov bl,9
+        div bl                  ; al: head, ah: sector
+        mov dh,al
+        mov cl,ah
+        inc cl
+        mov dl,[drive]
+        pop bx
+        mov ax,0201h
+        int 13h
+        jc .bad
+        ret
+.bad:   jmp failed
+; ---- AdLib and Sound Blaster. The program leaves notes and the number of a sound, see sound.h
+sound:  mov dx,CARD+7
+        mov si,mail
+        mov cx,8
+.r:     in al,dx
+        mov [si],al
+        inc si
+        loop .r
+        cmp byte [has_adlib],0
+        je .sb
+        mov al,[mail]
+        cmp al,[music_]
+        je .sb
+        mov [music_],al
+        xor bl,bl
+.ch:    xor bh,bh
+        mov al,[mail+1+bx]
+        cmp al,255
+        je .next
+        call note
+.next:  inc bl
+        cmp bl,3
+        jne .ch
+        mov al,[mail+4]
+        call drum
+.sb:    cmp byte [has_sb],0
+        je .end
+        mov al,[mail+5]
+        cmp al,[voice_]
+        je .end
+        mov [voice_],al
+        call play
+.end:   ret
+; note al on channel bl: 0 silence, n is n-1 half tones above the lowest C
+note:   push ax
+        mov al,0b0h
+        add al,bl
+        mov ah,[keys+bx]
+        and ah,0dfh             ; key off, so that the next one starts again
+        call opl
+        pop ax
+        test al,al
+        jz .end
+        dec al
+        xor ah,ah
+        mov cl,12
+        div cl                  ; al: octave, ah: half tone
+        cmp al,7
+        jbe .o
+        mov al,7
+.o:     mov cl,al
+        mov al,ah
+        xor ah,ah
+        mov si,ax
+        shl si,1
+        mov si,[fnum+si]
+        push si
+        mov ax,si
+        mov ah,al
+        mov al,0a0h
+        add al,bl
+        call opl
+        pop ax                  ; the high two bits of the number
+        shl cl,1
+        shl cl,1
+        or ah,cl
+        or ah,20h
+        mov [keys+bx],ah
+        mov al,0b0h
+        add al,bl
+        call opl
+.end:   ret
+; drum al on the fourth channel: 1 kick, 2 snare, others a cymbal
+drum:   test al,al
+        jz .end
+        cmp al,3
+        jb .k
+        mov al,3
+.k:     xor ah,ah
+        mov si,ax
+        shl si,1
+        mov si,[drums-2+si]
+        mov ax,00b3h
+        call opl
+        mov ax,si
+        mov ah,al
+        mov al,0a3h
+        call opl
+        mov ax,si
+        mov al,0b3h
+        call opl
+.end:   ret
+; register al gets ah
+opl:    push cx
+        mov dx,388h
+        out dx,al
+        mov cx,6
+.a:     in al,dx
+        loop .a
+        inc dx
+        mov al,ah
+        out dx,al
+        dec dx
+        mov cx,35
+.d:     in al,dx
+        loop .d
+        pop cx
+        ret
+; an AdLib answers with its timer
+find_adlib:
+        mov ax,6004h
+        call opl
+        mov ax,8004h
+        call opl
+        mov dx,388h
+        in al,dx
+        and al,0e0h
+        jnz .no
+        mov ax,0ff02h
+        call opl
+        mov ax,2104h
+        call opl
+        mov cx,200
+.w:     mov dx,388h
+        in al,dx
+        loop .w
+        and al,0e0h
+        push ax
+        mov ax,6004h
+        call opl
+        mov ax,8004h
+        call opl
+        pop ax
+        cmp al,0c0h
+        jne .no
+        mov byte [has_adlib],1
+        mov ax,2001h            ; other waves allowed
+        call opl
+        mov si,voices           ; four instruments: lead, arpeggio, bass, drum
+        mov di,slots
+        xor bl,bl
+.i:     mov bh,20h
+.p:     lodsb
+        mov ah,al
+        mov al,bh
+        add al,[di]
+        call opl
+        lodsb
+        mov ah,al
+        mov al,bh
+        add al,[di]
+        add al,3
+        call opl
+        add bh,20h
+        cmp bh,0a0h
+        jne .p
+        lodsb
+        mov ah,al
+        mov al,0c0h
+        add al,bl
+        call opl
+        inc di
+        inc bl
+        cmp bl,4
+        jne .i
+.no:    ret
+; a Sound Blaster answers a reset with AAh
+find_sb:
+        mov dx,226h
+        mov al,1
+        out dx,al
+        mov cx,100
+.a:     in al,dx
+        loop .a
+        xor al,al
+        out dx,al
+        mov cx,1000
+.w:     mov dx,22eh
+        in al,dx
+        test al,80h
+        jnz .got
+        loop .w
+        ret
+.got:   mov dx,22ah
+        in al,dx
+        cmp al,0aah
+        jne .no
+        mov byte [has_sb],1
+        in al,21h               ; its interrupt is not used
+        or al,20h
+        out 21h,al
+        mov al,0d1h
+        call dsp
+        mov al,40h
+        call dsp
+        mov al,131              ; 8000 samples a second
+        call dsp
+.no:    ret
+dsp:    push ax
+        mov dx,22ch
+.w:     in al,dx
+        test al,80h
+        jnz .w
+        pop ax
+        out dx,al
+        ret
+; the sound mail+6 by DMA channel 1, unless a more important one still plays
+play:   in al,08h
+        test al,2               ; has channel 1 reached its end?
+        jz .busy
+        mov byte [rank],0
+.busy:  mov al,[mail+7]
+        cmp al,[rank]
+        jb .end
+        mov [rank],al
+        mov al,[mail+6]
+        mov bl,5
+        mul bl
+        mov si,ax
+        add si,vtab
+        mov al,0d0h
+        call dsp
+        mov dx,22eh
+        in al,dx
+        mov al,05h
+        out 0ah,al
+        out 0ch,al
+        mov al,49h              ; single transfers, memory to card
+        out 0bh,al
+        lodsb
+        out 83h,al
+        lodsb
+        out 02h,al
+        lodsb
+        out 02h,al
+        lodsb
+        mov bl,al
+        out 03h,al
+        lodsb
+        mov bh,al
+        out 03h,al
+        mov al,1
+        out 0ah,al
+        mov al,14h
+        call dsp
+        mov al,bl
+        call dsp
+        mov al,bh
+        call dsp
+.end:   ret
 ; ---- EGA: show the page just filled and draw the next one into the other
 turn:   mov byte [flip],0
         mov ax,[segment_]
@@ -384,6 +669,23 @@ codes:  db 48h,50h,4bh,4dh,39h,2ch, 11h,1fh,1eh,20h,22h
 masks:  db 1,2,4,8,16,32, 1,2,4,8,16
 FIRST   equ 6
 KEYS    equ 11
+fnum:   dw 345,365,387,410,435,460,488,517,547,580,615,651
+; B0h of a drum in the high byte, A0h in the low one
+drums:  dw 2540h,3200h,3ff0h
+slots:  db 0,1,2,8
+; modulator and carrier of 20h, 40h, 60h, 80h, then C0h
+voices: db 21h,21h, 1ch,0ah, 0f2h,0f2h, 55h,56h, 06h
+        db 02h,01h, 1eh,14h, 0f3h,0f3h, 66h,76h, 04h
+        db 00h,00h, 14h,06h, 0f4h,0f3h, 44h,45h, 08h
+        db 0fh,01h, 00h,0ch, 0f8h,0f7h, 0f8h,0f8h, 0eh
+keys:   db 0,0,0
+mail:   times 8 db 0
+music_: db 0
+voice_: db 0
+rank:   db 0
+has_sb: db 0
+has_adlib: db 0
+pcm_at: dw 0
 crtc:   db 35h,2dh,2eh,07h,5bh,02h,57h,57h,02h,03h,00h,00h
 sticks: db 0,0
 set_:   db 0
@@ -397,5 +699,7 @@ nocard: db 'This game needs the Dream and G3P card at port 300h.',0
 loading:db 'Loading, C = CGA ...',0
 info:
 count:  dw 0                    ; sectors of the program
+pcm_count: dw 0                 ; sectors of the sounds for a Sound Blaster
+vtab:   times 48*5 db 0         ; page, address, length-1 of each
 sets:   times 16*96 db 0        ; up to sixteen sets
         times SECTORS*512-($-$$) db 0

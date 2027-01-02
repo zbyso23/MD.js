@@ -12,6 +12,7 @@
 #define CONTROL REG(26)
 #define B(v) (*(volatile u8*)0x200040L=(v))
 #define W(v) (*(volatile u16*)0x200060L=(v))
+#include "../xt/sound.h"
 static volatile u8 *card;
 static void ready(void){while(!(STATUS&1))if(STATUS&128)for(;;);}
 static void upload(u8 id,u16 w,u16 h){ready();B(7);B(5);B(id);W(w);W(h);}
@@ -28,18 +29,18 @@ static u8 murmur,loop_sound;static u16 sway;
 static u8 rank_of(u8 n){return n==KO?9:n>=N1&&n<=STOP?8:n==KNOCK?7:n==BELL_||n==FALL_?6:n>=HEAVY0&&n<HEAVY0+3?5:n>=LIGHT0&&n<LIGHT0+3?4:n==BLOCK0||n==BLOCK0+1?3:n==WHOOSH?1:n==CLAPS||n==CROWD?0:2;}
 static void sample(u8 n,u8 loud,u8 mode){const struct voice *v=voices+n;u32 *d=(u32*)0x80000L;const u32 *s=(const u32*)v->at;s16 k=(v->size+3)>>2;REG(16)=0;while(--k>=0)*d++=*s++;REG(17)=v->rate;REG(18)=v->size>>8;REG(19)=v->size;REG(22)=loud>63?63:loud;REG(16)=mode;if(n==FALL_){SID(0)=0;SID(1)=3;SID(4)=0x81;rumble=20;}}
 #define TICK_ BLOCK0
-static void effect(u8 n,u16 v){if(REG(16)&1&&rank_now!=0&&rank_of(n)<rank_now)return;rank_now=rank_of(n);sample(n,v,n==CLAPS||n==CROWD&&0?11:1);}
+static void effect(u8 n,u16 v){u8 loop=n==CLAPS||n==CROWD&&0;if(SB&&!loop){sfx(n,rank_of(n));if(n==FALL_){SID(0)=0;SID(1)=3;SID(4)=0x81;rumble=20;}return;}if(REG(16)&1&&rank_now!=0&&rank_of(n)<rank_now)return;rank_now=rank_of(n);sample(n,v,loop?11:1);}
 static void quiet_voice(void){REG(16)=0;rank_now=0;}
 static void voices_on(void){if(loop_sound&&!(REG(16)&1)){rank_now=0;sample(loop_sound,56,11);}}
 static u8 mood_now(void);
 static void music(void){
  u8 e;if(rumble&&!--rumble)SID(4)=0x80;if(murmur){u8 m=mood_now(),a,b;sway+=3;if(!(sway&3)){a=1+(m>>1)+(sine[(sway*5)&1023]>13000);b=1+(m>>1)+(sine[(sway*7+300)&1023]>12500);if(a>9)a=9;if(b>9)b=9;tone(&LEFT(0),1,420+(sine[sway&1023]>>7)-m*9);tone(&RIGHT(0),1,470+(sine[(sway+400)&1023]>>7)-m*9);LEFT(7)=0x80|a;RIGHT(7)=0x80|b;}if(!playing)return;}
  else if(!playing){LEFT(7)=0xa0;RIGHT(7)=0xa0;return;}
- if(!beat--){beat=6;if(box_[step]){vol[0]=9;tone(&LEFT(0),0,box_[step]);tone(&RIGHT(0),0,box_[step]+3);}if(!(step&1)&&deep[step>>1]){vol[1]=9;tone(&LEFT(0),1,deep[step>>1]);tone(&RIGHT(0),1,deep[step>>1]+7);}step=(step+1)&127;}
+ if(!beat--){beat=6;mus(box_[step]?fm_lead[step]:255,255,!(step&1)&&deep[step>>1]?fm_low[step>>1]:255,0);if(box_[step]){vol[0]=9;tone(&LEFT(0),0,box_[step]);tone(&RIGHT(0),0,box_[step]+3);}if(!(step&1)&&deep[step>>1]){vol[1]=9;tone(&LEFT(0),1,deep[step>>1]);tone(&RIGHT(0),1,deep[step>>1]+7);}step=(step+1)&127;}
  else{if(!(beat&1)&&vol[0])vol[0]--;if(vol[1]>2&&!(beat&1))vol[1]--;}
  trail[echo_at&7]=vol[0];echo_at++;e=trail[echo_at&7];level(&LEFT(0),0,vol[0]);level(&RIGHT(0),0,e>1?e-2:0);level(&LEFT(0),1,vol[1]);level(&RIGHT(0),1,vol[1]);
 }
-static void hush(void){playing=0;vol[0]=vol[1]=0;quiet();}
+static void hush(void){mus(0,0,0,0);playing=0;vol[0]=vol[1]=0;quiet();}
 /* ---- blank: sticks and music. The rules know fifty steps in a second. the second button (or G on the keyboard) guards, W changes the view */
 /* ---- blank: sticks and music. The rules know fifty steps in a second. W of the second player changes the view */
 static volatile u8 stick[2];static volatile u8 frames,selected;static u8 sixth,oldup;

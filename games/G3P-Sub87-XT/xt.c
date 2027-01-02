@@ -13,6 +13,7 @@
 #define CONTROL REG(26)
 #define B(v) (*(volatile u8*)0x200040L=(v))
 #define W(v) (*(volatile u16*)0x200060L=(v))
+#include "sound.h"
 static volatile u8 *card;
 static void ready(void){while(!(STATUS&1))if(STATUS&128)for(;;);}
 static void upload(u8 id,u16 w,u16 h){ready();B(7);B(5);B(id);W(w);W(h);}
@@ -27,14 +28,14 @@ static void tone(volatile u8 *p,u8 v,u16 n){v*=4;p[v*2]=n;p[v*2+4]=n>>8;}
 static void level(volatile u8 *p,u8 v,u8 l){p[v*8+6]=0xa0|l;}
 static void quiet(void){s16 i;SID(4)=0x80;for(i=0;i<2;i++){level(&LEFT(0),i,0);level(&RIGHT(0),i,0);}}
 static const u8 RANKS[]={2,5,4,3,2,3,1,4,9,9,9};
-static void sound(u8 n){const struct voice *v=voices+n;u32 *d=(u32*)0x80000L;const u32 *s;s16 k=(v->size+3)>>2;if(REG(16)&1&&RANKS[n]<rank_now)return;rank_now=RANKS[n];s=(const u32*)v->at;REG(16)=0;while(--k>=0)*d++=*s++;REG(17)=v->rate;REG(18)=v->size>>8;REG(19)=v->size;REG(22)=n>=V_WARNING?63:n==TING?30:54;REG(16)=1;if(n==BOOM_BIG){SID(0)=0x00;SID(1)=0x04;SID(4)=0x81;rumble=30;}}
+static void sound(u8 n){const struct voice *v=voices+n;u32 *d=(u32*)0x80000L;const u32 *s;s16 k=(v->size+3)>>2;if(!SB&&REG(16)&1&&RANKS[n]<rank_now)return;rank_now=RANKS[n];if(SB){sfx(n,RANKS[n]);if(n==BOOM_BIG){SID(0)=0x00;SID(1)=0x04;SID(4)=0x81;rumble=30;}return;}s=(const u32*)v->at;REG(16)=0;while(--k>=0)*d++=*s++;REG(17)=v->rate;REG(18)=v->size>>8;REG(19)=v->size;REG(22)=n>=V_WARNING?63:n==TING?30:54;REG(16)=1;if(n==BOOM_BIG){SID(0)=0x00;SID(1)=0x04;SID(4)=0x81;rumble=30;}}
 static void zap(u8 k){zap_k=k;zap_t=k==5?16:k==2?7:9;}
 static void hush(void);static void music(u8 n){hush();beat=0;song_from=songs[n].at;song_end=songs[n].at+songs[n].size;song_=song_from;}
-static void hush(void){song_=0;vol[0]=vol[1]=vol[2]=0;quiet();}
+static void hush(void){mus(0,0,0,0);song_=0;vol[0]=vol[1]=vol[2]=0;quiet();}
 static void quiet_all(void){hush();}
 static void tune(void){ /* sixty times in a second; a step takes a twelfth of a second */
  if(rumble&&!--rumble)SID(4)=0x80;
- if(song_){if(!beat--){const u8 *p=song_;beat=5;if(p[0]&&p[0]!=255){vol[0]=11;tone(&LEFT(0),0,notes[p[0]]);}else if(!p[0]&&vol[0]>4)vol[0]=4;if(p[1]){vol[1]=8;tone(&RIGHT(0),0,notes[p[1]]);}if(p[2]&&p[2]!=255){vol[2]=11;bass_=notes[p[2]];tone(&LEFT(0),1,bass_);}else if(!p[2])vol[2]=vol[2]>3?3:vol[2];if(p[3]){drum=p[3];drum_t=0;}song_=p+4==song_end?song_from:p+4;}
+ if(song_){if(!beat--){const u8 *p=song_;beat=5;mus(p[0],p[1]?p[1]:255,p[2],p[3]);if(p[0]&&p[0]!=255){vol[0]=11;tone(&LEFT(0),0,notes[p[0]]);}else if(!p[0]&&vol[0]>4)vol[0]=4;if(p[1]){vol[1]=8;tone(&RIGHT(0),0,notes[p[1]]);}if(p[2]&&p[2]!=255){vol[2]=11;bass_=notes[p[2]];tone(&LEFT(0),1,bass_);}else if(!p[2])vol[2]=vol[2]>3?3:vol[2];if(p[3]){drum=p[3];drum_t=0;}song_=p+4==song_end?song_from:p+4;}
   else{if(beat==2&&vol[0]>6)vol[0]--;if(vol[1]&&beat&1)vol[1]-=vol[1]>2?2:1;if(vol[2]>5&&beat==1)vol[2]--;}level(&LEFT(0),0,vol[0]);level(&LEFT(0),1,vol[2]);level(&RIGHT(0),0,vol[1]);}
  if(zap_t){static const u16 from[]={260,420,120,300,1500,2600},plus[]={90,60,26,120,190,(u16)-120};u8 a=zap_k==4||zap_k==5?0x80:0xa0;tone(&RIGHT(0),1,from[zap_k]+(9-zap_t)*plus[zap_k]);RIGHT(7)=a|(zap_t>6?7:zap_t);if(!--zap_t)RIGHT(7)=0xa0;return;}
  if(drum){u8 t=drum_t++;if(drum==1){tone(&RIGHT(0),1,2200+t*2600);RIGHT(7)=t<7?0xa0|(12-t):0xa0;if(t>7)drum=0;}else if(drum==2){tone(&RIGHT(0),1,t?150:900);RIGHT(7)=t<8?0x80|(11-t):0xa0;if(t>8)drum=0;}else{tone(&RIGHT(0),1,12);RIGHT(7)=t<(drum==4?7:2)?0x80|(drum==4?7-t:5):0xa0;if(t>7)drum=0;}}

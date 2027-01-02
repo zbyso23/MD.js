@@ -137,7 +137,7 @@ class PCMachine {
  write16Physical(a,n){this.write8(a,n);this.write8(a+1,n>>>8);}
  in8(port){port&=0xffff;if(this.dream&&(port&0xfff0)===0x300){this.dream.sync();return this.dream.port(port&15);}if(this.ide){const idePort=this.ide.read8(port);if(idePort!==null)return idePort;}const fddPort=this.fdd.portRead(port);if(fddPort!==null)return fddPort;const videoPort=this.video.portRead(port);if(videoPort!==null)return videoPort;
   if(port>=0x220&&port<=0x22f)return this.sb2.portRead(port);
-  if(port===0x388)return this.opl.readStatus(this.audio.clock/1193182);
+  if(port===0x388){this.audio.sync();return this.opl.readStatus(this.audio.clock/1193182);} // programs find an AdLib by its timer
   if(port===0x389)return 0xff;
   if(port===0x378)return this.lptData;
   if(port===0x379)return this.lptStatus;
