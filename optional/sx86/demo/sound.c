@@ -89,6 +89,7 @@ int main() {
     if (on[1]) level[1] = 8;
     reg(0x122, on[2] && level[2] > 2 ? 0x80 | level[2] : 0);
     t++;
+    reg(0x20, 0); reg(0x22, 0);                  /* clear: black from top to bottom */
     reg(0x10, 1);
     text("SUPERXT DREAM  SOUND", 20, 20, 0x0f, 4);
     text("OPL2", 20, 80, on[0] ? 0x1f : 0x02, 3);
@@ -97,7 +98,7 @@ int main() {
     text("SID 8580", 20, 230, on[3] ? 0x6f : 0x02, 3);
     text("SID 6581", 20, 280, on[4] ? 0x8f : 0x02, 3);
     for (i = 0; i < 5; i++) for (n = 0; n < level[i] && n < 24; n++) text("-", 180 + n * 18, 78 + i * 50, 0x1f + i * 32, 5);
-    text("PRESS SOUND, THEN SWITCH THE CHIPS", 20, 336, 0x0c, 2);
+    text("PRESS SOUND AND SWITCH THE CHIPS", 20, 336, 0x0c, 2);
     reg(0x10, 6);
   }
   return 0;
