@@ -3,7 +3,8 @@
  * mul(s16,s16), divs(s32,s16), SIN(a) of 8.8 and sound(n). GPL-3.0-only. */
 enum{K_FIRE=1,K_BLOCK=2,K_DOWN=4,K_LEFT=8,K_RIGHT=16,K_UP=32,K_FWD=64,K_LOOKDN=128,K_SL=0x100,K_SR=0x200,K_BACK_=0x400,K_USE=0x800,K_PACK=0x1000,K_CANCEL=0x2000,K_RUN=0x4000,K_LOOKUP=0x8000};
 enum{C_FLOOR,C_STONE,C_FRESCO,C_NICHE,C_TIMBER,C_WINDOW,C_DOOR,C_FOREST,C_ARCH};
-enum{SURFACE,CRYPT,VAULT};
+enum{SURFACE,CRYPT,VAULT,MILL};
+#define OUTDOOR (G.place==SURFACE||G.place==MILL)
 enum{M_LANG,M_MENU,M_HELP,M_PLAY,M_TALK,M_BAG,M_DEAD,M_END};
 enum{S_SWING,S_HIT,S_HURT,S_BLOCK,S_DOOR,S_STEP,S_BELL,S_CLICK};
 enum{FOE_IDLE,FOE_CHASE,FOE_WINDUP,FOE_STRIKE,FOE_REST,FOE_DEAD};
@@ -12,7 +13,7 @@ enum{FOE_IDLE,FOE_CHASE,FOE_WINDUP,FOE_STRIKE,FOE_REST,FOE_DEAD};
 static void sound(u8 n);
 /* # stone, F fresco, N niches of bones, T timber, W lit window, D door, R forest, A archway (the way between the two places),
  * S the fresco with a keyhole that gives way */
-static const char *const MAPS[3][MH]={{
+static const char *const MAPS[4][MH]={{
  "RRRRRRRRRRRRRRRRRRRR",
  "RR.....R###A###..RRR",
  "R......R#......#..RR",
@@ -22,7 +23,7 @@ static const char *const MAPS[3][MH]={{
  "R..T..T............R",
  "R..T..W.....TWTTW..R",
  "R..TT.T.....T...T..R",
- "R...........T...T..R",
+ "R...........T...T..M",
  "R...........TW.TT..R",
  "A..................R",
  "RR................RR",
@@ -67,9 +68,27 @@ static const char *const MAPS[3][MH]={{
  "####################",
  "####################",
  "####################",
- "####################"}};
+ "####################"},{
+ "RRRRRRRRRRRRRRRRRRRR",
+ "RRRRR..........RRRRR",
+ "RRR......TWTTWT..RRR",
+ "RR.......T.....T..RR",
+ "R........T.....T...R",
+ "R........TTWTTTT...R",
+ "R..................R",
+ "R..................R",
+ "~~~~~~~~~==~~~~~~~~R",
+ "~~~~~~~~~==~~~~~~~~R",
+ "~~~~~~~~~==~~~~~~~~R",
+ "R..................R",
+ "R..................R",
+ "M..................R",
+ "RR................RR",
+ "RRR..............RRR",
+ "RRRRR..........RRRRR",
+ "RRRRRRRRRRRRRRRRRRRR"}};
 /* things that stand in the way and are drawn as pictures: kind, cell.x8, cell.y8, height in cells 8.8 */
-enum{O_TREE,O_WELL,O_FIRE,O_TOMB,O_TORCH,O_PRIEST,O_PILLAR,O_CHEST,O_FOLK};   /* O_FOLK+n: the n-th of the people after the priest */
+enum{O_TREE,O_WELL,O_FIRE,O_TOMB,O_TORCH,O_PRIEST,O_PILLAR,O_CHEST,O_BUSH,O_ROCK,O_WHEEL,O_FOLK};   /* O_FOLK+n: the n-th of the people after the priest */
 /* who walks in the crypt: the skeleton first, behind the secret wall the restless dead */
 enum{K_SKELETON,K_RISEN,K_WISP};
 /* the foe of a place: the one in the vault waits aside while the crypt's one is current, and the other way round */
@@ -79,8 +98,11 @@ struct thing{u8 place,kind;s16 x,y,high,wide;};
 static const struct thing THINGS[]={
  {SURFACE,O_WELL,AT(9.5),AT(9.5),AT(1.15),100},{SURFACE,O_TREE,AT(5.5),AT(11.5),AT(2.4),50},{SURFACE,O_TREE,AT(15.5),AT(5),AT(2.8),50},{SURFACE,O_TREE,AT(3.5),AT(4),AT(2.1),50},
  {SURFACE,O_TREE,AT(11),AT(14.5),AT(2.6),50},{SURFACE,O_TREE,AT(16.5),AT(12.5),AT(2.3),50},{SURFACE,O_TREE,AT(2.5),AT(10),AT(2.5),50},{SURFACE,O_FIRE,AT(10.3),AT(3.5),AT(.55),40},{SURFACE,O_FIRE,AT(12.7),AT(3.5),AT(.55),40},
+ {MILL,O_FOLK+3,AT(12.5),AT(6.4),AT(1.05),70},{MILL,O_TREE,AT(3.5),AT(12),AT(2.6),50},{MILL,O_TREE,AT(16.5),AT(12.5),AT(2.3),50},{MILL,O_TREE,AT(3),AT(4.5),AT(2.4),50},{MILL,O_TREE,AT(6.5),AT(3),AT(2.2),50},
+ {MILL,O_BUSH,AT(1.6),AT(11.3),AT(1.2),0},{MILL,O_BUSH,AT(7.6),AT(11.2),AT(1.1),0},{MILL,O_BUSH,AT(12.4),AT(11.3),AT(1.2),0},{MILL,O_BUSH,AT(6.4),AT(7.7),AT(1.1),0},{MILL,O_BUSH,AT(17.8),AT(7.7),AT(1.2),0},
+ {MILL,O_ROCK,AT(7),AT(12.4),AT(.8),90},{MILL,O_ROCK,AT(13.6),AT(13),AT(.7),80},{MILL,O_ROCK,AT(5),AT(6.6),AT(.9),90},{MILL,O_WHEEL,AT(16.9),AT(6.6),0,200},{MILL,O_TORCH,AT(12),AT(5.9),AT(.01),0},
  {SURFACE,O_PRIEST,AT(10.5),AT(12.2),AT(.9),70},
- {SURFACE,O_FOLK+1,AT(2.5),AT(8.5),AT(1.05),70},{SURFACE,O_FOLK+2,AT(8.5),AT(8.5),AT(1.05),70},{SURFACE,O_FOLK+3,AT(15.5),AT(13.5),AT(1.05),70},{SURFACE,O_FOLK+4,AT(3.5),AT(13.5),AT(1.05),70},
+ {SURFACE,O_FOLK+1,AT(2.5),AT(8.5),AT(1.05),70},{SURFACE,O_FOLK+2,AT(8.5),AT(8.5),AT(1.05),70},{SURFACE,O_FOLK+4,AT(3.5),AT(13.5),AT(1.05),70},
  {SURFACE,O_FOLK+5,AT(16.5),AT(4.5),AT(1.05),70},{SURFACE,O_FOLK+6,AT(12.5),AT(11.5),AT(1.05),70},{SURFACE,O_FOLK+7,AT(10.5),AT(5.5),AT(1.05),70},
  {SURFACE,O_FOLK+9,AT(10.8),AT(9.5),AT(1.05),70},{SURFACE,O_FOLK+10,AT(6.5),AT(12.5),AT(1.05),70},{SURFACE,O_FOLK+11,AT(6.5),AT(14.5),AT(1.05),70},
  {SURFACE,O_FOLK+8,0,0,AT(1.05),70},{SURFACE,O_FOLK+12,0,0,AT(1.35),120},   /* the caravan: where CARAVAN says */
@@ -111,12 +133,13 @@ static s16 dist_(s16 x,s16 y){s16 dx=x-G.x,dy=y-G.y;return iroot(mul(dx,dx)+mul(
 /* how far ahead and to the right a place is */
 static void seen(s16 x,s16 y,s16 *ahead,s16 *right){s16 dx=x-G.x,dy=y-G.y,c=SIN(G.a+256),s=SIN(G.a);*ahead=(mul(dx,c)+mul(dy,s))>>8;*right=(mul(dy,c)-mul(dx,s))>>8;}
 static void thing_at(const struct thing *t,s16 *x,s16 *y){*x=t->x;*y=t->y;if(t->place==SURFACE&&(t->kind==O_FOLK+8||t->kind==O_FOLK+12)){const s16 *c=CARAVAN[G.car]+(t->kind==O_FOLK+12?2:0);*x=c[0];*y=c[1];}}
-static void load_grid(void){s16 x,y;for(y=0;y<MH;y++)for(x=0;x<MW;x++){char c=MAPS[G.place][y][x];grid[y*MW+x]=c=='#'?C_STONE:c=='F'?C_FRESCO:c=='N'?C_NICHE:c=='T'?C_TIMBER:c=='W'?C_WINDOW:c=='D'?(G.door_open?C_FLOOR:C_DOOR):c=='R'?C_FOREST:c=='A'?C_ARCH:c=='S'?(G.secret?C_FLOOR:C_FRESCO):C_FLOOR;}}
+static void load_grid(void){s16 x,y;for(y=0;y<MH;y++)for(x=0;x<MW;x++){char c=MAPS[G.place][y][x];grid[y*MW+x]=c=='#'?C_STONE:c=='F'?C_FRESCO:c=='N'?C_NICHE:c=='T'?C_TIMBER:c=='W'?C_WINDOW:c=='D'?(G.door_open?C_FLOOR:C_DOOR):c=='R'?C_FOREST:(c=='A'||c=='M')?C_ARCH:c=='S'?(G.secret?C_FLOOR:C_FRESCO):C_FLOOR;}}
 static u8 solid(s16 x,s16 y){return grid[(y>>8)*MW+(x>>8)];}
 #define RADIUS 36
-static u8 bumps(s16 x,s16 y,s16 r){return solid(x-r,y-r)||solid(x+r,y-r)||solid(x-r,y+r)||solid(x+r,y+r);}
+static u8 wet(s16 x,s16 y){return MAPS[G.place][y>>8][x>>8]=='~';}
+static u8 bumps(s16 x,s16 y,s16 r){return wet(x-r,y-r)||wet(x+r,y-r)||wet(x-r,y+r)||wet(x+r,y+r)||solid(x-r,y-r)||solid(x+r,y-r)||solid(x-r,y+r)||solid(x+r,y+r);}
 static u8 on_thing(s16 x,s16 y){s16 i;for(i=0;i<THINGS_N;i++){const struct thing *t=THINGS+i;s16 dx,dy,r;if(t->place!=G.place||!t->wide)continue;r=t->wide/2+RADIUS;thing_at(t,&dx,&dy);dx=x-dx;dy=y-dy;if(dx>-r&&dx<r&&dy>-r&&dy<r)return 1;}
- if(G.place!=SURFACE&&G.foe!=FOE_DEAD){s16 dx=x-G.fx,dy=y-G.fy;if(dx>-70&&dx<70&&dy>-70&&dy<70)return 1;}return 0;}
+ if(!OUTDOOR&&G.foe!=FOE_DEAD){s16 dx=x-G.fx,dy=y-G.fy;if(dx>-70&&dx<70&&dy>-70&&dy<70)return 1;}return 0;}
 /* one axis at a time: a wall taken at a slant is slid along; one may always walk away from what one stands in */
 static void walk(s16 dx,s16 dy){u8 in=on_thing(G.x,G.y);if(dx&&!bumps(G.x+dx,G.y,RADIUS)&&(in||!on_thing(G.x+dx,G.y)))G.x+=dx;if(dy&&!bumps(G.x,G.y+dy,RADIUS)&&(in||!on_thing(G.x,G.y+dy)))G.y+=dy;}
 static void swap_foe(void){struct foe_ *k=&G.keep,t;t.foe=G.foe;t.kind=G.kind;t.fx=G.fx;t.fy=G.fy;t.fhp=G.fhp;t.ft=G.ft;t.fhurt=G.fhurt;t.fanim=G.fanim;
@@ -124,6 +147,7 @@ static void swap_foe(void){struct foe_ *k=&G.keep,t;t.foe=G.foe;t.kind=G.kind;t.
 static void go_to(u8 place){u8 was=G.place;if(was==VAULT||place==VAULT)swap_foe();G.place=place;load_grid();
  if(place==CRYPT){G.x=AT(9.5);G.y=AT(14.5);G.a=768;say(T_M_DOWN);}else if(place==VAULT){G.x=AT(14.4);G.y=AT(8.5);G.a=512;say(T_M_VAULT);}
  else{if(was==VAULT){G.x=AT(1.6);G.y=AT(11.5);G.a=0;}else{G.x=AT(11.5);G.y=AT(2.6);G.a=256;}say(T_M_UP);}G.fade=40;sound(S_DOOR);}
+static void go_mill(u8 there){G.place=there?MILL:SURFACE;load_grid();if(there){G.x=AT(1.7);G.y=AT(13.5);G.a=0;say(T_M_MILL);}else{G.x=AT(17.6);G.y=AT(9.5);G.a=256;say(T_M_UP);}G.fade=40;sound(S_DOOR);}
 static void new_game(void){
  u8 l=G.lang,g=G.gpu;u16 s=G.seed;u8 *p=(u8*)&G;s16 i;for(i=0;i<(s16)sizeof G;i++)p[i]=0;G.lang=l;G.gpu=g;G.seed=s|1;
  G.mode=M_PLAY;G.started=1;G.place=SURFACE;G.x=AT(9.6);G.y=AT(14.4);G.a=768;G.hp=105;G.sta=120;G.res=65;G.coins=12;G.sword=G.shield=G.torch=1;G.arrows=12;G.bread=G.apple=G.band=G.salve=G.water=1;
@@ -139,7 +163,7 @@ static u8 focus(void){
  if(G.place==CRYPT&&G.foe==FOE_DEAD&&!G.looted){seen(G.fx,G.fy,&a,&r);if(a>0&&a<850&&r>-200&&r<200)return 4;}
  if(G.place==CRYPT&&G.secret){seen(AT(18.4),AT(4.6),&a,&r);if(a>0&&a<420&&r>-150&&r<150)return 6;}
  if(G.place==VAULT&&!G.has_axe){seen(AT(5.7),AT(8.5),&a,&r);if(a>0&&a<420&&r>-150&&r<150)return 7;}
- for(i=96;i<=256;i+=80){s16 x=G.x+((mul(SIN(G.a+256),i))>>8),y=G.y+((mul(SIN(G.a),i))>>8);c=MAPS[G.place][y>>8][x>>8];if(c=='D')return 2;if(c=='A')return 3;if(c=='S'&&!G.secret)return 5;if(solid(x,y))break;}
+ for(i=96;i<=256;i+=80){s16 x=G.x+((mul(SIN(G.a+256),i))>>8),y=G.y+((mul(SIN(G.a),i))>>8);c=MAPS[G.place][y>>8][x>>8];if(c=='D')return 2;if(c=='A')return 3;if(c=='M')return 8;if(c=='S'&&!G.secret)return 5;if(solid(x,y))break;}
  return 0;
 }
 static void use(void){
@@ -149,6 +173,7 @@ static void use(void){
  case 1:G.mode=M_TALK;G.choice=0;G.asked=0;sound(S_CLICK);break;
  case 2:if(G.door_open&&(G.y>>8)==10&&(G.x>>8)==9)return;G.door_open^=1;load_grid();sound(S_DOOR);break;
  case 3:go_to(G.place!=SURFACE?SURFACE:G.x<AT(4)?VAULT:CRYPT);break;
+ case 8:go_mill(G.place!=MILL);break;
  case 7:if(G.foe!=FOE_DEAD){say(T_M_WGUARD);break;}G.has_axe=G.axe=G.sword=1;G.bow=0;say(T_M_AXE);sound(S_BELL);break;
  case 4:G.looted=1;G.coins+=7;G.key=1;say(T_M_LOOT);sound(S_CLICK);break;
  case 5:if(!G.key){say(T_M_KEYHOLE);sound(S_CLICK);break;}
@@ -163,7 +188,7 @@ static void fall_back(void){s16 i,sx=(SIN(G.a+256))>>5,sy=(SIN(G.a))>>5;for(i=0;
 static void strike(u8 strong){
  u8 axe=G.axe;s16 a,r,d,cost=axe?(strong?20:12):strong?14:8;if(G.cool||!G.sword)return;if(G.sta<cost){say(T_M_TIRED);cost=G.sta;strong=0;}
  G.sta-=cost;G.swing=1;G.swing_kind=strong?2:!G.swing_kind?1:G.swing_kind==1?0:1;G.cool=axe?(strong?62:42):strong?44:28;sound(S_SWING);
- if(G.place==SURFACE||G.foe==FOE_DEAD)return;seen(G.fx,G.fy,&a,&r);if(a<=0||a>(axe?300:260)||r>a*3/4+50||r<-(a*3/4+50))return;
+ if(OUTDOOR||G.foe==FOE_DEAD)return;seen(G.fx,G.fy,&a,&r);if(a<=0||a>(axe?300:260)||r>a*3/4+50||r<-(a*3/4+50))return;
  d=(axe?11+rnd(9):6+rnd(7))+2+2;if(strong)d+=d>>1;if(cost<8)d>>=1;G.fhp-=d;G.fhurt=14;say(G.kind==K_WISP?T_M_HITW:T_M_HIT);sound(S_HIT);
  if(strong&&G.foe==FOE_WINDUP){G.foe=FOE_REST;G.ft=30;}
  if(G.fhp<=0){die();fall_back();}
@@ -174,13 +199,13 @@ static u8 stone_at(s16 x,s16 y){s16 i;for(i=0;i<THINGS_N;i++){const struct thing
 /* an arrow flies straight: what stands in the middle of the view and is not behind a wall is hit */
 static void loose(void){
  s16 a,r,d;if(G.cool)return;if(!G.arrows){say(T_M_LATER);return;}G.arrows--;G.loose=14;G.cool=30;sound(S_SWING);
- if(G.place==SURFACE||G.foe==FOE_DEAD||!sees_foe())return;seen(G.fx,G.fy,&a,&r);if(a<=0||r>70||r<-70)return;
+ if(OUTDOOR||G.foe==FOE_DEAD||!sees_foe())return;seen(G.fx,G.fy,&a,&r);if(a<=0||r>70||r<-70)return;
  d=7+rnd(9);G.fhp-=d;G.fhurt=14;say(G.kind==K_WISP?T_M_HITW:T_M_HIT);sound(S_HIT);if(G.foe==FOE_IDLE)G.foe=FOE_CHASE;
  if(G.fhp<=0){die();fall_back();}
 }
 static u8 sees_foe(void){s16 i,dx=G.x-G.fx,dy=G.y-G.fy;for(i=1;i<8;i++)if(solid(G.fx+((mul(dx,i))>>3),G.fy+((mul(dy,i))>>3)))return 0;return 1;}
 static void foe_tick(u8 blocking){
- s16 d,a,r;if(G.place==SURFACE)return;if(G.fhurt)G.fhurt--;G.ft++;if(G.foe==FOE_DEAD)return;d=dist_(G.fx,G.fy);
+ s16 d,a,r;if(OUTDOOR)return;if(G.fhurt)G.fhurt--;G.ft++;if(G.foe==FOE_DEAD)return;d=dist_(G.fx,G.fy);
  switch(G.foe){
  case FOE_IDLE:if(d<AT(4.5)&&sees_foe()){G.foe=FOE_CHASE;G.ft=0;sound(S_BELL);if(G.res>8)G.res-=8;}break;
  case FOE_CHASE:if(d<210){G.foe=FOE_WINDUP;G.ft=0;break;}
@@ -221,7 +246,7 @@ static void quick(u8 n){
  case 3:G.torch^=1;say(G.torch?T_M_TORCHON:T_M_TORCHOFF);break;
  case 4:if(G.band&&G.hp<105){G.band--;G.hp+=10;say(T_M_BAND);}break;
  case 5:if(G.salve&&G.hp<105){G.salve--;G.hp+=20;say(T_M_SALVE);}break;
- case 6:if(G.water){s16 a,r;seen(G.fx,G.fy,&a,&r);if(G.place!=SURFACE&&G.foe!=FOE_DEAD&&a>0&&a<500&&r<a&&r>-a){G.water--;G.fhp-=20;G.fhurt=30;say(T_M_WATER);sound(S_HIT);if(G.fhp<=0)die();}else say(T_M_NOWATER);}break;
+ case 6:if(G.water){s16 a,r;seen(G.fx,G.fy,&a,&r);if(!OUTDOOR&&G.foe!=FOE_DEAD&&a>0&&a<500&&r<a&&r>-a){G.water--;G.fhp-=20;G.fhurt=30;say(T_M_WATER);sound(S_HIT);if(G.fhp<=0)die();}else say(T_M_NOWATER);}break;
  default:say(T_M_LATER);
  }
  if(G.hp>105)G.hp=105;

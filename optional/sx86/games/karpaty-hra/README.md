@@ -20,3 +20,7 @@ Game ROM karty má 1 MiB a demo ho skoro zaplnilo. Plná hra bude muset nahráva
 ## Lidé ve vsi
 
 Osm postav a z třetího listu kupec s vozem, Maruša, Ondřej a Dorota; karavana stojí náhodně na jednom ze čtyř krajů vsi, Ondřej poví kde. Levá ruka (štít, louče) je v ROM zabalená a rozbalí se do Fast RAM. Osm postav (`draw/villagers.cjs` → `assets/sprites/folk-*.png`) stojí na povrchu jako 2.5D sprity. Na povrchu není nepřítel, takže se jejich obrázky rozbalují do míst kostlivce ve Fast RAM; v podzemí se tam vracejí potvory (`picture()` v `sx86.c`).
+
+## Vodní mlýn
+
+Východním obloukem ze vsi (`[E]`). Vlastní mapa 20×18 s potokem a mostem, kolo a pád vody z geometrie, mlynář s pytlem u dveří. Obrázky mlýna (`draw/mill.cjs`) se při vstupu rozbalí přes obrázky vsi ve Fast RAM a při odchodu se vrátí ty původní (`place_pictures()`), takže nestojí žádnou RAM navíc; zatím z Game ROM, ne z disku. Předlohy: `assets/mock-mill.png` (před) a `assets/mock-mill-frozen.png` (po zamrznutí ledovým mečem, ještě není ve hře).
