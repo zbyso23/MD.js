@@ -17,8 +17,9 @@ function program(){
 }
 if(require.main===module){
  const {host,image,rom}=program(),b64=a=>Buffer.from(a).toString('base64');
- const libs=['development/isa.js','emu/packed.js','emu/sx86-core.js','emu/m68k-core.js','emu/pokey.js','emu/sid.js','emu/card.js','emu/machine.js'].map(f=>read('../'+f)).join('\n;\n');
+ const libs=['development/isa.js','emu/packed.js','emu/sx86-core.js','emu/m68k-core.js','emu/pokey.js','emu/sid.js','emu/card.js','emu/bios.js','emu/machine.js'].map(f=>read('../'+f)).join('\n;\n');
  fs.writeFileSync(p('sx86-demo.html'),read('page.html').replace('/*LIBS*/',()=>libs).replace('HOST',b64(host)).replace('PROGRAM',b64(image)).replace('ROMDATA',b64(rom)));
+ fs.writeFileSync(p('sx86-dos.html'),read('dos-page.html').replace('/*LIBS*/',()=>['development/isa.js','emu/packed.js','emu/m68k-core.js','emu/sx86-core.js','emu/pokey.js','emu/sid.js','emu/card.js','emu/bios.js','emu/machine.js'].map(f=>read('../'+f)).join('\n;\n')).replace('DISK',b64(fs.readFileSync(p('../disks/freedos-720k.img')))));
  console.log('host',host.length,'program',image.length,'bytes, html',fs.statSync(p('sx86-demo.html')).size);
 }
 module.exports={program};

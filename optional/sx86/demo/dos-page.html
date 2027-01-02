@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="cs"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>SuperXT DREAM FreeDOS</title>
+<style>body{margin:0;background:#0b0d12;color:#cfd6e4;font:14px/1.5 monospace;text-align:center}canvas{width:100%;max-width:1280px;display:block;margin:0 auto;background:#000}input{font:inherit;width:min(90%,600px);background:#1c2230;color:#cfd6e4;border:1px solid #3a4458;border-radius:4px;padding:8px;margin:8px}</style></head><body>
+<canvas id="c" width="720" height="400"></canvas>
+<input id="t" placeholder="Klikni sem a piš (DIR, MEM, DEBUG …)" autocomplete="off" autocapitalize="off" spellcheck="false">
+<p id="i"></p>
+<script>
+/*LIBS*/
+</script><script>
+'use strict';
+const machine=SX86Machine.Machine.boot(Uint8Array.from(atob('DISK'),c=>c.charCodeAt(0)));
+const g=document.getElementById('c').getContext('2d'),field=document.getElementById('t'),info=document.getElementById('i');
+const COLOURS=['#000','#00a','#0a0','#0aa','#a00','#a0a','#a50','#aaa','#555','#55f','#5f5','#5ff','#f55','#f5f','#ff5','#fff'];
+const CP437='ÇüéâäàåçêëèïîìÄÅÉæÆôöòûùÿÖÜ¢£¥₧ƒáíóúñÑªº¿⌐¬½¼¡«»░▒▓│┤╡╢╖╕╣║╗╝╜╛┐└┴┬├─┼╞╟╚╔╩╦╠═╬╧╨╤╥╙╘╒╓╫╪┘┌█▄▌▐▀αßΓπΣσµτΦΘΩδ∞φε∩≡±≥≤⌠⌡÷≈°∙·√ⁿ²■ ';
+const SCAN={};'1234567890'.split('').forEach((c,i)=>SCAN[c]=2+i);[['qwertyuiop',16],['asdfghjkl',30],['zxcvbnm',44]].forEach(([s,f])=>s.split('').forEach((c,i)=>SCAN[c]=f+i));SCAN[' ']=57;
+const NAMED={Enter:[28,13],Backspace:[14,8],Tab:[15,9],Escape:[1,27],ArrowUp:[72,0],ArrowDown:[80,0],ArrowLeft:[75,0],ArrowRight:[77,0],F1:[59,0],F3:[61,0]};
+const type=ch=>{const a=ch.charCodeAt(0);if(a<127)machine.bios.key(SCAN[ch.toLowerCase()]||0,a);};
+field.addEventListener('keydown',e=>{const n=NAMED[e.key];if(n){machine.bios.key(n[0],n[1]);e.preventDefault();return;}if(e.ctrlKey&&e.key.length===1){const a=e.key.toLowerCase().charCodeAt(0)-96;if(a>0&&a<27){machine.bios.key(SCAN[e.key.toLowerCase()],a);e.preventDefault();}}});
+field.addEventListener('input',()=>{for(const c of field.value)type(c);field.value='';});
+function draw(blink){
+ const mem=machine.mem,cur=mem[0x451]*80+mem[0x450];g.font='15px monospace';g.textBaseline='top';
+ for(let i=0;i<2000;i++){const x=i%80*9,y=(i/80|0)*16,c=mem[0xb8000+i*2],a=mem[0xb8000+i*2+1];g.fillStyle=COLOURS[a>>4&7];g.fillRect(x,y,9,16);
+  if(c>32){g.fillStyle=COLOURS[a&15];g.fillText(c<127?String.fromCharCode(c):c>=128?CP437[c-128]:'·',x,y,9);}
+  if(i===cur&&blink){g.fillStyle='#aaa';g.fillRect(x,y+13,9,2);}}
+}
+let last=0,acc=0,n=0;
+(function loop(now){acc+=Math.min(100,(now||0)-(last||now||0));last=now||0;let k=0;while(acc>=1000/60&&k<4){machine.frame();acc-=1000/60;k++;n++;}if(k===4)acc=0;draw(n>>4&1);requestAnimationFrame(loop);})();
+info.textContent='SX86 33 MHz, FreeDOS z diskety 720K';
+</script></body></html>
