@@ -24,9 +24,11 @@ const lens=[cyl(C,C,8,-2,0,'iron',1),cyl(C,C,5,-7,-2,'dark',1),cyl(C,C,6.6,-8,-7
   ...[4.6,5.8,6.6,7,6.6,5.8,4.6].flatMap((r,i)=>[cyl(C,C,r,-10.2-i*2.3,-8.4-i*2.3,'prism',1),cyl(C,C,r+.35,-8.4-i*2.3,-8-i*2.3,'brass',1)]),
   cyl(C,C,3,-26,-24,'brass',1),ball(C,-27,C,1.4,'brass',1),...ring(6,7.4,(x,z)=>[cyl(x,z,.25,-24,-8,'brass',1)]),
   ball(C,-5,C-8.1,.55,'brass',1)];   /* the old ornament on the pedestal */
-const ROOM={name:'LANTERN ROOM',size:[72,72],height:34,walls:'storm',floor:'deck',start:[[36,14],[50,46]],lamp:[36,-29,14],
+const ROOM={name:'LANTERN ROOM',split:[60,8],size:[72,72],height:34,walls:'storm',floor:'deck',start:[[36,14],[50,46]],lamp:[36,-29,14],
   solid:[[28,28,44,44],[50,18,61,29],[10,40,17,47]],obstacles:[[29,29,43,43],[50,18,61,29],[10,40,17,47]],
   bodies:[...lens,
+    /* the hatch of the stairs */
+    box(46,-.25,53,54,0,61,'iron'),box(46.6,-.3,53.6,53.4,-.25,60.4,'dark'),box(49.4,-.5,54.4,50.6,-.3,55.4,'brass'),
     /* parapet, handrail, mullions of the glazing, the frame of the dome */
     ...arc(31,-5,0,1.1,'stone'),...arc(30,-9.4,-8.7,.45,'brass'),...ring(16,30,(x,z)=>[cyl(x,z,.35,-9,-5,'iron')]),
     ...ring(12,31,(x,z)=>[cyl(x,z,.75,-30,-5,'iron')]),...arc(31,-18.4,-17.8,.4,'iron'),...arc(31,-32,-29.5,1.2,'iron'),
@@ -131,7 +133,7 @@ const BEDROOM={name:'SLEEPING QUARTERS',size:[72,60],height:30,walls:'plaster',f
     box(0,-30,9,72,-27.5,12,'dark'),box(0,-30,48,72,-27.5,51,'dark')],
   lights:[{o:[35,-21,28],r:1.5,i:[440,340,190]},{o:[10,-22,56],r:3,i:[70,105,175]},{o:[64,-20,6],r:2,i:[190,130,60]}],ambient:[.016,.019,.027],
   cameras:[{eye:[66,-27,4],at:[27,-2,40]},{eye:[5,-26,5],at:[50,-3,36]}]};
-module.exports={ROOMS:[STUDY,HALL,DINING,BEDROOM],LANTERN:ROOM};
+module.exports={ROOMS:[STUDY,HALL,DINING,BEDROOM,ROOM],LANTERN:ROOM};
 if(require.main===module){ /* node scene.cjs [samples]: paints rooms.bin.gz, colours with gamma in 8 bits and then the ids */
   const fs=require('fs'),path=require('path'),zlib=require('zlib'),{Worker,isMainThread,workerData,parentPort}=require('worker_threads'),{W,H}=S;
   if(!isMainThread){const q=S.render(module.exports.ROOMS[workerData.a],module.exports.ROOMS[workerData.a].cameras[workerData.b],workerData.spp),c=Buffer.alloc(W*H*3);for(let i=0;i<c.length;i++){const v=q.rgb[i]*1.45;c[i]=Math.round(255*Math.min(1,(v*v/(v+.06)/(1+v*.45)*1.06))**(1/2.2));}parentPort.postMessage(Buffer.concat([c,Buffer.from(q.ids)]));}

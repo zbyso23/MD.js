@@ -1,1 +1,1 @@
-SECTIONS{. = 0x10000;.text :{*(.text.start)*(.text*)*(.rodata*)*(.data*)} . = ALIGN(4);__bss_from = .;.bss :{*(.bss*)*(COMMON)} . = ALIGN(4);__bss_to = .;}
+SECTIONS{. = 0x10000;.text :{*(.text.start)*(.text*)*(.rodata*)*(.data*)} . = ALIGN(4);__bss_from = .;.bss :{*(.bss*)*(COMMON)} . = ALIGN(4);__bss_to = .; .packs : {__packs_from = .;*(.packs)__packs_to = .;} }

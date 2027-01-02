@@ -158,3 +158,11 @@ Kód klávesy chodí do CIA-A: `0xbfed01` bit 3 říká, že přišel, `~0xbfec0
 ## Modely na kartě jen tam, kde jsou potřeba (SHADOWS)
 
 Postava, její předmět a dveře jsou v jednom obraze karty, model navíc (pes, židle, cizinec) se nahrává s místností do druhého. Jeden obraz unese nejvýš 32 KB paketů (šířka je 16bitová) a paměť karty v místnosti se třemi kamerami na všechny modely naráz nestačí. Dveře se kreslí mezi díly nahrávaných obrázků, takže přechod zakrývá nahrávání.
+
+## Hra větší než chip RAM (SHADOWS)
+
+Zabalená data mají v linker skriptu vlastní sekci `.packs` za `.bss`; po startu se zkopírují do slow RAM (`0xc00000`). Obrázky a masky místnosti se rozbalují až při vstupu do ní (`ROOMBUF`), postavy a pohyby jen jednou.
+
+## Rozpočet paměti karty po místnostech
+
+Sestavení sčítá obrázky, masky, modely a stín a skončí chybou dřív, než by ji nahlásila karta (kód 5). Nezapomenout na drobnosti jako stín (256 B): chybělo jen 8 bajtů. Masky velkých kulatých předmětů ušetří o málo víc dělení (`split: [úspora, nejvíc částí]`), hodně ušetří hrubší model postavy.

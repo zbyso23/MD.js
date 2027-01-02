@@ -40,5 +40,14 @@ const door=()=>{const f=[],l=[];brick(f,-3.5,-24,0,-.25,1.2,.6,'hair');brick(f,1
  brick(l,0,-21,0,10,0,.5,'oak');for(const y of [-19,-9.6])for(const x of [1.2,5.5])brick(l,x,y,-.2,x+3.3,y+7.4,0,'hair');brick(l,8.5,-10,-.6,9.5,-9,-.2,'claw');return [f,l];};
 /* the man nobody sees for long: the detective's own shape, all dark */
 const stranger=()=>A.human().map(b=>b.map(t=>({...t,m:'dark'})));
-module.exports={door,stranger,hound,poker,chair,frames:()=>{const frames=[],lists=moves.map(([name,ticks,loop,poses])=>{const first=frames.length;frames.push(...poses.map(bones));return {name,first,count:poses.length,ticks,loop};});frames.push(frames[frames.length-1]);return {frames,lists};},
+/* the Watcher on the top floor: a long sailor's coat, no face under the hood, a short hook in the right hand.
+   His own few-sided shape: the man's mesh over again did not fit on the card next to the lens masks. */
+const watcher=()=>{const B=Array.from({length:11},()=>[]);
+ loft(B[0],[{y:-1.1,x:1.65,z:1.15},{y:4.4,x:2.5,z:1.9}],6,'rags',0);
+ loft(B[1],[{y:.6,x:1.65,z:1.1},{y:-4.6,x:2.4,z:1.4},{y:-6.1,x:1.2,z:.9}],6,'rags',0);
+ loft(B[2],[{y:.1,x:.8,z:.9},{y:-2.4,x:1.25,z:1.35},{y:-3.4,x:.3,z:.5,cz:-.5}],4,(k,i)=>i===0&&k===0?'dark':'rags',0);
+ for(const [u,f] of [[3,4],[5,6]]){loft(B[u],[{y:-.6,x:.8},{y:3.1,x:.6}],4,'rags',.5,true);loft(B[f],[{y:-.3,x:.6},{y:2.7,x:.55}],4,'rags',.5,true);}
+ for(const [t,k] of [[7,8],[9,10]]){loft(B[t],[{y:-.2,x:.9},{y:4.6,x:.66}],4,'dark',.5,true);loft(B[k],[{y:-.3,x:.66},{y:4.3,x:.5}],4,'dark',.5,true);}
+ brick(B[6],-.16,3.3,-.2,.16,3.65,3.4,'shirt');brick(B[6],-.16,2.1,2,.16,3.5,3.4,'shirt');return B;};
+module.exports={watcher,door,stranger,hound,poker,chair,frames:()=>{const frames=[],lists=moves.map(([name,ticks,loop,poses])=>{const first=frames.length;frames.push(...poses.map(bones));return {name,first,count:poses.length,ticks,loop};});frames.push(frames[frames.length-1]);return {frames,lists};},
  CENTRE:[[0,0,-1.5],[0,0,1.2],[0,0,1.5],[0,1,0],[0,1,0],[0,1,0],[0,1,0],[0,1,0],[0,1,0],[0,1,0],[0,1,0]]};

@@ -15,3 +15,9 @@ Nová hra vedle STINY (ta zůstává). Dohodnuto 2. 1. 2027.
 - **Další část:** průchod dveřmi jako ve STINY (3D dveře) se skřípnutím: na Amize sampl, na 8 bitech syntéza.
 - **Manuál:** `optional/amiga/shadows.html`, ovládání po strojích se doplňuje při každé změně.
 - Do ložnice se chodí jen z haly (z jídelny ne: stěny, které by to unesly, zabírá krb, kredenc a okno).
+
+## Maják (hotovo 2. 1. 2027)
+
+- Druhý souboj (Pozorovatel), převodovka, červené sklo, směr 315, signál tři krátké a jeden dlouhý, schránka na medailon, rozbor případu, tři konce.
+- Paměť karty majáku je na hraně (necelých 147456 B). Pozorovatel má proto vlastní hrubý model a masky lucerny se dělí na víc obdélníků (`split` ve scene.cjs).
+- Další porty v pořadí: ST a STE, PC/XT, potom Tandy, Apple II a A7800.

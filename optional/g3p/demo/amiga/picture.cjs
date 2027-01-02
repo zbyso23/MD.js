@@ -26,14 +26,14 @@ function covered(R,cam,id){
  return m;
 }
 /* one mask as a few rectangles, cut where it saves the most */
-function split(on,x0,y0,x1,y1,wide=W,high=H){
+function split(on,x0,y0,x1,y1,wide=W,high=H,[gain,most]=[170,6]){
  const fit=(a,b)=>{let l=wide,r=-1,t=-1,e=-1;for(let y=a;y<=b;y++)for(let x=x0;x<=x1;x++)if(on(x,y)){l=Math.min(l,x);r=Math.max(r,x);if(t<0)t=y;e=y;}return r<0?null:[l,t,r,e,((r-l+2)>>1)*(e-t+1)];};const parts=[fit(y0,y1)].filter(Boolean);
- for(;;){let best=null;parts.forEach((p,i)=>{for(let y=p[1]+6;y<p[3]-6;y+=2){const a=fit(p[1],y-1),b=fit(y,p[3]),s=p[4]-(a?a[4]:0)-(b?b[4]:0);if(s>(best?best.s:170))best={s,i,a,b};}});if(!best||parts.length>5)return parts;parts.splice(best.i,1,...[best.a,best.b].filter(Boolean));}
+ for(;;){let best=null;parts.forEach((p,i)=>{for(let y=p[1]+6;y<p[3]-6;y+=2){const a=fit(p[1],y-1),b=fit(y,p[3]),s=p[4]-(a?a[4]:0)-(b?b[4]:0);if(s>(best?best.s:gain))best={s,i,a,b};}});if(!best||parts.length>=most)return parts;parts.splice(best.i,1,...[best.a,best.b].filter(Boolean));}
 }
 function rooms(file=path.join(__dirname,'rooms.bin.gz'),list=ROOMS){
  const raw=zlib.gunzipSync(fs.readFileSync(file)),size=W*H*4,out=[],views=list.flatMap(R=>R.cameras.map(c=>[R,c]));
  for(let n=0;n<raw.length/size;n++){const ids=raw.subarray(n*size+W*H*3,(n+1)*size),px=soften(raw.subarray(n*size,n*size+W*H*3),ids),pal=palette(px),pic=reduce(px,pal),masks=[];
-  const [R,cam]=views[n];for(let id=1;id<=R.obstacles.length;id++){const m=covered(R,cam,id),on=(x,y)=>ids[y*W+x]===id&&m[y*W+x];for(const [x,y,r,e] of split(on,0,0,W-1,H-1)){const w=r-x+1,h=e-y+1;masks.push({id,x,y,w,h,p:Uint8Array.from({length:w*h},(_,i)=>{const X=x+i%w,Y=y+Math.floor(i/w);return on(X,Y)?pic[Y*W+X]:KEY;})});}}
+  const [R,cam]=views[n];for(let id=1;id<=R.obstacles.length;id++){const m=covered(R,cam,id),on=(x,y)=>ids[y*W+x]===id&&m[y*W+x];for(const [x,y,r,e] of split(on,0,0,W-1,H-1,W,H,R.split)){const w=r-x+1,h=e-y+1;masks.push({id,x,y,w,h,p:Uint8Array.from({length:w*h},(_,i)=>{const X=x+i%w,Y=y+Math.floor(i/w);return on(X,Y)?pic[Y*W+X]:KEY;})});}}
   out.push({pal,pic,masks});}
  return out;
 }
