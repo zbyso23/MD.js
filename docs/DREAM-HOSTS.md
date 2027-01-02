@@ -87,7 +87,7 @@ Referenční příručka dává všem slotům dohromady jen zlomek ampéru na +5
 
 1. **G3P V2 Lite na Apple IIe v emulátoru** (DMA a BURST). Hotovo, test `test/hw/g3p-apple2.test.cjs`.
 2. Jádro Dreamu oddělit od emulátoru 7800, aby ho mohl použít kterýkoli stroj.
-3. Dream ve slotu Apple II (hotovo, běží na něm THE SHADOW CASE, test `test/hw/g3p-shadow-apple2.test.cjs`), potom C64, XE, ZX, ST, Amiga.
+3. Dream ve slotu Apple II (hotovo, běží na něm THE SHADOW CASE, test `test/hw/g3p-shadow-apple2.test.cjs`, a SERPENTINE DELUXE s demem, test `test/hw/g3p-deluxe-apple2.test.cjs`), potom C64, XE, ZX, ST, Amiga.
 4. Zvukový program pro THE SHADOW CASE (anglické STINY) a hra na všech strojích.
 5. Příprava portů pro Apple II z verzí pro Atari 7800: RACE SUB-87, BOXER LEAGUE, SERPENTINE DELUXE, k prvním dvěma i dema.
 

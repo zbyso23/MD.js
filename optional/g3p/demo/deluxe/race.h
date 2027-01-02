@@ -10,6 +10,25 @@
 struct car{u8 k,lap,air,down;u16 f;s16 v,x,vh,want;s32 h;s16 spin;};
 static struct car C[CARS];
 #define effect_(n) effect(n,64)
+/* what a machine may set for itself: colours by its own palette, the middle of the screen and where the numbers of the race stand */
+#ifndef INK
+#define INK(c) (c)
+#define MID 80
+#define X_TIME 112
+#define X_BEST 76
+#define X_BEST_TIME 110
+#define GARAGE_HINT "COLOUR < >   CAR UP DOWN"
+#endif
+#define STRIP_K (WIDE>=320?2:1)
+#ifdef DEMO                                   /* the demo: one car in the garage, three shapes in the editor, no random track */
+#define SHAPES 3
+#define ITEMS 4
+#undef GARAGE_HINT
+#define GARAGE_HINT "COLOUR < >"
+#else
+#define SHAPES 100
+#define ITEMS 5
+#endif
 static u8 my_paint,my_model,safe_count=SAFE;static u8 squeal,asking,choice,quit,asked;static u16 ask_time;
 /* weight: speed across the road, how far the body leans, dives and sits on its springs, where the eye is on the way to the car */
 static s16 pedal,across,lean,dive,spring,springing,pushed,eye_x,eye_h;static struct car KEPT[CARS];
@@ -22,17 +41,17 @@ static const struct{u8 *at;u8 wide,high;u16 size;}strips[STRIPS]={{TOP_STRIP,80,
 static u8 dirty,said;static u16 say_time;
 /* small letters lie on even points and cover their cell; a pair of points comes from two bits of the letter and two bits of its shadow */
 static void letters(u8 n,s16 x,const char *s,u8 c){
- u8 pair[16],i,w=strips[n].wide;for(i=0;i<16;i++)pair[i]=(i&8?c:i&2?0:4)<<4|(i&4?c:i&1?0:4);
+ u8 pair[16],i,w=strips[n].wide;c=INK(c);for(i=0;i<16;i++)pair[i]=(i&8?c:i&2?0:4)<<4|(i&4?c:i&1?0:4);
  x>>=1;for(;*s;s++,x+=3){const u8 *g=font+mul(*s-32,7);u8 *q=strips[n].at+x,old=0,r;for(r=0;r<8;r++){u8 v=r<7?*g++<<1:0;q[0]=pair[(v>>4&3)<<2|(old>>5&3)];q[1]=pair[(v>>2&3)<<2|(old>>3&3)];q[2]=pair[(v&3)<<2|(old>>1&3)];old=v;q+=w;}}
  dirty|=1<<n;
 }
-static void large(s16 x,const char *s,u8 c){for(;*s;s++,x+=8){const u8 *g=font+mul(*s-32,7);s16 r,i,b;for(b=0;b<2;b++)for(r=0;r<14;r++){u8 *q=SAY_STRIP+mul(r+1-b,80),v=g[r>>1];for(i=0;i<5;i++)if(v>>(4-i)&1){s16 a=x+i+1-b;u8 k=b?c:0;q[a>>1]=a&1?q[a>>1]&0xf0|k:q[a>>1]&15|k<<4;}}}}
+static void large(s16 x,const char *s,u8 c){c=INK(c);for(;*s;s++,x+=8){const u8 *g=font+mul(*s-32,7);s16 r,i,b;for(b=0;b<2;b++)for(r=0;r<14;r++){u8 *q=SAY_STRIP+mul(r+1-b,80),v=g[r>>1];for(i=0;i<5;i++)if(v>>(4-i)&1){s16 a=x+i+1-b;u8 k=b?c:0;q[a>>1]=a&1?q[a>>1]&0xf0|k:q[a>>1]&15|k<<4;}}}}
 static void empty(u8 n){memset(strips[n].at,0x44,strips[n].size);dirty|=1<<n;}
-static s16 middle(const char *s,u8 half){s16 n=0;while(s[n])n++;return (80-mul(n,half))&~1;}
+static s16 middle(const char *s,u8 half){s16 n=0;while(s[n])n++;return (MID-mul(n,half))&~1;}
 static void say(const char *s,u8 c,u16 time){empty(2);large(middle(s,4),s,c);said=1;say_time=time;}
 static void line(u8 n,const char *s,u8 c){empty(n);letters(n,middle(s,3),s,c);}
 static void send_strips(void){u8 n;for(n=0;n<STRIPS;n++)if(dirty>>n&1){u16 at,size=strips[n].size;for(at=0;at<size;at+=240)part(3+n,at,strips[n].at+at,size-at>240?240:size-at);}dirty=0;}
-static void lay(u8 n,s16 x,s16 y){ready();B(10);B(10);B(3+n);W(x*(WIDE/160));W(y);W(strips[n].wide*2*(WIDE/160));W(strips[n].high);B(4);}
+static void lay(u8 n,s16 x,s16 y){ready();B(10);B(10);B(3+n);W(x*STRIP_K);W(y);W(strips[n].wide*2*STRIP_K);W(strips[n].high);B(4);}
 static char num[8];
 static void digits(u16 v,u8 n,u8 blank){u8 i=n;num[n]=0;while(i){num[--i]='0'+modu(v,10);v=divu(v,10);}if(blank)for(i=0;i<n-1&&num[i]=='0';i++)num[i]=' ';}
 static void time_text(u8 n,s16 x,u16 t,u8 c){static char q[8];u16 s=divu(t,50);q[0]='0'+divu(s,60);q[1]=':';s=modu(s,60);q[2]='0'+divu(s,10);q[3]='0'+modu(s,10);q[4]='.';q[5]='0'+divu(modu(t,50),5);q[6]=0;letters(n,x,q,c);}
@@ -69,7 +88,7 @@ static void draw(u8 title){
  for(i=0;i<count;i++){u8 p=o[i];ready();look(T[i]);model(1,piece_at[p],piece_at[p+1]-piece_at[p]);
   for(j=CARS;j;j--)if(after[j-1]==i&&position[C[j-1].k]!=255)draw_car(j-1,T[position[C[j-1].k]]);}
  for(i=0;i<count;i++)position[o[i]]=255;
- ready();model(1,FRAME_AT,FRAME_SIZE);send_strips();if(!title){lay(0,4,8);lay(3,112,8);lay(4,10,HIGH-17);}lay(1,title?0:4,HIGH-17);if(title){ready();B(10);B(10);B(2);W(LOGO_X);W(HIGH/8);W(LOGO_W);W(LOGO_H);B(4);}if(said)lay(2,0,title?HIGH*5/8:HIGH/4);finish();
+ ready();model(1,FRAME_AT,FRAME_SIZE);send_strips();if(!title){lay(0,4,8);lay(3,X_TIME,8);lay(4,10,HIGH-17);}lay(1,title?0:4,HIGH-17);if(title){ready();B(10);B(10);B(2);W(LOGO_X);W(HIGH/8);W(LOGO_W);W(LOGO_H);B(4);}if(said)lay(2,0,title?HIGH*5/8:HIGH/4);finish();
 }
 static void picture(u8 title){
 #ifdef PART
@@ -139,8 +158,8 @@ static void lineup(u8 rolling){u8 i;asking=quit=0;pedal=across=lean=dive=spring=
 static void probe(void){volatile u8 *p=(volatile u8*)PROBE;p[0]=state;p[1]=place;p[2]=C[0].lap;p[3]=C[0].k;p[4]=C[0].v>>8;p[5]=C[0].x>>5;p[6]=crashes;p[7]=C[0].air;p[8]=C[0].h>>16;p[9]=C[0].down;p[10]=asking;p[11]=built;p[12]=my_paint|my_model<<3;}
 static void hud(u8 all){
  static u8 l,p,s,t;u8 v=mul(C[0].v>>4,58)>>8,u=divu(clock-lap_from,5);
- if(all){empty(0);empty(1);empty(3);empty(4);letters(0,54,"LAP",11);letters(1,28,"KM/H",11);num[0]='/';num[1]='0'+LAPS;num[2]=0;letters(0,82,num,7);num[1]='0'+CARS;letters(0,12,num,7);if(best!=0xffff){letters(1,76,"BEST",11);time_text(1,110,best,7);}}
- num[1]=0;if(all||p!=place){p=place;num[0]='0'+p;letters(0,6,num,p==1?11:7);}if(all||l!=C[0].lap){l=C[0].lap;num[0]='0'+(l?l>LAPS?LAPS:l:1);letters(0,76,num,7);if(best!=0xffff){letters(1,76,"BEST",11);time_text(1,110,best,7);}}
+ if(all){empty(0);empty(1);empty(3);empty(4);letters(0,54,"LAP",11);letters(1,28,"KM/H",11);num[0]='/';num[1]='0'+LAPS;num[2]=0;letters(0,82,num,7);num[1]='0'+CARS;letters(0,12,num,7);if(best!=0xffff){letters(1,X_BEST,"BEST",11);time_text(1,X_BEST_TIME,best,7);}}
+ num[1]=0;if(all||p!=place){p=place;num[0]='0'+p;letters(0,6,num,p==1?11:7);}if(all||l!=C[0].lap){l=C[0].lap;num[0]='0'+(l?l>LAPS?LAPS:l:1);letters(0,76,num,7);if(best!=0xffff){letters(1,X_BEST,"BEST",11);time_text(1,X_BEST_TIME,best,7);}}
  if(all||u!=t){t=u;time_text(3,2,clock-lap_from,7);}if(all||v!=s){s=v;digits(v,3,1);letters(4,0,num,7);}
 }
 static void race(void){
@@ -158,8 +177,8 @@ static void race(void){
 }
 /* the garage: colours to the sides, models up and down */
 static void garage(void){
- u8 old=16,s,go=0;u16 turning_=0,n;line(1,"COLOUR < >   CAR UP DOWN",7);
- while(!go){n=elapsed();while(n--){turning_++;s=sticks();{u8 d=s&~old;old=s;if(d&8)my_paint=my_paint+1&7;if(d&4)my_paint=my_paint-1&7;if(d&3)my_model^=1;if(d&15)effect_(0);if(d&16)go=1;}}
+ u8 old=16,s,go=0;u16 turning_=0,n;line(1,GARAGE_HINT,7);
+ while(!go){n=elapsed();while(n--){turning_++;s=sticks();{u8 d=s&~old;old=s;if(d&8)my_paint=my_paint+1&7;if(d&4)my_paint=my_paint-1&7;if(d&3&&ITEMS==5)my_model^=1;if(d&15)effect_(0);if(d&16)go=1;}}
   {s16 a=mul(SIN(turning_*3),190)>>14,si=SIN(a),co=COS(a),m[12];begin();clear(MAT_night);ready();B(3);B(9);W(0);W(HIGH*5/8);W(WIDE);W(HIGH*3/8);B(MAT(road));B(3);B(9);W(0);W(HIGH*5/8);W(WIDE);W(2);B(MAT(white));memset(m,0,sizeof m);
    m[0]=SQUARE(256);m[5]=248;m[6]=-62;m[7]=M(15);m[9]=62;m[10]=248;m[11]=M(46);matrix(0x29,m);{s8 x=WIDEN(-50),y=-90,z=-70;B(0x27);B(4);B(x);B(y);B(z);B(1);}
    memset(m,0,sizeof m);m[0]=co>>6;m[2]=si>>6;m[5]=256;m[8]=-si>>6;m[10]=co>>6;ready();matrix(0x23,m);model(1,SHADOW_AT,SHADOW_SIZE);model(1,PAINT_AT+mul(my_paint,64),64);if(my_model)model(1,FORMULA_AT,FORMULA_SIZE);else model(1,CAR_AT,CAR_SIZE);
@@ -168,11 +187,11 @@ static void garage(void){
 }
 /* the editor: a map of the ring, seven things to change */
 static const char *const names[TRICKS]={"NOTHING","LOOP","CORKSCREW","JUMP","HUMPS","BRIDGE"};static const u8 marks[TRICKS]={MAT_grey,MAT_red,MAT_yellow,MAT_white,MAT_road2,MAT_blue};
-static void dot(s16 x,s16 z,u8 size,u8 m){B(3);B(9);W(WIDE/2+(SQUARE(mul(x,5)>>3)>>8)-size/2);W(HIGH/2+4-(mul(z,5)>>11)-size/2);W(WIDE==160?(size+1)/2:size);W(size);B(m);}
+static void dot(s16 x,s16 z,u8 size,u8 m){B(3);B(9);W(WIDE/2+(SQUARE(mul(x,5)>>3)>>8)-size/2);W(HIGH/2+4-(mul(z,5)>>11)-size/2);W(WIDE<200?(size+1)/2:size);W(size);B(m);}
 static void editor(void){
- u8 old=16,s,go=0,at=0,held=0,fresh=1;u16 n,i;static char t[16];form_ring(8);line(1,"UP AND DOWN CHANGE",7);
+ u8 old=16,s,go=0,at=0,held=0,fresh=1;u16 n,i;static char t[16];if(plan_shape>=SHAPES)plan_shape=0;form_ring(8);line(1,"UP AND DOWN CHANGE",7);
  while(!go){n=elapsed();while(n--){s=sticks();{u8 d=s&~old;old=s;held=s&3?held+1:0;if(held>25){held=21;d|=s&3;}if(d&8)at=at==SLOTS?0:at+1;if(d&4)at=at?at-1:SLOTS;
-   if(d&3){if(!at){plan_shape=d&1?(plan_shape==99?0:plan_shape+1):(plan_shape?plan_shape-1:99);form_ring(8);}else plan[at-1]=d&1?(plan[at-1]==TRICKS-1?0:plan[at-1]+1):(plan[at-1]?plan[at-1]-1:TRICKS-1);}
+   if(d&3){if(!at){plan_shape=d&1?(plan_shape>=SHAPES-1?0:plan_shape+1):(plan_shape?plan_shape-1:SHAPES-1);form_ring(8);}else plan[at-1]=d&1?(plan[at-1]==TRICKS-1?0:plan[at-1]+1):(plan[at-1]?plan[at-1]-1:TRICKS-1);}
    if(d&15){fresh=1;effect_(0);}if(d&16)go=1;}}
   if(fresh){const char *p=at?names[plan[at-1]]:"SHAPE";s16 k=0;fresh=0;if(at){t[k++]='0'+at;t[k++]=':';t[k++]=' ';}while(*p)t[k++]=*p++;if(!at){t[k++]=' ';digits(plan_shape,2,0);t[k++]=num[0];t[k++]=num[1];}t[k]=0;say(t,11,0xffff);}
   begin();clear(MAT_night);for(i=0;i<128;i++){s16 x,z;ring((u32)i<<9,&x,&z);if(!(i&15))ready();dot(x,z,4,MAT(grey));}
@@ -183,11 +202,15 @@ static void editor(void){
 static void any_track(void){u8 i,k;plan_shape=rnd(100);for(i=0;i<SLOTS;i++)plan[i]=i<TRICKS-1?i+1:1+rnd(TRICKS-1);for(i=SLOTS-1;i;i--){u8 t=plan[k=rnd(i+1)];plan[k]=plan[i];plan[i]=t;}}
 static void code_line(void){static char t[24];static const char sign[TRICKS+1]="-LCJHB";u8 i;const char *p="TRACK ";s16 k=0;if(!built){line(1,"GAS: FIRE OR UP",7);return;}while(*p)t[k++]=*p++;digits(plan_shape,2,0);t[k++]=num[0];t[k++]=num[1];t[k++]=' ';for(i=0;i<SLOTS;i++)t[k++]=sign[plan[i]];t[k]=0;line(1,t,7);}
 static void evening(void){
- static const char *const items[5]={"< RACE >","< GARAGE >","< RANDOM TRACK >","< EDITOR >","< SHOW TRACK >"};
+ static const char *const items[ITEMS]={"< RACE >","< GARAGE >",
+#ifndef DEMO
+ "< RANDOM TRACK >",
+#endif
+ "< EDITOR >","< SHOW TRACK >"};
  u16 n;u8 i,old=16,item=0;best=0xffff;
  for(;;){state=9;playing=2;engine(0);brake(0);lineup(1);driver=1;code_line();say(items[item],11,0xffff);wait=0;old=16;
-  for(;;){n=elapsed();while(n--){u8 s=sticks(),d=s&~old;old=s;hold++;wait++;for(i=0;i<CARS;i++)computer(i);settle();if(d&8)item=item==4?0:item+1;if(d&4)item=item?item-1:4;if(d&12){say(items[item],11,0xffff);effect_(0);}if(d&16)goto go;}if(wait>900){wait=0;driver=driver==CARS-1?0:driver+1;}picture(1);probe();}
-  go:effect_(1);if(item==1){state=8;garage();item=0;continue;}
+  for(;;){n=elapsed();while(n--){u8 s=sticks(),d=s&~old;old=s;hold++;wait++;for(i=0;i<CARS;i++)computer(i);settle();if(d&8)item=item==ITEMS-1?0:item+1;if(d&4)item=item?item-1:ITEMS-1;if(d&12){say(items[item],11,0xffff);effect_(0);}if(d&16)goto go;}if(wait>900){wait=0;driver=driver==CARS-1?0:driver+1;}picture(1);probe();}
+  go:effect_(1);if(ITEMS==4&&item>1)item++;if(item==1){state=8;garage();item=0;continue;}
   if(item==2){any_track();state=7;}if(item==3){state=7;probe();editor();}if(item==2||item==3){probe();construct();best=0xffff;}if(item==4&&built){progress(1);show_track();load_track();built=0;best=0xffff;}
   race();item=0;}
 }

@@ -90,3 +90,7 @@ Tlačítko **● MOVIE** na stránce 7800 přepne na celou obrazovku, zresetuje 
 ## Testovací jezdec nesmí umět víc než hráč
 
 V SERPENTINE DELUXE se ve vzduchu dalo řídit a testovací jezdec na tom stál. Po opravě (volant mimo vozovku nedělá nic, boční snos jen slábne) padal za hrbem u svodidel. Jezdec proto před skokem rovná auto a víc tlumí kličkování. Po změně fyziky hledej příčinu nejdřív v jezdci, ale vypiš si, kde a proč havaruje.
+
+## Hra z jiného stroje na Apple IIe s Dream G3P
+
+SERPENTINE DELUXE vznikla z verze pro 7800 tak, že přibyl jen soubor stroje (`apple.c`). Společný kód (`race.h`) dostal pár maker: barvy (`INK`, Apple má vlastních šestnáct z lo-res), střed obrazu (140 bodů místo 160) a místa čísel. Disketa (140 KB) je menší než paměť karty (512 KB): co jde zabalit, leží na ní zabalené a 68000 to po startu rozbalí. Demo je tentýž zdroják s `-DDEMO`, takže ho ostatní stroje jen zapnou.
