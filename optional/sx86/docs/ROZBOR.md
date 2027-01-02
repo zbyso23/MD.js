@@ -106,12 +106,9 @@ Tyto formáty navrhnu postupně, vždy před příslušným modulem, jako `docs/
 
 Chybí: registry vlastních instrukcí, SX87, makra a sekce v SX86.
 
-**C kompiler** (zatím nezačatý, dva výstupy: SX86 a M68000-D):
+**C kompilery** (oba vycházejí z našeho MD-C68, GPL-3.0):
 
-| Základ | Licence | Poznámka |
-|---|---|---|
-| `m68k/c68/MD-C68.js` (náš) | GPL-3.0 | Frontend v JS, backend M68000 hotový. Doplnit backend SX86 a 16bitový `int`. **Navrženo.** |
-| SmallerC | BSD-2-Clause | Překládá sám sebe, ale 16bitový výstup je pro 80386+. Backend by se musel předělat a celý přepsat do JS. |
-| Small-C 2.5 (v `pc/devtools`) | public domain | Běží v DOSu, jen velmi malá podmnožina C. |
-
-Navržený postup: kopie frontendu do `development/`, dva backendy (SX86, M68000-D), jeden jazyk pro oba procesory.
+- SX86 [`../development/cc86.js`](../development/cc86.js): int a ukazatele 16 bitů, výstup je text pro `asm.js`, program .COM.
+- M68000-D [`../development/cc68k-dream.js`](../development/cc68k-dream.js): int 32 bitů, knihovna v `crt68.s`.
+- Oba mají `asm("...")` pro vlastní instrukce; SX86 navíc `outb` a `inb`.
+- Chybí `long` na SX86, float, union, goto, struct hodnotou, více souborů a knihovna pro hardware karty.
