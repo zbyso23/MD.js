@@ -4,4 +4,4 @@
 const fs=require('fs'),path=require('path'),{save}=require('./paint.cjs');
 const dir=path.join(__dirname,'../assets/sprites');fs.mkdirSync(dir,{recursive:true});
 const want=process.argv.slice(2);
-for(const name of ['skeleton','hands','weapons','creatures','bestiary2','relics','portraits','icons','people','frame','world']){if(want.length&&!want.includes(name))continue;for(const [file,img] of Object.entries(require('./'+name+'.cjs')()))save(path.join(dir,file+'.png'),img);}
+for(const name of ['skeleton','hands','weapons','creatures','bestiary2','relics','portraits','villagers','icons','people','frame','world']){if(want.length&&!want.includes(name))continue;for(const [file,img] of Object.entries(require('./'+name+'.cjs')()))save(path.join(dir,file+'.png'),img);}

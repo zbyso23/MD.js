@@ -2,10 +2,10 @@
 /* KARPATY 1476 on the card alone: plays a short script of keys and writes the pictures to a PNG.
  * node tools/karpaty.cjs [out.png]   GPL-3.0-only. */
 const fs=require('fs'),os=require('os'),{execFileSync}=require('child_process'),path=require('path'),sx=path.join(__dirname,'../optional/sx86'),{Card}=require(sx+'/emu/card.js'),{png}=require('./games/machine.cjs');
-const dist=sx+'/games/karpaty/dist/';
+const GAME=sx+'/games/'+(process.env.KARPATY||'karpaty')+'/',dist=GAME+'dist/';   /* KARPATY=karpaty-hra plays the full game */
 /* the state G of game.h, for putting the hero somewhere: bytes mode, lang, gpu, choice, place, door, then words x, y, a */
 function boot(){
- const syms=path.join(os.tmpdir(),'karpaty.sym');execFileSync('node',[sx+'/games/karpaty/build.cjs'],{env:{...process.env,SYMBOLS:syms},stdio:['ignore','ignore','ignore']});
+ const syms=path.join(os.tmpdir(),'karpaty.sym');execFileSync('node',[GAME+'build.cjs'],{env:{...process.env,SYMBOLS:syms},stdio:['ignore','ignore','ignore']});
  const card=new Card(fs.readFileSync(dist+'karpaty.bin'),fs.readFileSync(dist+'karpaty.rom'));card.nextMode=2;
  const G=parseInt(/(\w+) \w G\n/.exec(fs.readFileSync(syms,'utf8'))[1],16),m=card.ram;
  const put=(x,y,a)=>{[x*256,y*256,a].forEach((v,i)=>{m[G+6+i*2]=v>>8;m[G+7+i*2]=v&255;});};

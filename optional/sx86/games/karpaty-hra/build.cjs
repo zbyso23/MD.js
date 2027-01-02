@@ -13,7 +13,8 @@ const PHASES={idle:2,walk:4,windup:2,attack:3,hurt:1,death:3},skel=Object.entrie
 const RISEN=['idle-0','idle-1','walk-0','walk-0','walk-2','walk-2','windup-0','windup-1','attack-0','attack-1','attack-2','hurt-0','death-0','death-2'];
 /* the will-o'-the-wisp of the small vault, in the same places */
 const WISPS=['idle-0','idle-1','idle-0','idle-0','idle-1','idle-1','windup-0','windup-1','attack-1','attack-1','attack-2','hurt-0','death-0','death-2'];
-const priests=[0,1,2,3].map(i=>['priest'+i,S('priest-'+i)]);
+/* the people of the valley stand where the foes' pictures are underground: on the surface there is no foe */
+const FOLK=['knez','kovar','hostinsky','mlynar','bylinkarka','lovec','obchodnik','syn'];
 /* the HUD and the pack: the frames of the mock-ups with our own things in them */
 const hud=S('frame-hud');paste(hud,S('portrait'),11,10);
 const SLOT=[202,241,280,318,357,396,435,473];['sword','bow','shield','torch','band','salve','water','picks'].forEach((n,i)=>paste(hud,S('quick-'+n),SLOT[i],26));
@@ -27,11 +28,11 @@ const HANDS=['sword-rest','sword-charge','sword-cut-0','sword-cut-1','sword-cut-
 const ICONS=['ring','bread','keys','apple','water','band','sword','shield','torch'];
 const SWAP=[['sky',S('sky')],['screen',screen]];   /* packed, one of them unpacked at a time: the sky or the pack */
 const ROM=[['hud',hud],['title',S('frame-title')],['compass',S('frame-compass')],...ICONS.map(n=>['icon_'+n,S('item-'+n)]),...HANDS,['quick_axe',S('quick-axe')]];
-const RAM=[...TEX,...PROPS,...priests,...skel,['axe',S('axe')]];
+const RAM=[...TEX,...PROPS,...skel,['axe',S('axe')]];
 /* ---- 255 colours by median cut; 0 is see-through */
 const count=new Map(),key=c=>(c[0]>>2)<<12|(c[1]>>2)<<6|c[2]>>2,see=(c,n)=>{const k=key(c),e=count.get(k);if(e)e.n+=n;else count.set(k,{c,n});};
 const INKS={black:[8,6,8],gold:[240,200,110],wood:[44,26,20],snow:[230,236,246],red:[196,36,30],green:[92,170,48],blue:[44,110,220],sky:[26,32,62],white:[236,232,220],brown:[52,30,16]};
-for(const [,p] of [...RAM,...ROM,...SWAP,...RISEN.map(n=>[n,S('dead-'+n)]),...WISPS.map(n=>[n,S('wisp-'+n)])])for(const c of p.p)if(c)see(c,1);for(const c of Object.values(INKS))see(c,4000);
+for(const [,p] of [...RAM,...ROM,...SWAP,...RISEN.map(n=>[n,S('dead-'+n)]),...WISPS.map(n=>[n,S('wisp-'+n)]),...FOLK.map(n=>[n,S('folk-'+n)])])for(const c of p.p)if(c)see(c,1);for(const c of Object.values(INKS))see(c,4000);
 const boxes=[[...count.values()]],spread=b=>{let best=[0,0];for(let k=0;k<3;k++){let lo=255,hi=0;for(const e of b){lo=Math.min(lo,e.c[k]);hi=Math.max(hi,e.c[k]);}const s=(hi-lo)*[2,3,1][k];if(s>best[0])best=[s,k];}return best;};
 while(boxes.length<255){let at=-1,top=0,axis=0;boxes.forEach((b,i)=>{if(b.length<2)return;const [s,k]=b.s||(b.s=spread(b)),w=s*Math.sqrt(b.w||(b.w=b.reduce((a,e)=>a+e.n,0)));if(w>top){top=w;at=i;axis=k;}});if(at<0)break;
  const b=boxes[at].sort((x,y)=>x.c[axis]-y.c[axis]),half=b.reduce((a,e)=>a+e.n,0)/2;let n=0,cut=0;while(cut<b.length-1&&n<half)n+=b[cut++].n;boxes.splice(at,1,b.slice(0,cut||1),b.slice(cut||1));}
@@ -66,7 +67,7 @@ for(const [n,p] of RAM){const len=p.w*p.h,r=where[0]+len<=LOW[1]?0:1;if(r&&where
 for(const [n,p] of ROM)at[n]={at:put(index(p)),w:p.w,h:p.h,x:p.x,y:p.y};
 at.font={at:put(font),w:FW,h:50};at.light={at:put(light),w:4096,h:3};
 const others=(who,list)=>list.map((n,i)=>{const q=S(who+'-'+n),to=at[skel[i][0]].at;if(q.w!==at[skel[i][0]].w||q.h!==at[skel[i][0]].h)throw new Error(who+'-'+n+' does not fit the skeleton');const k=who+n;risen_[k]=risen_[k]||put(pack(index(q)));return [risen_[k],to,q.w*q.h];});
-const risen=others('dead',RISEN),wisps=others('wisp',WISPS);
+const risen=others('dead',RISEN),wisps=others('wisp',WISPS),folk=others('folk',Array.from({length:RISEN.length},(_,i)=>FOLK[i<FOLK.length?i:0]));
 const bones=skel.slice(0,14).map(([n])=>packs[RAM.findIndex(r=>r[0]===n)]);
 const rom=Buffer.concat(parts.map(p=>Buffer.from(p)));if(rom.length>1<<20)throw new Error('Game ROM is full: '+rom.length);
 /* ---- assets.h */
@@ -75,13 +76,13 @@ let h='struct pic{u32 at;u16 w,h;};\nstruct hand{struct pic p;s16 x,y;};\n';
 h+=TEX.map(([n],i)=>`#define TX_${n.toUpperCase()} ${i}\n`).join('');
 h+=`static const struct pic R_tex[]={${TEX.map(([n])=>ref(n))}};\n`;
 h+=[...PROPS,['axe']].map(([n])=>`static const struct pic R_${n}=${ref(n)};\n`).join('');
-h+=`static const struct pic R_priest[]={${priests.map(([n])=>ref(n))}},R_skel[]={${skel.map(([n])=>ref(n))}};\n`;
+h+=`static const struct pic R_skel[]={${skel.map(([n])=>ref(n))}};\n`;
 {let k=0;for(const [name,n] of Object.entries(PHASES)){h+=`#define SKEL_${name.toUpperCase()} ${k}\n`;k+=n;}}
 h+=`#define SWAP_AT ${buffer}UL\n`+swaps.map(([a,l],i)=>`#define SWAP_${SWAP[i][0].toUpperCase()} ${a}UL,${l}UL\n`).join('');
 h+=[...SWAP,...ROM].filter(([n])=>!HANDS.some(([m])=>m===n)).map(([n])=>`static const struct pic P_${n}=${ref(n)};\n`).join('');
 h+=HANDS.map(([n])=>`static const struct hand H_${n}={${ref(n)},${at[n].x},${at[n].y}};\n`).join('');
 h+=`static const struct{u32 from,to,len;}PACKS[]={${packs.map(([a,b,c])=>`{${a}UL,${b}UL,${c}UL}`)}};\n#define PACKS_N ${packs.length}\n`;
-h+=`static const struct{u32 from,to,len;}FOES[3][${risen.length}]={${[bones,risen,wisps].map(l=>`{${l.map(([a,b,c])=>`{${a}UL,${b}UL,${c}UL}`)}}`)}};\n#define FOES_N ${risen.length}\n`;
+h+=`static const struct{u32 from,to,len;}FOES[4][${risen.length}]={${[bones,risen,wisps,folk].map(l=>`{${l.map(([a,b,c])=>`{${a}UL,${b}UL,${c}UL}`)}}`)}};\n#define FOES_N ${risen.length}\n`;
 h+=`static const struct pic P_font=${ref('font')},P_light=${ref('light')};\n`;
 h+=`static const struct pic *const P_icon[]={${ICONS.map(n=>'&P_icon_'+n).join(',')}};\n`;
 h+=Object.entries(INKS).map(([n,c])=>`#define ink_${n} ${nearest(c)}\n`).join('');

@@ -16,3 +16,7 @@ Game ROM karty má 1 MiB a demo ho skoro zaplnilo. Plná hra bude muset nahráva
 ## Sestavení
 
 `node build.cjs` (potřebuje `m68k-linux-gnu-gcc`) udělá `dist/karpaty.bin` a `dist/karpaty.rom`. Kresby znovu: `node draw/all.cjs`.
+
+## Lidé ve vsi
+
+Osm postav (`draw/villagers.cjs` → `assets/sprites/folk-*.png`) stojí na povrchu jako 2.5D sprity. Na povrchu není nepřítel, takže se jejich obrázky rozbalují do míst kostlivce ve Fast RAM; v podzemí se tam vracejí potvory (`picture()` v `sx86.c`).

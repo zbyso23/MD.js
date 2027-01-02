@@ -164,7 +164,7 @@ static void things(void){
    sprite_tex(p);figure(p,x,y,G.kind==K_WISP?240:370,G.kind==K_WISP?80:0,G.fhurt>10?2:G.kind==K_WISP);}
   else{const struct thing *t=THINGS+order[i];
    if(t->kind==O_WELL){well(t->x,t->y);continue;}if(t->kind==O_PILLAR){pillar(t->x,t->y);continue;}if(t->kind==O_CHEST){chest(t->x,t->y);continue;}if(t->kind==O_TOMB){coffin(t->x,t->y);continue;}
-   const struct pic *p=t->kind==O_TREE?&R_tree:t->kind==O_FIRE?&R_brazier:t->kind==O_TORCH?&R_torch:&R_priest[(G.mode==M_TALK?2+(G.t>>4&1):G.t>>6&1)];
+   const struct pic *p=t->kind==O_TREE?&R_tree:t->kind==O_FIRE?&R_brazier:t->kind==O_TORCH?&R_torch:&R_skel[t->kind==O_PRIEST?0:t->kind-O_FOLK];
    sprite_tex(p);figure(p,t->x,t->y,t->kind==O_PRIEST?270:t->high,t->kind==O_FIRE&&(G.t&8)?2:0,t->kind==O_FIRE||t->kind==O_TORCH);}
  }
  light(0,255);
@@ -263,7 +263,7 @@ static void talk(void){
  u8 list[5],n=topics(list),i;s16 y;
  s16 top=88,step=20;
  panel(16,top,608,272-top);
- fill(28,162,64,90,ink_black);blit(R_priest[G.t>>4&1?2:3].at,128,28,162,64,90,32,18,64,90);
+ fill(28,162,64,90,ink_black);blit(R_skel[0].at,128,28,162,64,90,40,8,48,68);
  shadowed(STR(T_PRIEST),30,254,1,1);
  {const u8 *s=STR(ANSWER_[G.asked]);s16 len,cut,j,yy=top+10;u8 line[44];while(*s!=255){for(len=0;len<42&&s[len]!=255;len++);cut=len;if(s[len]!=255)while(cut&&s[cut]!=SP_)cut--;if(!cut)cut=len;for(j=0;j<cut;j++)line[j]=s[j];line[cut]=255;shadowed(line,104,yy,0,2);yy+=20;s+=cut;while(*s==SP_)s++;}}
  for(i=0,y=264-n*step;i<n;i++,y+=step){if(i==G.choice)fill(104,y-2,420,step-1,ink_black);text(STR(QUESTION[list[i]]),112,y,i==G.choice?1:0,1);}
@@ -280,14 +280,14 @@ static void menu(void){
 }
 static void prompt(void){
  u8 f=focus();const u8 *name=0,*what=0;
- if(f==1){name=STR(T_PRIEST);what=STR(T_TALK);}else if(f==2){name=STR(T_DOOR);what=STR(G.door_open?T_CLOSE:T_OPEN);}else if(f==3)what=STR(G.place==SURFACE?T_DOWN:T_UP);else if(f==4){name=STR(T_BONES);what=STR(T_SEARCH);}else if(f==5){name=STR(T_FRESCO);what=STR(T_PUSH);}else if(f==6){name=STR(T_BUNDLE);what=STR(T_LOOK);}else if(f==7){name=STR(T_CHEST);what=STR(T_OPEN_);}
+ if(f>10){name=STR(T_N1+f-11);what=STR(T_TALK);}else if(f==1){name=STR(T_PRIEST);what=STR(T_TALK);}else if(f==2){name=STR(T_DOOR);what=STR(G.door_open?T_CLOSE:T_OPEN);}else if(f==3)what=STR(G.place==SURFACE?T_DOWN:T_UP);else if(f==4){name=STR(T_BONES);what=STR(T_SEARCH);}else if(f==5){name=STR(T_FRESCO);what=STR(T_PUSH);}else if(f==6){name=STR(T_BUNDLE);what=STR(T_LOOK);}else if(f==7){name=STR(T_CHEST);what=STR(T_OPEN_);}
  fill(319,hor_-6,2,12,ink_snow);fill(314,hor_-1,12,2,ink_snow);
  if(name)centre(name,hor_+14,1,1);if(what)centre(what,hor_+36,0,1);
 }
 static u8 loaded;   /* whose pictures are in the skeleton's places */
 static void picture(void){
  s16 i_;
- if(loaded!=G.kind){loaded=G.kind;for(i_=0;i_<FOES_N;i_++)unpack((const u8*)FOES[loaded][i_].from,(u8*)FOES[loaded][i_].to,FOES[loaded][i_].len);}
+ {u8 want=G.place==SURFACE?3:G.kind;if(loaded!=want){loaded=want;for(i_=0;i_<FOES_N;i_++)unpack((const u8*)FOES[loaded][i_].from,(u8*)FOES[loaded][i_].to,FOES[loaded][i_].len);}}
  if(G.mode!=M_BAG)world();
  if(G.mode==M_LANG||G.mode==M_MENU||G.mode==M_HELP){menu();if(G.mode!=M_LANG||1){}hud();return;}
  if(G.mode==M_END){panel(70,56,500,180);centre(STR(T_END_TITLE),68,1,3);for(i_=0;i_<3;i_++)centre(STR(T_END1+i_),118+i_*24,0,2);centre(STR(T_END_KEY),204,1,2);hud();return;}

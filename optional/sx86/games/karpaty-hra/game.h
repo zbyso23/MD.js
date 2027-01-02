@@ -69,7 +69,7 @@ static const char *const MAPS[3][MH]={{
  "####################",
  "####################"}};
 /* things that stand in the way and are drawn as pictures: kind, cell.x8, cell.y8, height in cells 8.8 */
-enum{O_TREE,O_WELL,O_FIRE,O_TOMB,O_TORCH,O_PRIEST,O_PILLAR,O_CHEST};
+enum{O_TREE,O_WELL,O_FIRE,O_TOMB,O_TORCH,O_PRIEST,O_PILLAR,O_CHEST,O_FOLK};   /* O_FOLK+n: the n-th of the people after the priest */
 /* who walks in the crypt: the skeleton first, behind the secret wall the restless dead */
 enum{K_SKELETON,K_RISEN,K_WISP};
 /* the foe of a place: the one in the vault waits aside while the crypt's one is current, and the other way round */
@@ -80,6 +80,8 @@ static const struct thing THINGS[]={
  {SURFACE,O_WELL,AT(9.5),AT(9.5),AT(1.15),100},{SURFACE,O_TREE,AT(5.5),AT(11.5),AT(2.4),50},{SURFACE,O_TREE,AT(15.5),AT(5),AT(2.8),50},{SURFACE,O_TREE,AT(3.5),AT(4),AT(2.1),50},
  {SURFACE,O_TREE,AT(11),AT(14.5),AT(2.6),50},{SURFACE,O_TREE,AT(16.5),AT(12.5),AT(2.3),50},{SURFACE,O_TREE,AT(2.5),AT(10),AT(2.5),50},{SURFACE,O_FIRE,AT(10.3),AT(3.5),AT(.55),40},{SURFACE,O_FIRE,AT(12.7),AT(3.5),AT(.55),40},
  {SURFACE,O_PRIEST,AT(10.5),AT(12.2),AT(.9),70},
+ {SURFACE,O_FOLK+1,AT(2.5),AT(8.5),AT(1.05),70},{SURFACE,O_FOLK+2,AT(8.5),AT(8.5),AT(1.05),70},{SURFACE,O_FOLK+3,AT(15.5),AT(13.5),AT(1.05),70},{SURFACE,O_FOLK+4,AT(3.5),AT(13.5),AT(1.05),70},
+ {SURFACE,O_FOLK+5,AT(16.5),AT(4.5),AT(1.05),70},{SURFACE,O_FOLK+6,AT(12.5),AT(11.5),AT(1.05),70},{SURFACE,O_FOLK+7,AT(10.5),AT(5.5),AT(1.05),70},
  {CRYPT,O_PILLAR,AT(9.1),AT(4.5),384,96},{CRYPT,O_PILLAR,AT(11.9),AT(4.5),384,96},{CRYPT,O_PILLAR,AT(9.1),AT(6.4),384,96},{CRYPT,O_PILLAR,AT(11.9),AT(6.4),384,96},
  {CRYPT,O_TOMB,AT(11.6),AT(3.4),AT(.65),110},{CRYPT,O_TOMB,AT(8.9),AT(7.4),AT(.65),110},{CRYPT,O_FIRE,AT(8.4),AT(2.4),AT(.55),40},{CRYPT,O_TORCH,AT(18.6),AT(6.4),AT(.4),0},{CRYPT,O_CHEST,AT(18.4),AT(4.6),AT(.3),80},{CRYPT,O_TORCH,AT(11.3),AT(8.3),AT(.4),0},{CRYPT,O_FIRE,AT(11.5),AT(13.5),AT(.55),40},
  {SURFACE,O_TORCH,AT(1.3),AT(10.6),AT(.4),0},{VAULT,O_CHEST,AT(5.7),AT(8.5),AT(.3),80},{VAULT,O_TORCH,AT(5.5),AT(6.5),AT(.4),0},{VAULT,O_TORCH,AT(5.5),AT(10.5),AT(.4),0},{VAULT,O_TORCH,AT(11.6),AT(6.5),AT(.4),0}};
@@ -128,6 +130,7 @@ static void die(void){G.foe=FOE_DEAD;G.ft=0;say(G.kind==K_WISP?T_M_GONE:T_M_DEAD
 static u8 focus(void){
  s16 a,r,i;u8 c;
  for(i=0;i<THINGS_N;i++)if(THINGS[i].kind==O_PRIEST&&THINGS[i].place==G.place){seen(THINGS[i].x,THINGS[i].y,&a,&r);if(a>0&&a<300&&r>-110&&r<110)return 1;}
+ for(i=0;i<THINGS_N;i++)if(THINGS[i].kind>O_FOLK&&THINGS[i].place==G.place){seen(THINGS[i].x,THINGS[i].y,&a,&r);if(a>0&&a<300&&r>-110&&r<110)return 10+THINGS[i].kind-O_FOLK;}
  if(G.place==CRYPT&&G.foe==FOE_DEAD&&!G.looted){seen(G.fx,G.fy,&a,&r);if(a>0&&a<850&&r>-200&&r<200)return 4;}
  if(G.place==CRYPT&&G.secret){seen(AT(18.4),AT(4.6),&a,&r);if(a>0&&a<420&&r>-150&&r<150)return 6;}
  if(G.place==VAULT&&!G.has_axe){seen(AT(5.7),AT(8.5),&a,&r);if(a>0&&a<420&&r>-150&&r<150)return 7;}
@@ -135,7 +138,9 @@ static u8 focus(void){
  return 0;
 }
 static void use(void){
- switch(focus()){
+ u8 f=focus();
+ if(f>10){say(T_F1+f-11);sound(S_CLICK);return;}
+ switch(f){
  case 1:G.mode=M_TALK;G.choice=0;G.asked=0;sound(S_CLICK);break;
  case 2:if(G.door_open&&(G.y>>8)==10&&(G.x>>8)==9)return;G.door_open^=1;load_grid();sound(S_DOOR);break;
  case 3:go_to(G.place!=SURFACE?SURFACE:G.x<AT(4)?VAULT:CRYPT);break;
