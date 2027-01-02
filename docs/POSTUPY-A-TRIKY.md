@@ -166,3 +166,11 @@ Zabalená data mají v linker skriptu vlastní sekci `.packs` za `.bss`; po star
 ## Rozpočet paměti karty po místnostech
 
 Sestavení sčítá obrázky, masky, modely a stín a skončí chybou dřív, než by ji nahlásila karta (kód 5). Nezapomenout na drobnosti jako stín (256 B): chybělo jen 8 bajtů. Masky velkých kulatých předmětů ušetří o málo víc dělení (`split: [úspora, nejvíc částí]`), hodně ušetří hrubší model postavy.
+
+## Jeden příběh na víc strojů (SHADOWS)
+
+- Pravidla hry jsou v `story.h`, stroj dodává jen kartu, text, stránky, zvuk a ovládání (seznam je v hlavičce souboru). Opravy se projeví všude.
+- Karta 160 bodů na šířku (PC/XT): polovit první řádek matice pohledu (příkaz 29h) a souřadnice x při kreslení; pravidla dál počítají ve 320.
+- Dithrovaný obrázek nezmenšovat; znovu ho vyrobit z barev ray traceru v poloviční šířce.
+- Víc než 16 sad barev na XT: program zapíše 96 bajtů na 7E100h a do `REG(4)` číslo 80h a víc, zavaděč si je přečte.
+- Na XT leží schránka 8088 pod 7F000h (klávesy 7EE00h). Větší program potřebuje zásobník pod ní, jinak se přepisují navzájem.

@@ -598,6 +598,24 @@ turn:   mov byte [flip],0
 ; ---- set al of the colours: 48 bytes for the DAC of a VGA, then 32 for the tables of CGA and Hercules in the card
 colours:
         mov [set_],al
+        test al,80h             ; 80h and above: the program made the set itself, 96 bytes at 7E100h of the card
+        jz .fixed
+        mov dx,CARD+6
+        xor al,al
+        out dx,al
+        mov al,0e1h
+        out dx,al
+        mov al,07h
+        out dx,al
+        inc dx
+        mov di,sets+15*96
+        mov cx,96
+.g:     in al,dx
+        mov [di],al
+        inc di
+        loop .g
+        mov al,15
+.fixed:
         mov bl,96
         mul bl
         mov si,sets
@@ -664,11 +682,11 @@ key:    push ax
         pop bx
         pop ax
         iret
-;       up down left right space z, then the second player: w s a d g
-codes:  db 48h,50h,4bh,4dh,39h,2ch, 11h,1fh,1eh,20h,22h
-masks:  db 1,2,4,8,16,32, 1,2,4,8,16
-FIRST   equ 6
-KEYS    equ 11
+;       up down left right space z enter, then the second player: w s a d g
+codes:  db 48h,50h,4bh,4dh,39h,2ch,1ch, 11h,1fh,1eh,20h,22h
+masks:  db 1,2,4,8,16,32,32, 1,2,4,8,16
+FIRST   equ 7
+KEYS    equ 12
 fnum:   dw 345,365,387,410,435,460,488,517,547,580,615,651
 ; B0h of a drum in the high byte, A0h in the low one
 drums:  dw 2540h,3200h,3ff0h

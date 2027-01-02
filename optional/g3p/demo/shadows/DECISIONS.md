@@ -16,6 +16,8 @@ Nová hra vedle STINY (ta zůstává). Dohodnuto 2. 1. 2027.
 - **Manuál:** `optional/amiga/shadows.html`, ovládání po strojích se doplňuje při každé změně.
 - Do ložnice se chodí jen z haly (z jídelny ne: stěny, které by to unesly, zabírá krb, kredenc a okno).
 
+- **PC/XT (hotovo 2. 1. 2027):** `xt/`, vychází z verze pro ST. Obraz 160×200, pozadí přepočítaná z ray traceru na poloviční šířku, písmo 3×7, barvy posílá program zavaděči sám. Na CGA je obraz chudší.
+
 ## Maják (hotovo 2. 1. 2027)
 
 - Druhý souboj (Pozorovatel), převodovka, červené sklo, směr 315, signál tři krátké a jeden dlouhý, schránka na medailon, rozbor případu, tři konce.

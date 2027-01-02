@@ -1,13 +1,18 @@
 'use strict';
-/* SHADOWS for the Amiga 500 (G3P V2) and the Atari ST (G3P V2 Lite): the language, the beginning of the case, the study, the door, the hall, the clues, the lantern room and the true ending. GPL-3.0-only. */
+/* SHADOWS for the Amiga 500 (G3P V2) the Atari ST and the PC/XT (G3P V2 Lite): the language, the beginning of the case, the study, the door, the hall, the clues, the lantern room and the true ending. GPL-3.0-only. */
 const test=require('node:test'),assert=require('node:assert/strict'),path=require('node:path');
 const M=require('../../tools/games/machine.cjs'),State=require(M.R+'optional/m68k/Machine-State.js');
-for(const [name,file,romFile,ENTER] of [['Amiga','optional/g3p/G3P-Shadows-Amiga.js','optional/amiga/AROS-ROM.js',0x44],['Atari ST','optional/g3p/G3P-Shadows-ST.js','optional/atari/EmuTOS-192.js',0x1c]])
+for(const [name,file,romFile,ENTER] of [['Amiga','optional/g3p/G3P-Shadows-Amiga.js','optional/amiga/AROS-ROM.js',0x44],['Atari ST','optional/g3p/G3P-Shadows-ST.js','optional/atari/EmuTOS-192.js',0x1c],['PC XT','optional/g3p/G3P-Shadows-XT.js',null,0x1c]])
 test(name+': from the language to the true ending: the door, the dog, the chest, the lantern; the card never complains',()=>{
- const q=M.open(file),rom=M.payload(romFile),shot=n=>process.env.SHOTS&&M.png([q.m.pixels.slice()],q.m.width,1,process.env.SHOTS+'/'+name[0]+n+'.png');
+ const q=M.open(file),rom=romFile&&M.payload(romFile),shot=n=>process.env.SHOTS&&M.png([q.m.pixels.slice()],q.m.width,1,process.env.SHOTS+'/'+name[0]+n+'.png');
  const P=()=>Array.from({length:13},(_,i)=>q.probe(i)),run=n=>q.run(n),tap=v=>{q.stick(v);run(6);q.stick(0);run(16);},until=(f,n,what)=>{for(let i=0;i<n&&!f();i+=10)run(10);assert.ok(f(),what+' '+P());},taken=()=>(q.probe(4)|q.probe(8)<<8|q.probe(12)<<16)>>>0;
  /* walk: try every direction for a moment, keep the one that brings him nearer */
- const go=(x,z)=>{const room=P()[0],far=()=>{const p=P();return Math.hypot(p[2]-x,p[3]-z);};for(let k=0;k<250&&P()[0]===room&&far()>=3;k++){let best=0,d=far();for(const j of [8,4,2,1,9,5,10,6]){const s=State.save(q.m,{roms:[rom]});q.stick(j);run(8);if(far()<d){d=far();best=j;}State.load(q.m,s,{roms:[rom]});}q.stick(best||[8,4,2,1][k&3]);run(12);}q.stick(0);run(30);assert.ok(far()<6,'he reached '+x+','+z+': '+P());};
+ const go=(x,z)=>{const room=P()[0],far=()=>{const p=P();return Math.hypot(p[2]-x,p[3]-z);};
+  if(!rom){/* a PC cannot be put back to an earlier moment here: every direction is tried for a moment and the best one is held while it helps */
+   let best=0;for(let k=0;k<300&&P()[0]===room&&far()>=3;k++){const d=far();if(best){q.stick(best);run(6);if(far()<d-.5)continue;}
+    const gain=[8,4,2,1,9,5,10,6].map(j=>{q.stick(0);run(2);const a=far();q.stick(j);run(5);return [a-far()+(j===best?-.5:0),j];}).sort((a,b)=>b[0]-a[0]);
+    best=gain[0][0]>.2?gain[0][1]:gain[k%3+1][1];q.stick(0);run(2);q.stick(best);run(gain[0][0]>.2?6:18);}
+   q.stick(0);run(30);assert.ok(far()<6,'he reached '+x+','+z+': '+P());return;}for(let k=0;k<250&&P()[0]===room&&far()>=3;k++){let best=0,d=far();for(const j of [8,4,2,1,9,5,10,6]){const s=State.save(q.m,{roms:[rom]});q.stick(j);run(8);if(far()<d){d=far();best=j;}State.load(q.m,s,{roms:[rom]});}q.stick(best||[8,4,2,1][k&3]);run(12);}q.stick(0);run(30);assert.ok(far()<6,'he reached '+x+','+z+': '+P());};
  const use=()=>{q.stick(128);run(8);q.stick(0);run(40);},door=room=>{tap(128);until(()=>q.probe(0)===room,600,'through the door');run(150);};
  until(()=>q.probe(6)===4,3000,'the language');tap(2);tap(128);assert.equal(q.probe(7),1,'Czech');assert.equal(q.probe(6),2,'the menu');tap(128);run(40);for(let i=0;i<6;i++){tap(128);run(20);}run(200);
  assert.deepEqual([P()[0],P()[6]],[0,0],'in the study');
@@ -28,7 +33,7 @@ test(name+': from the language to the true ending: the door, the dog, the chest,
  go(30,26);go(5,26);door(0);
  go(53,23);q.m.key(ENTER,true);run(8);q.m.key(ENTER,false);run(80);shot('letter3');tap(128);run(80);shot('opened');assert.ok(taken()&2048,'the third letter');
  /* the book of wrecks, the bedroom, the chest */
- go(53,30);go(70,37);tap(128);run(80);shot('book');tap(8);tap(8);run(30);shot('eleanor');q.m.key(ENTER,true);run(8);q.m.key(ENTER,false);run(80);assert.ok(taken()&4,'the book of wrecks');
+ go(53,30);go(rom?70:73,37); /* the clock stands a step to the left */ tap(128);run(80);shot('book');tap(8);tap(8);run(30);shot('eleanor');q.m.key(ENTER,true);run(8);q.m.key(ENTER,false);run(80);assert.ok(taken()&4,'the book of wrecks');
  go(72,29);door(1);go(5,37);door(3);shot('bedroom');
  go(15,37);tap(128);run(80);tap(128);run(80);assert.ok(taken()&1<<17,'letter IV');
  go(35,37);use();assert.ok(q.probe(5)&32,'salt and blood');

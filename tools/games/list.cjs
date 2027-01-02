@@ -16,6 +16,7 @@ module.exports={
  'shadow-xt':{title:'THE SHADOW CASE pro PC/XT s Dream G3P',src:G+'shadowxt',also:[G+'amiga',G+'dream/picture.cjs',G+'dream/font.cjs',G+'apple/start.s',G+'xt'],build:G+'shadowxt/build.cjs',out:['optional/g3p/G3P-ShadowCase-XT.js'],tests:['g3p-shadow-xt'],needs:['m68k']},
  shadows:{title:'SHADOWS, Case I, pro Amigu 500',src:G+'shadows',also:[G+'amiga'],build:G+'shadows/build.cjs',out:['optional/g3p/G3P-Shadows-Amiga.js'],tests:['g3p-shadows'],needs:['m68k']},
  'shadows-st':{title:'SHADOWS, Case I, pro Atari ST a STE',src:G+'shadows/st',also:[G+'shadows',G+'st',G+'amiga'],build:G+'shadows/st/build.cjs',out:['optional/g3p/G3P-Shadows-ST.js'],tests:['g3p-shadows'],needs:['m68k']},
+ 'shadows-xt':{title:'SHADOWS, Case I, pro PC/XT s Dream G3P',src:G+'shadows/xt',also:[G+'shadows',G+'amiga',G+'xt',G+'apple/start.s'],build:G+'shadows/xt/build.cjs',out:['optional/g3p/G3P-Shadows-XT.js'],tests:['g3p-shadows'],needs:['m68k']},
  stiny8:{title:'STINY (8 bitů)',src:G+'stiny8',also:[G+'amiga'],build:G+'stiny8/build.cjs',out:g('Stiny',...EIGHT),tests:['g3p-stiny8'],needs:['cc65','sdcc']},
  loading:{title:'LOADING GAMES, kazeta pro ZX',src:G+'loading',also:[G+'boxer8/loading.cjs'],build:G+'loading/intro.cjs',out:g('LoadingGames','ZX'),tests:['g3p-sub8'],needs:['sdcc']},
  g3p:{title:'demo G3P ULTRA (8 bitů)',src:'optional/g3p/demo',build:G+'build.cjs',out:g('Demo',...EIGHT),tests:['g3p-hosts'],needs:[]},

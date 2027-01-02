@@ -10,9 +10,9 @@ function palette(px){
  const p=[0,...c.map(q=>q.map(v=>Math.max(0,Math.min(15,Math.round(v/17)))).reduce((a,v)=>a<<4|v,0)).sort((a,b)=>{const l=v=>rgb12(v).reduce((x,y)=>x+y);return l(a)-l(b);}),...PALETTE,0];p[KEY]=0xfff;return p;
 }
 /* ordered dither between the two colours whose mixture is the nearest */
-function reduce(px,pal){
- const c=pal.map(rgb12),use=pal.map((_,i)=>i!==14&&i!==KEY),n=KEY,out=new Uint8Array(W*H),cache=new Map();
- for(let y=0;y<H;y++)for(let x=0;x<W;x++){const i=(y*W+x)*3,p=[px[i],px[i+1],px[i+2]].map(v=>v&252),k=p[0]<<16|p[1]<<8|p[2];let q=cache.get(k);if(!q){let e=1e12;q=[0,0,0];for(let a=0;a<n;a++)for(let b=a;b<n;b++){if(!use[a]||!use[b])continue;const spread=far(c[a],c[b]);if(b>a&&spread>26000)continue;for(let t=0;t<=(a===b?0:8);t++){const m=c[a].map((v,j)=>v+(c[b][j]-v)*t/8),d=far(p,m)+spread*.035*(t&&t<8?1:0);if(d<e){e=d;q=[a,b,t*2];}}}cache.set(k,q);}out[y*W+x]=BAYER[(y&3)*4+(x&3)]<q[2]?q[1]:q[0];}
+function reduce(px,pal,W_=W){
+ const c=pal.map(rgb12),use=pal.map((_,i)=>i!==14&&i!==KEY),n=KEY,out=new Uint8Array(W_*H),cache=new Map();
+ for(let y=0;y<H;y++)for(let x=0;x<W_;x++){const i=(y*W_+x)*3,p=[px[i],px[i+1],px[i+2]].map(v=>v&252),k=p[0]<<16|p[1]<<8|p[2];let q=cache.get(k);if(!q){let e=1e12;q=[0,0,0];for(let a=0;a<n;a++)for(let b=a;b<n;b++){if(!use[a]||!use[b])continue;const spread=far(c[a],c[b]);if(b>a&&spread>26000)continue;for(let t=0;t<=(a===b?0:8);t++){const m=c[a].map((v,j)=>v+(c[b][j]-v)*t/8),d=far(p,m)+spread*.035*(t&&t<8?1:0);if(d<e){e=d;q=[a,b,t*2];}}}cache.set(k,q);}out[y*W_+x]=BAYER[(y&3)*4+(x&3)]<q[2]?q[1]:q[0];}
  return out;
 }
 function soften(px,ids){ // the rest of the noise, edges stay
@@ -34,7 +34,7 @@ function rooms(file=path.join(__dirname,'rooms.bin.gz'),list=ROOMS){
  const raw=zlib.gunzipSync(fs.readFileSync(file)),size=W*H*4,out=[],views=list.flatMap(R=>R.cameras.map(c=>[R,c]));
  for(let n=0;n<raw.length/size;n++){const ids=raw.subarray(n*size+W*H*3,(n+1)*size),px=soften(raw.subarray(n*size,n*size+W*H*3),ids),pal=palette(px),pic=reduce(px,pal),masks=[];
   const [R,cam]=views[n];for(let id=1;id<=R.obstacles.length;id++){const m=covered(R,cam,id),on=(x,y)=>ids[y*W+x]===id&&m[y*W+x];for(const [x,y,r,e] of split(on,0,0,W-1,H-1,W,H,R.split)){const w=r-x+1,h=e-y+1;masks.push({id,x,y,w,h,p:Uint8Array.from({length:w*h},(_,i)=>{const X=x+i%w,Y=y+Math.floor(i/w);return on(X,Y)?pic[Y*W+X]:KEY;})});}}
-  out.push({pal,pic,masks});}
+  out.push({pal,pic,masks,px});}
  return out;
 }
 const pack4=(p,w)=>{const o=[],h=p.length/w;for(let y=0;y<h;y++)for(let x=0;x<w;x+=2)o.push(p[y*w+x]<<4|(x+1<w?p[y*w+x+1]:0));return o;};

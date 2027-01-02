@@ -1,6 +1,6 @@
 /* SHADOWS: the case itself, the same on every machine with a 68000: rooms, things, fights, puzzles, notebook, endings and menus. The machine's file
  * (game.c) brings the card, the screen, the sound, the sticks and these: panel_text(x,y,s,n,ink,big), page_text(the same, x in bytes of 40),
- * MIDDLE_Y(camera), MIDDLE_LOW, page_clear(), page_show(), page(), wipe(), say_at(), CLEAR_FIGHT_LINE(p,y), CLEAR_BARS(i), load_room(), PROBE. GPL-3.0-only. */
+ * MIDDLE_Y(camera), MIDDLE_LOW, CARD_X(x), page_clear(), page_show(), page(), wipe(), say_at(), CLEAR_FIGHT_LINE(p,y), CLEAR_BARS(i), load_room(), PROBE. GPL-3.0-only. */
 /* ---- the things */
 struct spot{u8 room;s16 x,y,z;s16 sx,sz;u8 name,say,item,door;s16 ex,ez,et;}; /* where to stand (sx,sz), where the thing is */
 #include "spots.h"
@@ -46,9 +46,12 @@ static void light(s16 x,s16 z){
  const s16 *l=lamps[room],*r=cam->r;s16 v[3],i,d;v[0]=(l[0]-x)>>8;v[1]=(l[1]+(8<<8))>>8;v[2]=(l[2]-z)>>8;d=root(mul(v[0],v[0])+mul(v[1],v[1])+mul(v[2],v[2]))+1;for(i=0;i<3;i++)v[i]=divs(mul(v[i],126),d);
  B(0x27);B(4);for(i=0;i<3;i++,r+=3){d=(mul(r[0],v[0])+mul(r[1],v[1])+mul(r[2],v[2]))>>14;B(d);}B(1);
 }
+#ifndef CARD_X
+#define CARD_X(x) (x)                        /* a card 160 across halves it */
+#endif
 static void shade(s16 x,s16 z,s16 wide){
  s16 t[3];to_camera(x,0,z,t);if(t[2]<700)return;
- {s16 w=divs(mul(200,wide<<8),t[2]),h=mul(divs(mul(200,8*256),t[2]),cam->r[7])>>14,px=160+divs(mul(200,t[0]),t[2]),py=MIDDLE_Y(cam0[room]+camera)+divs(mul(200,t[1]),t[2]);if(h<2)h=2;if(px>-60&&px<380&&w>0){B(10);B(10);B(42);W(px-(w>>1));W(py-(h>>1));W(w);W(h);B(KEY);}}
+ {s16 w=divs(mul(200,wide<<8),t[2]),h=mul(divs(mul(200,8*256),t[2]),cam->r[7])>>14,px=160+divs(mul(200,t[0]),t[2]),py=MIDDLE_Y(cam0[room]+camera)+divs(mul(200,t[1]),t[2]);if(h<2)h=2;if(px>-60&&px<380&&w>0){B(10);B(10);B(42);W(CARD_X(px-(w>>1)));W(py-(h>>1));W(CARD_X(w));W(h);B(KEY);}}
 }
 /* the place and the turn of a body, as the camera sees it */
 static u8 place(s16 x,s16 z,s16 turn){
