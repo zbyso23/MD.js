@@ -24,7 +24,7 @@
 ## Ostatní
 
 - Postupy a triky z her (kresba kódem, rozpočet MARIE, paměť, zvuk, testy) jsou v `docs/POSTUPY-A-TRIKY.md`. Nové tam připisovat.
-- Texty ve hrách anglicky, popisy na stránkách kolem nich česky.
+- Texty ve hrách anglicky, popisy na stránkách kolem nich česky. Výjimka: SHADOWS je dvojjazyčná (EN/CS bez diakritiky, jazyk se volí po nahrání a v hlavním menu).
 - Emulace čipsetu Amigy se nemění.
 
 ## Operátor má přednost

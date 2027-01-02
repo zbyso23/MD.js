@@ -1,7 +1,7 @@
 'use strict';
 /* node preview.cjs [samples] [folder]: the cameras of the rooms as traced and in the sixteen colours of the Amiga, one PNG sheet. GPL-3.0-only. */
 const fs=require('fs'),path=require('path'),zlib=require('zlib'),{Worker,isMainThread,workerData,parentPort}=require('worker_threads');
-const S=require('../amiga/scene.cjs'),P=require('../amiga/picture.cjs'),{ROOMS}=require('./scene.cjs'),{W,H}=S;
+const S=require('../amiga/scene.cjs'),P=require('../amiga/picture.cjs'),ROOMS=[require('./scene.cjs').LANTERN],{W,H}=S;
 if(!isMainThread){const q=S.render(ROOMS[0],ROOMS[0].cameras[workerData.n],workerData.spp),c=Buffer.alloc(W*H*3);
   for(let i=0;i<c.length;i++){const v=q.rgb[i]*1.45;c[i]=Math.round(255*Math.min(1,(v*v/(v+.06)/(1+v*.45)*1.06))**(1/2.2));} /* the same tone curve as STINY */
   parentPort.postMessage(c);return;}
