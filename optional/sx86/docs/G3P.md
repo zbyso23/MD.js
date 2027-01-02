@@ -68,3 +68,5 @@ Hodnoty jsou slova se znaménkem. `A0` první objekt, `A1` druhý, výsledek v `
 2.5D: `col.grid` vrhá 160 paprsků, podlaha jsou `SPAN`, stěny `COLUMN` s hloubkou, psi `SPRITE_SCALE`, mapka v overlayi.
 Pohyb jde podle počítadla 60 Hz, ve všech režimech je stejně rychlý. Obrázky za sekundu: COMPAT 15, STANDARD a TURBO 30
 (omezuje hodiny procesoru; kreslení G3P se zatím nepočítá do času).
+
+G3P MESH, further flags: 4 = the corners keep their z for the depth test (Sub-87), 8 = smooth shading about the screen line in word 27.

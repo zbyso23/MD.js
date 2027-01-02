@@ -58,30 +58,13 @@ static void part(u8 id,u16 at,const u8 *p,u16 n){u8 *d=COL8[id-A_COLUMNS]+at*2;u
 static void material(u8 id,u8 kind,u8 a,u8 b){matcol[id]=kind?mixes[now_][a&15][b&15]:ink_[a&15];}
 #define U(i) ((u16)(d[i]|d[(i)+1]<<8))
 #define S(i) ((s16)U(i))
-/* D.TRANSFORM of the card: n corners of 3 words through a matrix of 16.16 */
-static void transform(const s16 *v,const s32 *m,s16 *out,u16 n){
- register const s16 *a0 __asm__("a0")=v;register const s32 *a1 __asm__("a1")=m;register s16 *a2 __asm__("a2")=out;register u32 d0 __asm__("d0")=n;
- __asm__ volatile(".word 0xa004"::"a"(a0),"a"(a1),"a"(a2),"d"(d0):"memory");
-}
-/* a part of a model: transform on the card, cull, light by the normal, project, three points to the G3P */
-static void mesh_part(const s16 (*t)[13],u16 n){
- u16 i;s32 m[12],turn[12];
- for(i=0;i<12;i++){m[i]=(i&3)==3?(s32)view[i]<<16:(s32)view[i]<<8;turn[i]=(i&3)==3?0:m[i];}
+/* a part of a model: the card does all of it (G3P MESH) - matrix, cull, light by the normal, projection, depth */
+static void mesh_part(const u8 *t,u16 len){
+ s16 i,mid=SY(cy_)+divs(mul(view[7]>>0,480),view[11]);
  card(0x18);P(0,1);card(0x16);
  if(gpu_>1){P(0,1);P(1,255);P(2,1);card(0x14);}
- {s16 mid=SY(cy_)+divs(mul(view[7]>>0,480),view[11]);
- for(i=0;i<n;i++,t++){s16 c[9],r[3],px[3],py[3],k,l,shade;s32 q;
-  transform(*t,m,c,3);
-  for(k=0;k<3;k++){s16 w=c[k*3+2];if(w<1024)break;px[k]=cx_*2+divs((s32)c[k*3]<<9,w);py[k]=SY(cy_)+divs(mul(c[k*3+1],480),w);}
-  if(k<3)continue;
-  if(mul(px[1]-px[0],py[2]-py[0])-mul(px[2]-px[0],py[1]-py[0])<=0)continue;
-  transform(*t+10,turn,r,1);
-  q=mul(r[0],light_[0])+mul(r[1],light_[1])+mul(r[2],light_[2]);
-  shade=q<=0?1:1+(q>>11);if(shade>7)shade=7;
-  l=matcol[(((*t)[9]&0xf8)+shade)&255];
-  if(gpu_<2){for(k=0;k<3;k++){P(k*3,px[k]);P(k*3+1,py[k]);P(k*3+2,c[k*3+2]);}P(9,l);card(0x1b);}
-  else{for(k=0;k<3;k++){s16 q=170+(mid-py[k])*3;P(k*4,px[k]);P(k*4+1,py[k]);P(k*4+2,c[k*3+2]);P(k*4+3,q<56?56:q>255?255:q);}P(12,l);card(0x1c);}
- }}
+ P(0,(u32)t>>16);P(1,(u32)t);P(2,len);P(3,cx_*2);P(4,SY(cy_));P(5,512);P(6,480);P(7,1024);for(i=0;i<3;i++)P(8+i,light_[i]);P(11,1);
+ P(12,(u32)matcol>>16);P(13,(u32)matcol);P(14,gpu_>1?0x10d:4);for(i=0;i<12;i++)P(15+i,view[i]);P(27,mid);card(0x30);
  P(0,0);card(0x16);if(gpu_>1){P(0,0);P(1,255);P(2,0);card(0x14);}
 }
 /* the effects of the water, drawn over the far background: rays of light through the BlendCLUT, then WARP */
@@ -111,7 +94,7 @@ static void packet(void){
   break;}
  case 12:break;
  case 0x21:cx_=S(0);cy_=S(2);break;
- case 0x26:{u16 from=U(1),n=U(3);mesh_part(d[0]==A_KEEPER?mesh1+from/24:mesh+from/24,n/24);break;}
+ case 0x26:{u16 from=U(1),n=U(3);mesh_part((d[0]==A_KEEPER?mesh1:mesh)+from,n);break;}
  case 0x27:light_[0]=(s8)d[0];light_[1]=(s8)d[1];light_[2]=(s8)d[2];break;
  case 0x29:{s16 i;for(i=0;i<12;i++)view[i]=S(i*2);break;}
  case 15:card(0x2d);break;
@@ -136,7 +119,7 @@ void blank(void){static u16 last;u16 f=IO(6),n=f-last;u8 k=IO(8);last=f;if(n>4)n
  while(n--){tune();sixth+=5;if(sixth>=6){sixth-=6;ticks++;}}}
 static void finish(u8 flash){
  P(0,flash==2?0:0xffff);P(1,flash==2?170:flash?90:0);card(0x2b);
- {u16 f=IO(6);card(0x2d);while(IO(6)==f);}             /* the pictures change at the end of the frame of the card: draw only after that */
+ {static u16 shown;u16 f;while((u16)(IO(6)-shown)<1);f=IO(6);card(0x2d);while(IO(6)==f);shown=IO(6);}   /* every picture stays two frames: an even 30 a second */
 }
 /* the scene decides the sixteen colours: scene() of view.h loads nothing here, so watch the mission */
 static void colours(u8 n){s16 i;now_=n;for(i=0;i<16;i++)ink_[i]=inks[n][i];}

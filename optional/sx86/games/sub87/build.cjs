@@ -55,15 +55,16 @@ h+=arr('u16','palette_',palette.map(c=>(c[0]>>3)<<11|(c[1]>>2)<<5|c[2]>>3));
 const scene=n=>n?n-1:0;
 h+=arr2('u8','inks',16,table(SCENES,s=>table(16,i=>nearest(base(scene(s),i)))));
 h+=`static const u8 mixes[${SCENES}][16][16]={${table(SCENES,s=>'{'+table(16,a=>'{'+table(16,b=>nearest(base(scene(s),a).map((c,k)=>(c+base(scene(s),b)[k])>>1)))+'}')+'}')}};\n`;
-const tris=blob=>{const o=[];for(let i=0;i<blob.length;i+=24){const w=k=>(blob[i+2+k*2]|blob[i+3+k*2]<<8)<<16>>16,n=k=>blob[i+21+k]<<24>>24;o.push([...table(9,w),blob[i+20],n(0),n(1),n(2)]);}return o;};
-h+=arr2('s16','mesh',13,tris(D.blob))+arr2('s16','mesh1',13,tris(D.keepers[0]));
+/* the triangles stay as the packets they are (G3P MESH reads them); the material loses its low bits, the card adds the shade there */
+const recs=blob=>{const o=[...blob];for(let i=0;i<o.length;i+=24)o[i+20]&=0xf8;return o;};
+h+=arr('u8 __attribute__((aligned(4)))','mesh',recs(D.blob))+arr('u8 __attribute__((aligned(4)))','mesh1',recs(D.keepers[0]));
 /* ---- the program */
 const t=fs.mkdtempSync(os.tmpdir()+'/sx86sub87'),run=(...a)=>execFileSync(a[0],a.slice(1),{stdio:['ignore','pipe','inherit']}).toString();
 fs.writeFileSync(t+'/tables.h',h);
 run('m68k-linux-gnu-as','-m68000','-o',t+'/s.o',here('start.s'));
 run('m68k-linux-gnu-gcc','-m68000','-O2','-ffreestanding','-fno-pic','-fomit-frame-pointer','-fno-builtin','-fno-strict-aliasing','-fno-toplevel-reorder','-fno-tree-loop-distribute-patterns','-mstrict-align','-fno-store-merging','-w','-Werror=implicit-function-declaration','-I',t,'-I',__dirname,'-c',here('sx86.c'),'-o',t+'/c.o');
 run('m68k-linux-gnu-ld','--no-warnings','--no-undefined','-z','noexecstack','-T',here('l.ld'),'-o',t+'/e',t+'/s.o',t+'/c.o');run('m68k-linux-gnu-objcopy','-O','binary','-j','.text',t+'/e',t+'/b');
-const code=fs.readFileSync(t+'/b'),end=parseInt(/(\w+) \w bss_to/.exec(run('m68k-linux-gnu-nm','-n',t+'/e'))[1],16);fs.rmSync(t,{recursive:true});
+const code=fs.readFileSync(t+'/b'),end=parseInt(/(\w+) \w bss_to/.exec(run('m68k-linux-gnu-nm','-n',t+'/e'))[1],16);if(process.env.SYMBOLS)fs.writeFileSync(process.env.SYMBOLS,run('m68k-linux-gnu-nm','-n',t+'/e'));fs.rmSync(t,{recursive:true});
 if(end>0x7e000)throw new Error('the program ends at '+end.toString(16));
 fs.mkdirSync(here('dist'),{recursive:true});fs.writeFileSync(here('dist/sub87.bin'),code);fs.writeFileSync(here('dist/sub87.rom'),rom);
 console.log('program',code.length,'ends',end.toString(16),'rom',rom.length,'colours',palette.length);

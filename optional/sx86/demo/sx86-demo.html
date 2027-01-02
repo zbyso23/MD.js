@@ -1673,7 +1673,8 @@ class G3P{
    /* fog: the farther the face, the lower its level in the fog's bank; 255 is clear */
    let fog=255;if(p[14]&2){const z=(cam[0][2]+cam[1][2]+cam[2][2])/768,a=p[27],b=p[28];if(z>a)fog=Math.max(p[29]|0,255-(255-(p[29]|0))*(z-a)/(b-a)|0);}
    const shaded=fog===255&&smooth&&op===0x28;if(shaded)this.bank=p[14]>>8&15;else if(fog<255)this.bank=p[14]>>12&15;
-   for(let i=1;i+1<pt.length;i++){const v=[pt[0],pt[i],pt[i+1]].map(([x,y])=>({x,y,z:0,u:0,v:0,l:shaded?Math.max(80,Math.min(255,200+(mid-y)*5)):fog<255?fog:this.level}));this.triangle(v,colour);}
+   /* flag 4: the corners keep their distance for the depth test; flag 8: smooth shading about the screen line in word 27 */
+   for(let i=1;i+1<pt.length;i++){const v=[0,i,i+1].map(k=>{const [x,y]=pt[k];return {x,y,z:p[14]&4?Math.max(0,Math.min(65535,q[k][2]|0)):0,u:0,v:0,l:shaded?(p[14]&8?Math.max(56,Math.min(255,170+(s(27)-y)*3)):Math.max(80,Math.min(255,200+(mid-y)*5))):fog<255?fog:this.level};});this.triangle(v,colour);}
    this.bank=bank;
   }
   card.cpu.cycles+=16+faces*24;card.tris+=faces;
