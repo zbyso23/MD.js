@@ -24,16 +24,17 @@ function cardC(file){
 }
 /* a game file of the card: "SXDR", length of the program, length of the content for Game ROM (little-endian), 4 bytes free */
 function drm(p){const h=Buffer.alloc(16);h.write('SXDR');h.writeUInt32LE(p.image.length,4);h.writeUInt32LE(p.rom.length,8);return Buffer.concat([h,Buffer.from(p.image),Buffer.from(p.rom)]);}
-const README='SuperXT DREAM Game Disk\r\n\r\nType D: and then the name of a game: KARPATY, BOXER, SERPENT, SUB87, DUNGEON, ROAD, SOUND or DEMO.\r\nEsc comes back to DOS, Ctrl+1 2 3 choose the clock.\r\n';
+const README='SuperXT DREAM Game Disk\r\n\r\nType D: and then the name of a game: KARPATY, KARPATY2, BOXER, SERPENT, SUB87, DUNGEON, ROAD, SOUND or DEMO.\r\nEsc comes back to DOS, Ctrl+1 2 3 choose the clock.\r\n';
 function games(){
  const files={'README.TXT':Buffer.from(README),'DREAM.COM':Buffer.from(assemble16(read('dream.asm')).image)};
- for(const [name,make] of [['DEMO',program],['ROAD',race],['SOUND',sound],['DUNGEON',dungeon],['SUB87',sub87],['BOXER',boxer],['SERPENT',serpent],['KARPATY',karpaty]]){files[name+'.DRM']=drm(make());files[name+'.BAT']=Buffer.from('@DREAM '+name+'\r\n');}
+ for(const [name,make] of [['DEMO',program],['ROAD',race],['SOUND',sound],['DUNGEON',dungeon],['SUB87',sub87],['BOXER',boxer],['SERPENT',serpent],['KARPATY',karpaty],['KARPATY2',karpaty2]]){files[name+'.DRM']=drm(make());files[name+'.BAT']=Buffer.from('@DREAM '+name+'\r\n');}
  return files;
 }
 function sub87(){const d=f=>fs.readFileSync(p('../games/sub87/dist/'+f));return {image:d('sub87.bin'),rom:d('sub87.rom')};}   /* built by games/sub87/build.cjs */
 function boxer(){return {image:fs.readFileSync(p('../games/boxer/dist/boxer.bin')),rom:Buffer.alloc(0)};}   /* built by games/boxer/build.cjs */
 function serpent(){return {image:fs.readFileSync(p('../games/serpentine/dist/serpentine.bin')),rom:Buffer.alloc(0)};}   /* built by games/serpentine/build.cjs */
 function karpaty(){const d=f=>fs.readFileSync(p('../games/karpaty/dist/'+f));return {image:d('karpaty.bin'),rom:d('karpaty.rom')};}   /* built by games/karpaty/build.cjs */
+function karpaty2(){const d=f=>fs.readFileSync(p('../games/karpaty-hra/dist/'+f));return {image:d('karpaty.bin'),rom:d('karpaty.rom')};}   /* the full game in the making: games/karpaty-hra/build.cjs */
 /* the template of a page is filled first, the libraries go in last: names such as HOST occur in their text too */
 const LIBS=['development/isa.js','emu/disks.js','emu/ems.js','emu/packed.js','emu/sx86-core.js','emu/m68k-core.js','emu/pokey.js','emu/sid.js','emu/opl2.js','emu/dma.js','emu/dcc.js','emu/video.js','emu/g3p.js','emu/card.js','emu/bios.js','emu/machine.js'];
 const b64=a=>Buffer.from(a).toString('base64');
