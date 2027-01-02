@@ -130,3 +130,8 @@ SERPENTINE DELUXE vznikla z verze pro 7800 tak, že přibyl jen soubor stroje (`
 - EGA 320×200×16 jsou čtyři roviny po 8000 bajtech. Karta je posílá za sebou, 8088 mezi nimi mění map mask (port 3C5h) a DMA programuje po 8000. Kreslí se do skryté stránky (A200h) a po čtvrté rovině se přehodí start address, jinak by byly vidět barevné třásně.
 - Barvy obou jsou pevné RGBI: `xt/disk.cjs` ke každé barvě hry najde dvojici, jejíž šachovnice je nejblíž, s pokutou za příliš rozdílné barvy.
 - Tandy se pozná podle ROM: F000:FFFE = FFh a F000:C000 = 21h. EGA odpoví na INT 10h AH=12h BL=10h (BL se změní).
+
+## Stíny na PC/XT
+
+- Složené ze dvou hotových verzí: obraz 160 bodů s paletou pro každou kameru z Atari 7800 (`dream/picture.cjs`), anglické texty a zvuk z Apple II.
+- `PAL(c)` je číslo kamery; zavaděč podle něj přepne sadu barev. VGA dostane barvy 7800 beze změny, CGA, Hercules, Tandy a EGA počítají ze zesvětlených (`fixed`), jinak by tmavé pokoje splynuly s černou.
