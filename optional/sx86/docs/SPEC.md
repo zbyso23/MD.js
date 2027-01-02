@@ -2636,6 +2636,7 @@ Volací konvence je stejná jako v 36.3.
 | 07h | CARD_STOP       | Zastavení M68000-D                     |
 | 08h | CARD_SUBMIT     | Předání Command Listu (doorbell)       |
 | 09h | CARD_WAIT       | Čekání na fence                        |
+| 0Ah | CARD_LOAD_PART  | Kus dat do Fast RAM nebo Game ROM      |
 
 U CARD_MAP nese BX číslo banky a prostoru, ne identifikátor požadavku.
 

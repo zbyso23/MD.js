@@ -32,12 +32,15 @@ class Machine{
   const r=this.cpu.r,card=this.card,done=ax=>{r[0]=ax;};
   switch(r[0]>>8){
    case 0x00:return done(1);                                 /* CARD_DETECT */
-   case 0x02:card.running=false;return done(0);              /* CARD_RESET */
+   case 0x02:{const fresh=new Card(null,new Uint8Array(0));fresh.host=card.host;fresh.mode=fresh.nextMode=card.mode;this.card=fresh;return done(0);} /* CARD_RESET: the whole card */
    case 0x03:return done(card.running?1:0);                  /* CARD_GET_STATUS */
    case 0x05:{const a=(this.cpu.s[0]*16+r[6])&0xfffff,n=this.mem[a]|this.mem[a+1]<<8|this.mem[a+2]<<16;if(n>card.ram.length||a+4+n>this.mem.length)return done(0xffff);card.ram.set(this.mem.subarray(a+4,a+4+n),0);return done(0);} /* CARD_LOAD, ES:SI = length (4 bytes) and image */
    case 0x06:card.start();return done(0);                    /* CARD_START */
    case 0x07:card.running=false;return done(0);              /* CARD_STOP */
    case 0x08:card.keys=r[3];return done(0);                  /* CARD_SUBMIT: BX = the keys */
+   case 0x0a:{ /* CARD_LOAD_PART: DS:SI data, CX bytes, DI:BX address in Fast RAM or, from 200000h, Game ROM */
+    const from=this.cpu.s[3]*16+r[6],n=r[1],at=r[7]*65536+r[3],space=at>=0x200000?card.rom:card.ram,o=at>=0x200000?at-0x200000:at;
+    if(o+n>space.length||from+n>this.mem.length)return done(0xffff);space.set(this.mem.subarray(from,from+n),o);this.cpu.cycles+=n/2|0;return done(0);}
    default:return done(0xffff);
   }
  }

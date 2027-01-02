@@ -2,6 +2,7 @@
 <html lang="cs"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>SuperXT DREAM FreeDOS</title>
 <style>body{margin:0;background:#0b0d12;color:#cfd6e4;font:14px/1.5 monospace;text-align:center}canvas{width:100%;max-width:1280px;display:block;margin:0 auto;background:#000}input{font:inherit;width:min(90%,600px);background:#1c2230;color:#cfd6e4;border:1px solid #3a4458;border-radius:4px;padding:8px;margin:8px}</style></head><body>
 <canvas id="c" width="720" height="400"></canvas>
+<div id="pad" hidden><button data-h="8">◀</button><button data-h="32">Vpřed</button><button data-h="16">▶</button><button data-h="1">Mezera</button><button>Esc</button></div>
 <input id="t" placeholder="Klikni sem a piš (DIR, MEM, DEBUG …)" autocomplete="off" autocapitalize="off" spellcheck="false">
 <p id="i"></p>
 <p><button id="r">Obnovit tovární disky</button></p>
@@ -10,14 +11,18 @@
 </script><script>
 'use strict';
 /* the hard disk C: and the Game Disk D: keep what is written: the changed 4 KiB blocks go to the browser's storage */
-const disks={hard:SX86Disks.hardDisk(),game:SX86Disks.gameDisk()};
+const bytes=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
+const factory=SX86Disks.gameDisk(Object.fromEntries(Object.entries(GAMES).map(([n,f])=>[n,bytes(f)])));
+const disks={hard:SX86Disks.hardDisk(),game:factory.slice()};
+/* changed blocks of D: belong to one factory image: after a rebuild of the games the old ones are not used */
+let sum=0;for(const b of factory)sum=sum*31+b|0;const stored={hard:'hard',game:'game'+(sum>>>0).toString(36)};
 const idb=(mode,run)=>new Promise((ok,no)=>{const open=indexedDB.open('sx86-disks',1);open.onupgradeneeded=()=>open.result.createObjectStore('blocks');open.onerror=()=>no(open.error);
  open.onsuccess=()=>{const t=open.result.transaction('blocks',mode),result=run(t.objectStore('blocks'));t.oncomplete=()=>{open.result.close();ok(result);};t.onerror=()=>no(t.error);};});
 async function restore(){try{const found=await idb('readonly',s=>{const out={keys:s.getAllKeys(),values:s.getAll()};return out;});
- found.keys.result.forEach((key,i)=>{const [name,at]=key.split(':');disks[name].set(found.values.result[i],+at);});}catch(e){}}
+ found.keys.result.forEach((key,i)=>{const [label,at]=key.split(':'),name=Object.keys(stored).find(n=>stored[n]===label);if(name)disks[name].set(found.values.result[i],+at);});}catch(e){}}
 const shadow={};
 async function save(){const changed=[];for(const name in disks){const now=new Uint32Array(disks[name].buffer),old=new Uint32Array(shadow[name].buffer);
-  for(let i=0;i<now.length;i+=1024){let k=i;while(k<i+1024&&now[k]===old[k])k++;if(k<i+1024&&k<now.length){changed.push([name+':'+i*4,disks[name].slice(i*4,i*4+4096)]);old.set(now.subarray(i,i+1024),i);}}}
+  for(let i=0;i<now.length;i+=1024){let k=i;while(k<i+1024&&now[k]===old[k])k++;if(k<i+1024&&k<now.length){changed.push([stored[name]+':'+i*4,disks[name].slice(i*4,i*4+4096)]);old.set(now.subarray(i,i+1024),i);}}}
  if(changed.length)try{await idb('readwrite',s=>{for(const [k,v] of changed)s.put(v,k);});}catch(e){}}
 document.getElementById('r').onclick=async()=>{if(!confirm('Smazat všechno zapsané na C: a D:?'))return;try{await idb('readwrite',s=>{s.clear();});}catch(e){}location.reload();};
 let machine=null;
@@ -31,6 +36,23 @@ const NAMED={Enter:[28,13],Backspace:[14,8],Tab:[15,9],Escape:[1,27],ArrowUp:[72
 const type=ch=>{if(!machine)return;const a=ch.charCodeAt(0);if(a<127)machine.bios.key(SCAN[ch.toLowerCase()]||0,a);};
 field.addEventListener('keydown',e=>{if(!machine)return;const n=NAMED[e.key];if(n){machine.bios.key(n[0],n[1]);e.preventDefault();return;}if(e.ctrlKey&&e.key.length===1){const a=e.key.toLowerCase().charCodeAt(0)-96;if(a>0&&a<27){machine.bios.key(SCAN[e.key.toLowerCase()],a);e.preventDefault();}}});
 field.addEventListener('input',()=>{for(const c of field.value)type(c);field.value='';});
+/* while a game runs on the card the screen shows its picture; keys are held bits on port 60h */
+const HELD={Space:1,KeyM:2,KeyO:4,ArrowLeft:8,ArrowRight:16,ArrowUp:32,Digit4:8,Digit5:16,Digit6:32,Digit7:64,Digit8:128};
+const picture=g.createImageData(640,360),pixels=new Uint32Array(picture.data.buffer),pad=document.getElementById('pad');
+let playing=false,audio=null,when=0;const L=new Float32Array(800),R=new Float32Array(800);
+const unlock=()=>{if(!audio){audio=new AudioContext({sampleRate:48000});}audio.resume();};addEventListener('keydown',unlock);addEventListener('pointerdown',unlock);
+addEventListener('keydown',e=>{if(!playing)return;const m=['Digit1','Digit2','Digit3'].indexOf(e.code);if(m>=0)machine.wantMode=m;if(HELD[e.code])machine.keys|=HELD[e.code];if(e.key==='Escape')machine.bios.key(1,27);e.preventDefault();e.stopPropagation();},true);
+addEventListener('keyup',e=>{if(HELD[e.code])machine.keys&=~HELD[e.code];},true);
+for(const b of pad.children){const k=+b.dataset.h;if(!k){b.onclick=()=>machine.bios.key(1,27);continue;}b.style.touchAction='none';b.onpointerdown=()=>machine.keys|=k;b.onpointerup=b.onpointerleave=b.onpointercancel=()=>machine.keys&=~k;}
+function sound(){
+ machine.audio(L,R);if(!audio||audio.state!=='running')return;
+ const b=audio.createBuffer(2,800,48000);b.copyToChannel(L,0);b.copyToChannel(R,1);const s=audio.createBufferSource();s.buffer=b;s.connect(audio.destination);if(when<audio.currentTime||when>audio.currentTime+.2)when=audio.currentTime+.05;s.start(when);when+=800/48000;
+}
+function show(){
+ if(machine.card.running!==playing){playing=!playing;g.canvas.width=playing?640:720;g.canvas.height=playing?360:400;pad.hidden=!playing;machine.keys=0;machine.wantMode=255;}
+ if(playing){pixels.set(machine.card.pixels);g.putImageData(picture,0,0);}
+ return playing;
+}
 function draw(blink){
  const mem=machine.mem,cur=mem[0x451]*80+mem[0x450];g.font='15px monospace';g.textBaseline='top';
  for(let i=0;i<2000;i++){const x=i%80*9,y=(i/80|0)*16,c=mem[0xb8000+i*2],a=mem[0xb8000+i*2+1];g.fillStyle=COLOURS[a>>4&7];g.fillRect(x,y,9,16);
@@ -38,8 +60,8 @@ function draw(blink){
   if(i===cur&&blink){g.fillStyle='#aaa';g.fillRect(x,y+13,9,2);}}
 }
 let last=0,acc=0,n=0;
-(function loop(now){acc+=Math.min(100,(now||0)-(last||now||0));last=now||0;let k=0;while(acc>=1000/60&&k<4){machine.frame();acc-=1000/60;k++;n++;}if(k===4)acc=0;draw(n>>4&1);requestAnimationFrame(loop);})();
-info.textContent='SX86 33 MHz, FreeDOS z diskety 720K, C: pevný disk, D: Game Disk, 4 MiB EMS';
+(function loop(now){acc+=Math.min(100,(now||0)-(last||now||0));last=now||0;let k=0;while(acc>=1000/60&&k<4){machine.frame();if(machine.card.running)sound();acc-=1000/60;k++;n++;}if(k===4)acc=0;if(!show())draw(n>>4&1);requestAnimationFrame(loop);})();
+info.textContent='SX86 33 MHz, FreeDOS z diskety 720K, C: pevný disk, D: Game Disk, 4 MiB EMS. Hry: D: a pak DUNGEON, ROAD, SOUND nebo DEMO; Esc zpět, 1 2 3 takt';
 document.addEventListener('visibilitychange',save);
 })();
 </script></body></html>

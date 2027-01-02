@@ -1,7 +1,7 @@
 'use strict';
 /* node build.cjs: data.s from models.cjs, assembles demo.s, packs everything into sx86-demo.html. GPL-3.0-only. */
 const fs=require('fs'),path=require('path'),p=f=>path.join(__dirname,f),read=f=>fs.readFileSync(p(f),'utf8');
-const {assemble}=require('../development/asm68k.js'),models=require('./models.cjs'),cc=require('../development/cc86.js'),{STEP,ADJUST}=require('../emu/card.js');
+const {assemble}=require('../development/asm68k.js'),models=require('./models.cjs'),cc=require('../development/cc86.js'),{STEP,ADJUST}=require('../emu/card.js'),{assemble:assemble16}=require('../development/asm.js');
 /* explosion: noise with a low rumble, 11025 Hz, IMA ADPCM */
 function explosion(n){
  const out=new Uint8Array(n>>1);let pred=0,index=0,seed=1,low=0;
@@ -22,6 +22,14 @@ function cardC(file){
  long(0,0x40000);long(4,0x1000);long(0x70,0x400);long(0x78,0x400);image.set([0x4e,0x73],0x400);image.set(built.image,0x1000);
  return {host:cc.compile(read('host.c')).image,image,rom:new Uint8Array(0)};
 }
+/* a game file of the card: "SXDR", length of the program, length of the content for Game ROM (little-endian), 4 bytes free */
+function drm(p){const h=Buffer.alloc(16);h.write('SXDR');h.writeUInt32LE(p.image.length,4);h.writeUInt32LE(p.rom.length,8);return Buffer.concat([h,Buffer.from(p.image),Buffer.from(p.rom)]);}
+const README='SuperXT DREAM Game Disk\r\n\r\nType D: and then the name of a game: DEMO, ROAD, SOUND or DUNGEON.\r\nEsc comes back to DOS, 1 2 3 choose the clock.\r\n';
+function games(){
+ const files={'README.TXT':Buffer.from(README),'DREAM.COM':Buffer.from(assemble16(read('dream.asm')).image)};
+ for(const [name,make] of [['DEMO',program],['ROAD',race],['SOUND',sound],['DUNGEON',dungeon]]){files[name+'.DRM']=drm(make());files[name+'.BAT']=Buffer.from('@DREAM '+name+'\r\n');}
+ return files;
+}
 /* the template of a page is filled first, the libraries go in last: names such as HOST occur in their text too */
 const LIBS=['development/isa.js','emu/disks.js','emu/ems.js','emu/packed.js','emu/sx86-core.js','emu/m68k-core.js','emu/pokey.js','emu/sid.js','emu/opl2.js','emu/dma.js','emu/dcc.js','emu/video.js','emu/g3p.js','emu/card.js','emu/bios.js','emu/machine.js'];
 const b64=a=>Buffer.from(a).toString('base64');
@@ -35,9 +43,9 @@ function pages(){
   'sx86-race.html':page('page.html',cardParts(race()),controls('road','<button data-h="8">◀</button><button data-h="32">Plyn</button><button data-h="16">▶</button><button data-k="2">Mono</button>','{KeyM:2,ArrowLeft:8,ArrowRight:16,ArrowUp:32}',hold)),
   'sx86-sound.html':page('page.html',cardParts(sound()),controls('sound',chips,'{Digit4:8,Digit5:16,Digit6:32,Digit7:64,Digit8:128}')),
   'sx86-dungeon.html':page('page.html',cardParts(dungeon()),controls('dungeon','<button data-h="8">◀</button><button data-h="32">Vpřed</button><button data-h="16">▶</button>','{ArrowLeft:8,ArrowRight:16,ArrowUp:32}',hold)),
-  'sx86-dos.html':page('dos-page.html',{DISK:b64(fs.readFileSync(p('../disks/freedos-720k.img')))})};
+  'sx86-dos.html':page('dos-page.html',{DISK:b64(fs.readFileSync(p('../disks/freedos-720k.img'))),GAMES:JSON.stringify(Object.fromEntries(Object.entries(games()).map(([n,f])=>[n,b64(f)])))})};
 }
 if(require.main===module){
  for(const [file,html] of Object.entries(pages())){fs.writeFileSync(p(file),html);console.log(file,html.length);}
 }
-module.exports={program,race,sound,dungeon,pages};
+module.exports={program,race,sound,dungeon,games,drm,pages};

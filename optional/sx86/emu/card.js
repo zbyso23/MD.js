@@ -58,7 +58,7 @@ class Card{
   const d=this.disk(a);return d?d[a-0x400000]<<8|d[a-0x3fffff]:0xffff;
  }
  write8(a,v){if(a<0x100000)this.ram[a]=v;else if(this.clut(a))this.clut(a)[a&0xffff]=v;else if(a>=0x1d0000&&a<0x1d2000)this.video.oam[a-0x1d0000]=v;else if(a>=IO)this.out(a-IO&~1,v);else{const d=this.disk(a);if(d)d[a-0x400000]=v;}}
- write16(a,v){if(a<0x100000){this.ram[a]=v>>8;this.ram[a+1]=v;}else if(this.clut(a)){this.clut(a)[a&0xffff]=v>>8;this.clut(a)[(a+1)&0xffff]=v;}else if(a>=0x1d0000&&a<0x1d2000){this.video.oam[a-0x1d0000]=v>>8;this.video.oam[a-0x1cffff]=v;}else if(a>=IO)this.out(a-IO,v);}
+ write16(a,v){if(a<0x100000){this.ram[a]=v>>8;this.ram[a+1]=v;}else if(this.clut(a)){this.clut(a)[a&0xffff]=v>>8;this.clut(a)[(a+1)&0xffff]=v;}else if(a>=0x1d0000&&a<0x1d2000){this.video.oam[a-0x1d0000]=v>>8;this.video.oam[a-0x1cffff]=v;}else if(a>=IO)this.out(a-IO,v);else{const d=this.disk(a);if(d){d[a-0x400000]=v>>8;d[a-0x3fffff]=v;}}}
  out(r,v){
   if(r>=0x500&&r<0x600){this.dma.out8(r,v&255);this.dma.out8(r+1,v>>8);} /* registers are little-endian words on both sides */
   else if(r>=0x600&&r<0x620){this.dcc.out8(r,v&255);this.dcc.out8(r+1,v>>8);}
@@ -77,7 +77,7 @@ class Card{
   else if(r===0x140)this.opl.address(v);else if(r===0x142)this.opl.write(v,this.seconds());
   else if(r>=0x200&&r<0x240){this.used|=8;this.sid.write((r-0x200)>>1,v&255);}
   else if(r>=0x240&&r<0x280){this.used|=16;this.sid2.write((r-0x240)>>1,v&255);}
-  else if(r>=0x700&&r<0x70a){const m=this.mix[(r-0x700)>>1];m.vol=v>>8&255;m.pan=v&255;}else{const d=this.disk(a);if(d){d[a-0x400000]=v>>8;d[a-0x3fffff]=v;}}
+  else if(r>=0x700&&r<0x70a){const m=this.mix[(r-0x700)>>1];m.vol=v>>8&255;m.pan=v&255;}
  }
  seconds(){return this.cpu.cycles/(MODES[this.mode].mhz*1e6);}
  w(i){return this.port[i>>1];}
