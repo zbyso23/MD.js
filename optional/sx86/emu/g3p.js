@@ -94,7 +94,8 @@ class G3P{
  }
  /* MESH: the geometry is done by the card. A run of records [op][length][3 corners x,y,z as 8.8, low byte first][material], op 28h with a normal
   * of three signed bytes behind it (such a face is culled and lit: 8 shades from the material on). Parameters: L address, bytes, centre x, y,
-  * focal x, y, near, light x, y, z, ambient 0-7, L table of material -> colour, flags (1 = smooth shading by screen height, bits 8-11 the LightCLUT bank of it), 12 words of matrix 8.8. */
+  * focal x, y, near, light x, y, z, ambient 0-7, L table of material -> colour, flags (1 = smooth shading by screen height, bits 8-11 the LightCLUT bank of it;
+  * 2 = fog, bits 12-15 its bank, then words 27-29: the metres where it begins and is full, the lowest level), 12 words of matrix 8.8. */
  mesh(p){
   const card=this.card,m=card.ram,s=i=>signed(p[i]),long=i=>p[i]*65536+p[i+1],at=long(0),len=p[2],cx=s(3),cy=s(4),fx=p[5],fy=p[6],near=p[7]||1,L=[s(8),s(9),s(10)],amb=p[11],table=long(12),smooth=p[14]&1,M=Array.from({length:12},(_,i)=>s(15+i));
   const byte=a=>m[a&0xfffff],word=a=>(byte(a)|byte(a+1)<<8)<<16>>16,char=a=>byte(a)<<24>>24,clamp=v=>v<-12000?-12000:v>12000?12000:v;let faces=0;
@@ -107,8 +108,11 @@ class G3P{
    let mat=byte(d+18);
    if(op===0x28){let area=0;for(let i=0;i<pt.length;i++){const u=pt[i],v=pt[(i+1)%pt.length];area+=u[0]*v[1]-v[0]*u[1];}if(area<=0)continue;
     const nx=char(d+19),ny=char(d+20),nz=char(d+21);let lit=0;for(let r=0;r<3;r++)lit+=((M[r*4]*nx+M[r*4+1]*ny+M[r*4+2]*nz)>>8)*L[r];mat+=Math.min(7,(lit>0?lit>>11:0)+amb);}
-   const colour=m[(table+mat)&0xfffff],mid=(pt[0][1]+pt[1][1]+pt[2][1])/3,shaded=smooth&&op===0x28,bank=this.bank;if(shaded)this.bank=p[14]>>8&15;
-   for(let i=1;i+1<pt.length;i++){const v=[pt[0],pt[i],pt[i+1]].map(([x,y])=>({x,y,z:0,u:0,v:0,l:shaded?Math.max(80,Math.min(255,200+(mid-y)*5)):this.level}));this.triangle(v,colour);}
+   const colour=m[(table+mat)&0xfffff],mid=(pt[0][1]+pt[1][1]+pt[2][1])/3,bank=this.bank;
+   /* fog: the farther the face, the lower its level in the fog's bank; 255 is clear */
+   let fog=255;if(p[14]&2){const z=(cam[0][2]+cam[1][2]+cam[2][2])/768,a=p[27],b=p[28];if(z>a)fog=Math.max(p[29]|0,255-(255-(p[29]|0))*(z-a)/(b-a)|0);}
+   const shaded=fog===255&&smooth&&op===0x28;if(shaded)this.bank=p[14]>>8&15;else if(fog<255)this.bank=p[14]>>12&15;
+   for(let i=1;i+1<pt.length;i++){const v=[pt[0],pt[i],pt[i+1]].map(([x,y])=>({x,y,z:0,u:0,v:0,l:shaded?Math.max(80,Math.min(255,200+(mid-y)*5)):fog<255?fog:this.level}));this.triangle(v,colour);}
    this.bank=bank;
   }
   card.cpu.cycles+=16+faces*24;card.tris+=faces;

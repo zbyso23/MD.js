@@ -30,6 +30,16 @@ přes `D.MATMUL`, písmo přes `BLIT`. Sestavení: `node games/boxer/build.cjs`,
 Šipky pohyb, mezerník úder (s šipkami různé údery), `M` kryt, `W` nebo `O` kamera. V menu GPU: LOW ploché trojúhelníky, MED navíc reflektory
 (míchání přes BlendCLUT), HIGH navíc plynulé stínování těl přes LightCLUT. Rozlišení se nemění.
 
+## Serpentine Deluxe, demo (`games/serpentine/`)
+
+Rozsah jako demo na ostatních strojích: jedno auto v garáži, tři tvary v editoru, bez náhodné trati. Závod, stavba trati a menu jsou ze hry
+(`games/G3P-Deluxe-ST-Demo`), `sx86.c` je vrstva pro sx86: 640×360, 256 barev, geometrie v kartě (`MESH`), motor na SIDu, hudba na POKEY,
+rány a hlasy na DACu. Sestavení: `node games/serpentine/build.cjs`, potom `node demo/build.cjs`.
+
+Šipka nahoru nebo mezerník plyn, dolů nebo `M` brzda, do stran volant. V menu GPU: LOW ploché trojúhelníky, MED navíc mlha do dálky
+(LightCLUT s ditheringem) a čáry rychlosti, HIGH navíc plynulé stínování, záře slunce (BlendCLUT) a tetelení horka (`WARP`).
+Rozlišení se nemění.
+
 ## Race Sub-87 (`games/sub87/`)
 
 Demo se dvěma misemi. Pravidla (`game.h`, `race.h`, `maps.h` z `maps.cjs`) jsou hra z ostatních strojů, `view.h` je její obraz,
