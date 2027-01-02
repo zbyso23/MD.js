@@ -17,4 +17,4 @@ Zatím chybí: boot z pevného disku, INT 13h rozšíření, ochrana proti zápi
 ## EMS (`emu/ems.js`)
 
 4 MiB, 256 stránek po 16 KiB, okna `E0000h–EFFFFh`. Porty `0290h–0293h` stránka okna, `0294h` zapnutá okna.
-INT 67h: funkce 40h–48h, 4Bh, 4Ch z LIM EMS 4.0. Kód se z okna spouštět nedá, data ano.
+INT 67h: funkce 40h–48h, 4Bh, 4Ch z LIM EMS 4.0. Z okna jde číst data i spouštět kód.
