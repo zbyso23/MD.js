@@ -9,24 +9,24 @@
 </script><script>
 'use strict';
 const bytes=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
-const card=new SX86Card.Card(bytes('PROGRAM'),bytes('ROMDATA'));
+const machine=new SX86Machine.Machine(bytes('HOST'),bytes('PROGRAM'),bytes('ROMDATA')),card=machine.card;
 const canvas=document.getElementById('c'),g=canvas.getContext('2d'),img=g.createImageData(640,360),px=new Uint32Array(img.data.buffer),info=document.getElementById('i');
 let audio=null,when=0,last=0,acc=0,shown=0,since=0,busy=0;
 document.getElementById('s').onclick=()=>{if(!audio){audio=new AudioContext({sampleRate:48000});when=0;}audio.resume();};
 const bit={Space:1,KeyM:2,KeyO:4};
-addEventListener('keydown',e=>{if(bit[e.code]){card.keys|=bit[e.code];e.preventDefault();}const m=['Digit1','Digit2','Digit3'].indexOf(e.code);if(m>=0)card.nextMode=m;});
-addEventListener('keyup',e=>{if(bit[e.code])card.keys&=~bit[e.code];});
-for(const b of document.querySelectorAll('[data-m]'))b.onclick=()=>card.nextMode=+b.dataset.m;
-for(const b of document.querySelectorAll('[data-k]'))b.onclick=()=>{card.keys|=+b.dataset.k;setTimeout(()=>card.keys&=~b.dataset.k,150);};
+addEventListener('keydown',e=>{if(bit[e.code]){machine.keys|=bit[e.code];e.preventDefault();}const m=['Digit1','Digit2','Digit3'].indexOf(e.code);if(m>=0)machine.wantMode=m;});
+addEventListener('keyup',e=>{if(bit[e.code])machine.keys&=~bit[e.code];});
+for(const b of document.querySelectorAll('[data-m]'))b.onclick=()=>machine.wantMode=+b.dataset.m;
+for(const b of document.querySelectorAll('[data-k]'))b.onclick=()=>{machine.keys|=+b.dataset.k;setTimeout(()=>machine.keys&=~b.dataset.k,150);};
 const L=new Float32Array(800),R=new Float32Array(800);
 function tick(){
- const t=performance.now();if(card.frame()){px.set(card.pixels);g.putImageData(img,0,0);shown++;}
- card.audio(L,R);busy+=performance.now()-t;
+ const t=performance.now();if(machine.frame()){px.set(card.pixels);g.putImageData(img,0,0);shown++;}
+ machine.audio(L,R);busy+=performance.now()-t;
  if(audio&&audio.state==='running'){const b=audio.createBuffer(2,800,48000);b.copyToChannel(L,0);b.copyToChannel(R,1);const s=audio.createBufferSource();s.buffer=b;s.connect(audio.destination);if(when<audio.currentTime||when>audio.currentTime+.2)when=audio.currentTime+.05;s.start(when);when+=800/48000;}
 }
 function loop(now){
  acc+=Math.min(100,now-(last||now));last=now;let n=0;while(acc>=1000/60&&n<4){tick();acc-=1000/60;n++;}if(n===4)acc=0;
- if(now-since>1000){const m=SX86Card.MODES[card.mode];info.textContent=`${m.name}: ${m.w}x${m.h}, ${shown} snímků/s, trojúhelníků ${card.tris}, výpočet ${(busy/10|0)} % času`;shown=0;busy=0;since=now;}
+ if(now-since>1000){const m=SX86Card.MODES[card.mode];info.textContent=`${m.name}: ${m.w}x${m.h}, ${shown} snímků/s, trojúhelníků ${card.tris}, host SX86 + karta M68000-D, výpočet ${(busy/10|0)} % času`;shown=0;busy=0;since=now;}
  requestAnimationFrame(loop);
 }
 requestAnimationFrame(loop);

@@ -27,8 +27,9 @@ class Card{
   this.mode=1;this.nextMode=1;this.frames=0;this.flips=0;this.flip=false;this.mono=0;this.tint=2;this.overlayOn=1;this.keys=0;this.port=new Uint16Array(64);this.tris=0;
   this.dac=[0,1].map(()=>({on:false,adpcm:false,loop:false,addr:0,len:0,rate:11025,vol:0,pan:128,pos:0,phase:0,sample:0,pred:0,index:0}));
   this.pokey=new POKEY({sampleRate:RATE});this.sid=new SID({sampleRate:RATE,model:8580});this.frac=[0,0];
-  this.cpu=new M68000(this);this.ram.set(program,0);this.cpu.reset();this.budget=0;
+  this.cpu=new M68000(this);this.budget=0;this.running=false;if(program){this.ram.set(program,0);this.start();}
  }
+ start(){this.cpu.reset();this.running=true;this.budget=0;}
  /* ---- bus */
  read8(a){if(a<0x100000)return this.ram[a];if(a>=0x200000&&a<0x300000)return this.rom[a-0x200000];if(a>=IO){const v=this.read16(a&~1);return a&1?v&255:v>>8;}return 0xff;}
  read16(a){
@@ -155,6 +156,7 @@ class Card{
   if(this.nextMode!==this.mode){this.mode=this.nextMode;for(const f of this.fb)f.fill(0);this.over.fill(0);}
   const m=MODES[this.mode];this.frames++;
   if(this.frames%m.every===0){this.cpu.irq=6;}
+  if(!this.running)return false;
   this.budget+=m.mhz*1e6/60;
   while(this.budget>0){this.budget-=this.cpu.step();if(this.cpu.irq&&this.cpu.mask>=6)this.cpu.irq=0;if(this.cpu.halted)throw new Error('M68000-D halted');if(this.cpu.stopped&&!this.cpu.irq){this.budget=0;}}
   if(this.flip){this.flip=false;this.back^=1;this.flips++;this.compose();return true;}

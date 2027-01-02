@@ -1,7 +1,7 @@
 'use strict';
 /* node build.cjs: data.s from models.cjs, assembles demo.s, packs everything into sx86-demo.html. GPL-3.0-only. */
 const fs=require('fs'),path=require('path'),p=f=>path.join(__dirname,f),read=f=>fs.readFileSync(p(f),'utf8');
-const {assemble}=require('../development/asm68k.js'),models=require('./models.cjs'),{STEP,ADJUST}=require('../emu/card.js');
+const {assemble}=require('../development/asm68k.js'),models=require('./models.cjs'),cc=require('../development/cc86.js'),{STEP,ADJUST}=require('../emu/card.js');
 /* explosion: noise with a low rumble, 11025 Hz, IMA ADPCM */
 function explosion(n){
  const out=new Uint8Array(n>>1);let pred=0,index=0,seed=1,low=0;
@@ -13,12 +13,12 @@ function explosion(n){
 }
 function program(){
  const data=models.source();fs.writeFileSync(p('data.s'),data);
- return {image:assemble(read('demo.s').replace(/^ include_data$/m,data)).image,rom:explosion(5500)};
+ return {host:cc.compile(read('host.c')).image,image:assemble(read('demo.s').replace(/^ include_data$/m,data)).image,rom:explosion(5500)};
 }
 if(require.main===module){
- const {image,rom}=program(),b64=a=>Buffer.from(a).toString('base64');
- const libs=['development/isa.js','emu/packed.js','emu/m68k-core.js','emu/pokey.js','emu/sid.js','emu/card.js'].map(f=>read('../'+f)).join('\n;\n');
- fs.writeFileSync(p('sx86-demo.html'),read('page.html').replace('/*LIBS*/',()=>libs).replace('PROGRAM',b64(image)).replace('ROMDATA',b64(rom)));
- console.log('program',image.length,'bytes, html',fs.statSync(p('sx86-demo.html')).size);
+ const {host,image,rom}=program(),b64=a=>Buffer.from(a).toString('base64');
+ const libs=['development/isa.js','emu/packed.js','emu/sx86-core.js','emu/m68k-core.js','emu/pokey.js','emu/sid.js','emu/card.js','emu/machine.js'].map(f=>read('../'+f)).join('\n;\n');
+ fs.writeFileSync(p('sx86-demo.html'),read('page.html').replace('/*LIBS*/',()=>libs).replace('HOST',b64(host)).replace('PROGRAM',b64(image)).replace('ROMDATA',b64(rom)));
+ console.log('host',host.length,'program',image.length,'bytes, html',fs.statSync(p('sx86-demo.html')).size);
 }
 module.exports={program};

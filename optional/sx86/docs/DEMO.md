@@ -11,8 +11,9 @@ IMA ADPCM, POKEY, SID.
 
 Zjednodušeno proti specifikaci:
 
-- Host SX86 zatím není, klávesy čte přímo karta.
-- Takt omezuje jen M68000-D. Čas G3P, DTC a D.* je nula nebo hrubý odhad.
+- Host SX86 běží program [`../demo/host.c`](../demo/host.c) (přeložený `cc86`). BIOS, DOS ani disky nejsou; INT 60h a 61h
+  obsluhuje firmware v [`../emu/machine.js`](../emu/machine.js). Program karty je předem v paměti od 2000:0000.
+- Takt omezuje jen SX86 a M68000-D. Čas G3P, DTC a D.* je nula nebo hrubý odhad.
 - **Registry karty od $F00000 a registry instrukcí D.\* jsou prozatímní** (popsané v `card.js`).
 - DTC interpolační CLUT je nahrazena výpočtem v paletové rampě.
 
