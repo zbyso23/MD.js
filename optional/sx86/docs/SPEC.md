@@ -681,10 +681,8 @@ SDK společný hardware DreamCodec a DTC.
 | EGA HIRES     | 640×350      | 16    |
 | VGA MODE 13h  | 320×200      | 256   |
 | DREAM LOW     | 320×180      | 256   |
-| DREAM MID     | 320×360      | 256   |
 | DREAM HIGH    | 640×360      | 256   |
-| DREAM WORK    | 640×480      | 256   |
-| DREAM MONO    | 1280×720     | 2     |
+| DREAM MONO    | 1280×720     | 2 z palety |
 
 Výchozí herní režim:
 
@@ -700,6 +698,17 @@ Výchozí herní režim:
 
 Historické režimy jsou prioritně kompatibilní na úrovni
 BIOSu a paměťového formátu.
+
+## 9.1A DREAM MONO a overlay
+
+DREAM MONO zobrazuje dvě barvy. Každou lze libovolně zvolit z palety a paleta je volitelná.
+Bitmapa zabírá 112,5 KiB na jeden buffer.
+
+Overlay je samostatná obrazová vrstva pro splash obrazovky, cutscény a UI. G3P V3 do ní má plný
+přístup: kreslicí příkazy ji mohou mít jako cíl stejně jako back buffer.
+
+Nad DREAM MONO má overlay 640×360, 8 bpp (225 KiB), zobrazený 2× na 1280×720, s vlastními 256 barvami
+a průhledným indexem. Dva mono buffery a overlay zaberou 450 KiB z 1 MiB VRAM.
 
 ## 9.2 VRAM
 
@@ -1781,7 +1790,6 @@ vlastním hardwarovým kompresorem i externími nástroji.
 | 512×512   | 256 KiB   | 64 KiB    | 96 KiB    |
 | 320×180   | 56,25 KiB | 14,06 KiB | 21,09 KiB |
 | 640×360   | 225 KiB   | 56,25 KiB | 84,38 KiB |
-| 640×480   | 300 KiB   | 75 KiB    | 112,5 KiB |
 
 ## 26.5 Přímé texturování
 
