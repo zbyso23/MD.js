@@ -37,12 +37,14 @@ const type=ch=>{if(!machine)return;const a=ch.charCodeAt(0);if(a<127)machine.bio
 field.addEventListener('keydown',e=>{if(!machine)return;const n=NAMED[e.key];if(n){machine.bios.key(n[0],n[1]);e.preventDefault();return;}if(e.ctrlKey&&e.key.length===1){const a=e.key.toLowerCase().charCodeAt(0)-96;if(a>0&&a<27){machine.bios.key(SCAN[e.key.toLowerCase()],a);e.preventDefault();}}});
 field.addEventListener('input',()=>{for(const c of field.value)type(c);field.value='';});
 /* while a game runs on the card the screen shows its picture; keys are held bits on port 60h */
-const HELD={Space:1,KeyM:2,KeyO:4,ArrowLeft:8,ArrowRight:16,ArrowUp:32,ArrowDown:4,KeyX:2,Digit4:8,Digit5:16,Digit6:32,Digit7:64,Digit8:128,KeyW:64};
+const HELD={Space:1,KeyM:2,KeyX:2,KeyW:64,KeyO:64,ArrowDown:4,ArrowLeft:8,ArrowRight:16,ArrowUp:32,Digit4:8,Digit5:16,Digit6:32,Digit7:64,Digit8:128,
+ PageDown:128,KeyA:0x100,KeyD:0x200,KeyS:0x400,KeyE:0x800,Enter:0x800,KeyI:0x1000,Backspace:0x2000,Tab:0x2000,ShiftLeft:0x4000,ShiftRight:0x4000,PageUp:0x8000};
+const DIGIT=c=>/^Digit[1-8]$/.test(c)?1<<c.slice(5)-1:0;   /* the digits 1-8 also go as a byte of their own (KARPATY) */
 const picture=g.createImageData(640,360),pixels=new Uint32Array(picture.data.buffer),pad=document.getElementById('pad');
 let playing=false,audio=null,when=0;const L=new Float32Array(800),R=new Float32Array(800);
 const unlock=()=>{if(!audio){audio=new AudioContext({sampleRate:48000});}audio.resume();};addEventListener('keydown',unlock);addEventListener('pointerdown',unlock);
-addEventListener('keydown',e=>{if(machine&&machine.hotkey(e.code,e.ctrlKey)){e.preventDefault();e.stopPropagation();return;}if(!playing)return;if(HELD[e.code])machine.keys|=HELD[e.code];if(e.key==='Escape')machine.bios.key(1,27);e.preventDefault();e.stopPropagation();},true);
-addEventListener('keyup',e=>{if(HELD[e.code])machine.keys&=~HELD[e.code];},true);
+addEventListener('keydown',e=>{if(machine&&machine.hotkey(e.code,e.ctrlKey)){e.preventDefault();e.stopPropagation();return;}if(!playing)return;if(HELD[e.code])machine.keys|=HELD[e.code];machine.keys2|=DIGIT(e.code);if(e.key==='Escape')machine.bios.key(1,27);e.preventDefault();e.stopPropagation();},true);
+addEventListener('keyup',e=>{if(HELD[e.code])machine.keys&=~HELD[e.code];if(machine)machine.keys2&=~DIGIT(e.code);},true);
 for(const b of pad.children){const k=+b.dataset.h;if(!k){b.onclick=()=>machine.bios.key(1,27);continue;}b.style.touchAction='none';b.onpointerdown=()=>machine.keys|=k;b.onpointerup=b.onpointerleave=b.onpointercancel=()=>machine.keys&=~k;}
 function sound(){
  machine.audio(L,R);if(!audio||audio.state!=='running')return;
@@ -61,7 +63,7 @@ function draw(blink){
 }
 let last=0,acc=0,n=0;
 (function loop(now){acc+=Math.min(100,(now||0)-(last||now||0));last=now||0;let k=0;while(acc>=1000/60&&k<4){machine.frame();if(machine.card.running)sound();acc-=1000/60;k++;n++;}if(k===4)acc=0;if(!show())draw(n>>4&1);requestAnimationFrame(loop);})();
-info.textContent='SX86 33 MHz, FreeDOS z diskety 720K, C: pevný disk, D: Game Disk, 4 MiB EMS. Hry: D: a pak BOXER, SERPENT, SUB87, DUNGEON, ROAD, SOUND nebo DEMO; Esc zpět, Ctrl+1 2 3 takt';
+info.textContent='SX86 33 MHz, FreeDOS z diskety 720K, C: pevný disk, D: Game Disk, 4 MiB EMS. Hry: D: a pak KARPATY, BOXER, SERPENT, SUB87, DUNGEON, ROAD, SOUND nebo DEMO; Esc zpět, Ctrl+1 2 3 takt';
 document.addEventListener('visibilitychange',save);
 })();
 </script></body></html>

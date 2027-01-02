@@ -181,3 +181,9 @@ Sestavení sčítá obrázky, masky, modely a stín a skončí chybou dřív, ne
 - Apple IIe: když 6502 posílá joystick jen s novým obrázkem, na stojící stránce hra ovládání nedostane. Posílat v každém kole.
 - Apple IIe a fotografický pokoj: nejbližší barva z šestnácti dělá kaši. Čitelnější je jas v jedné řadě barev na místnost (`shadows/apple/art.cjs`).
 - Apple IIe: program i s obrázky (290 KB) jde po zabalení na jednu stranu 5,25″ diskety (444 z 559 sektorů), balí ho `../apple/disk.cjs`.
+
+## M68000-D (sx86): vyplnit všechny vektory
+`stop #0x2000` při čekání na snímek povolí přerušení úrovně 6 (vektor 30). Když je tabulka vektorů v `start.s` kratší
+a zbytek do 0x100 jsou nuly, procesor při každém snímku skočí na adresu 0, vykoná tabulku jako instrukce a přepíše
+d0/d7. V KARPATECH se tím rozsypávaly právě rozbalované obrázky. Vektory vyplnit celé (`.rept 62`).
+Velké obrázky se dají držet v ROM zabalené (LZ) a rozbalovat do jednoho sdíleného bufferu, až když jsou potřeba.

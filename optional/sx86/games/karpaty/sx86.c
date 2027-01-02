@@ -1,0 +1,246 @@
+/* KARPATY 1476 on the Dream Game Card of sx86: the rules are game.h; here they are drawn with G3P V3 at 640 x 360 in 256 colours:
+ * 2.5D by COL.GRID, SPAN and COLUMN with depth, figures as scaled sprites, light and fog by LightCLUT, the HUD by BLIT.
+ * Sound on the SID. GPL-3.0-only. */
+typedef unsigned char u8;typedef unsigned short u16;typedef unsigned long u32;typedef short s16;typedef signed char s8;typedef long s32;
+static inline s32 mul(s16 a,s16 b){s32 r=a;__asm__("muls.w %1,%0":"+d"(r):"d"(b):"cc");return r;}
+static inline s16 divs(s32 a,s16 b){__asm__("divs.w %1,%0":"+d"(a):"d"(b):"cc");return (s16)a;}
+static u32 udiv(u32 a,u32 b){u32 q=0,r=0;s16 i;for(i=31;i>=0;i--){r=r<<1|(a>>i&1);if(r>=b){r-=b;q|=1UL<<i;}}return q;}
+u32 __mulsi3(u32 a,u32 b){u32 r=0;while(b){if(b&1)r+=a;a+=a;b>>=1;}return r;}
+u32 __udivsi3(u32 a,u32 b){return udiv(a,b);}
+s32 __divsi3(s32 a,s32 b){u32 q=udiv(a<0?-a:a,b<0?-b:b);return (a<0)!=(b<0)?-(s32)q:(s32)q;}
+u32 __umodsi3(u32 a,u32 b){return a-__mulsi3(udiv(a,b),b);}
+s32 __modsi3(s32 a,s32 b){return a-__mulsi3(__divsi3(a,b),b);}
+extern u8 __bss_from,__bss_to;
+#include "text.h"
+#include "assets.h"
+#define SIN(a) sine[(a)&1023]
+#include "game.h"
+#define IO(a) (*(volatile u16*)(0xf00000L+(a)))
+#define SID(n) (*(volatile u8*)(0xf00201L+2*(n)))
+#define P(i,v) (IO(0x20+2*(i))=(u16)(v))
+#define card(op) (IO(0x10)=(op))
+#define F 381            /* focal length: 80 degrees over 640 */
+#define VIEW 274         /* lines of the view, the HUD is below */
+/* ---- sound: voice 1 blows and steps, voice 2 the bell */
+static u8 snd_t,bell_;
+static void voice(u16 f,u8 wave,u8 ad,u8 len){SID(4)=0;SID(0)=f;SID(1)=f>>8;SID(5)=ad;SID(6)=0;SID(4)=wave|1;snd_t=len;}
+static void sound(u8 n){
+ switch(n){case S_SWING:voice(9000,0x80,0x28,8);break;case S_HIT:voice(2400,0x80,0x09,12);break;case S_HURT:voice(900,0x20,0x0a,18);break;case S_BLOCK:voice(5200,0x40,0x08,10);SID(3)=2;break;
+ case S_DOOR:voice(420,0x20,0x6a,30);break;case S_STEP:if(!snd_t)voice(G.place?1800:5200,0x80,0x04,3);break;case S_CLICK:voice(6000,0x10,0x04,4);break;
+ case S_BELL:SID(11)=0;SID(7)=0x60;SID(8)=0x16;SID(12)=0x0c;SID(13)=0x0c;SID(11)=0x11;bell_=100;break;}
+}
+static void sound_tick(void){if(snd_t&&!--snd_t)SID(4)&=0xfe;if(bell_){if(!--bell_)SID(11)=0x10;}}
+/* ---- the commands of the card */
+static void fill(s16 x,s16 y,s16 w,s16 h,u8 c){P(0,x);P(1,y);P(2,w);P(3,h);P(4,c);P(5,0);card(0x19);}
+static void light(u8 bank,u8 level){P(0,bank);P(1,level);P(2,0);card(0x14);}
+static void blit(u32 at,u16 stride,s16 x,s16 y,s16 w,s16 h,s16 sx,s16 sy,s16 sw,s16 sh){P(0,x);P(1,y);P(2,w);P(3,h);P(4,at>>16);P(5,at);P(6,stride);P(7,sx);P(8,sy);P(9,sw);P(10,sh);P(11,1);card(0x2f);}
+static void pic(const struct pic *p,s16 x,s16 y){blit(p->at,p->w,x,y,p->w,p->h,0,0,p->w,p->h);}
+static void stretch(const struct pic *p,s16 x,s16 y,s16 w,s16 h){blit(p->at,p->w,x,y,w,h,0,0,p->w,p->h);}
+/* ink: 0 white, 1 gold, 2 brown (parchment), 3 red */
+static s16 width(const u8 *s,s16 k){s16 n=0;while(s[n]!=255)n++;return n*6*k;}
+static void text(const u8 *s,s16 x,s16 y,u8 ink,s16 k){for(;*s!=255;s++,x+=6*k)if(*s!=SP_)blit(P_font.at+(u32)mul(ink,P_font.w*10),P_font.w,x,y,6*k,10*k,*s*6,0,6,10);}
+static void shadowed(const u8 *s,s16 x,s16 y,u8 ink,s16 k){text(s,x+k/2+1,y+k/2+1,4,k);text(s,x,y,ink,k);}
+static void centre(const u8 *s,s16 y,u8 ink,s16 k){shadowed(s,320-width(s,k)/2,y,ink,k);}
+#define STR(id) TXT[G.lang][id]
+static void number(s16 v,s16 x,s16 y,u8 ink,s16 k){u8 b[8],*p=b+7;*p=255;do{u16 q=(u16)v/10;*--p=D0_+(v-q*10);v=q;}while(v);shadowed(p,x,y,ink,k);}
+/* a panel of the menus and of talking */
+static void panel(s16 x,s16 y,s16 w,s16 h){fill(x,y,w,h,ink_gold);fill(x+2,y+2,w-4,h-4,ink_black);fill(x+4,y+4,w-8,h-8,ink_wood);}
+/* ---- the world */
+#define TEX_AT(i) (R_tex[i].at)
+static void texture(u32 at,u8 ws,u8 hs){P(0,at>>16);P(1,at);P(2,0);P(3,ws);P(4,hs);P(5,0);P(6,0);card(0x13);}
+static u16 ray[4];static volatile u16 answer[4];
+static s16 hor_;
+static u8 bank_(void){return G.place==SURFACE?2:1;}
+static s16 flicker;
+static u8 level_at(s16 depth){s16 l;if(G.place==SURFACE)l=262-(depth>>4);else l=(G.torch?300+flicker:190)-(depth>>(G.torch?3:2));return l>255?255:l<24?24:l;}
+static void floors(s16 step){
+ s16 y,c=SIN(G.a+256),s=SIN(G.a),lx=c+((mul(s,215))>>8),ly=s-((mul(c,215))>>8),dx=(mul(-s,430))>>8,dy=(mul(c,430))>>8;
+ texture(G.place==SURFACE?TEX_AT(TX_SNOW):TEX_AT(TX_FLAG),7,7);
+ for(y=hor_+2;y<VIEW;y+=step){s16 d=udiv(78105,y-hor_);s32 u=((s32)G.x+(mul(lx,d)>>8))<<15,v=((s32)G.y+(mul(ly,d)>>8))<<15,du=(mul(dx,d)>>8)*51,dv=(mul(dy,d)>>8)*51;
+  P(0,y);P(1,0);P(2,640);P(3,u>>16);P(4,u);P(5,v>>16);P(6,v);P(7,du>>16);P(8,du);P(9,dv>>16);P(10,dv);P(11,level_at(d));P(12,0);P(13,step);card(0x26);}
+ if(G.place==CRYPT){texture(TEX_AT(TX_VAULT),7,7);
+  for(y=hor_-2-step;y>-step;y-=step){s16 d=udiv(68199,hor_-y);s32 u=((s32)G.x+(mul(lx,d)>>8))<<15,v=((s32)G.y+(mul(ly,d)>>8))<<15,du=(mul(dx,d)>>8)*51,dv=(mul(dy,d)>>8)*51;
+   P(0,y);P(1,0);P(2,640);P(3,u>>16);P(4,u);P(5,v>>16);P(6,v);P(7,du>>16);P(8,du);P(9,dv>>16);P(10,dv);P(11,level_at(d));P(12,0);P(13,step);card(0x26);}}
+}
+static void walls(s16 wide){
+ s16 sx,c=SIN(G.a+256),s=SIN(G.a);u8 last=255;static const u8 tex_of[]={0,TX_STONE,TX_FRESCO,TX_NICHE,TX_TIMBER,TX_WINDOW,TX_DOOR,TX_FOREST,TX_ARCH};
+ ray[0]=G.x;ray[1]=G.y;
+ for(sx=0;sx<640;sx+=wide){
+  s16 k=divs(mul(sx+(wide>>1)-320,256),F),dx=c-((mul(s,k))>>8),dy=s+((mul(c,k))>>8),depth,y0,y1;u32 t,dv;u8 cell,level,side;
+  ray[2]=G.x+dx*16;ray[3]=G.y+dy*16;
+  {register u16 *a0 __asm__("a0")=ray;register u8 *a1 __asm__("a1")=grid;register u32 d0 __asm__("d0")=MW|(u32)MH<<16;register u32 d1 __asm__("d1"),d2 __asm__("d2"),d3 __asm__("d3");
+   __asm__ volatile(".word 0xa20a":"+d"(d0),"=d"(d1),"=d"(d2),"=d"(d3):"a"(a0),"a"(a1):"memory","cc");
+   cell=d0;t=d2;answer[3]=d3;}
+  if(!cell)continue;
+  depth=t>>4;if(depth<40)depth=40;side=answer[3]>>8;
+  y0=hor_-udiv(68199,depth);y1=hor_+udiv(78105,depth);
+  level=level_at(depth);if(side&&level>50)level-=26;
+  if(cell==C_WINDOW&&level<170)level=170;
+  if(cell!=last){texture(TEX_AT(tex_of[cell]),7,7);last=cell;}
+  dv=udiv(128UL<<16,y1-y0);
+  P(0,sx);P(1,y0);P(2,y1);P(3,(answer[3]&255)>>1);P(4,0);P(5,0);P(6,dv>>16);P(7,dv);P(8,level);P(9,depth);P(10,wide);card(0x27);
+ }
+}
+/* a picture standing on the floor, its height in cells 8.8; drawn behind nearer walls by its depth */
+static void figure(const struct pic *p,s16 x,s16 y,s16 high,s16 lift,u8 glow){
+ s16 a,r,h,w,X,Y;seen(x,y,&a,&r);if(a<60)return;
+ h=udiv(mul(high,F),a);if(h<2||h>1400)return;w=udiv(mul(h,p->w),p->h);
+ X=320+divs(mul(r,F),a)-w/2;Y=hor_+udiv(78105,a)-h-udiv(mul(lift,F),a);if(X>640||X+w<0)return;
+ light(bank_(),glow==1?255:level_at(a));if(glow==2)light(3,255);
+ /* two textured triangles, corners x,y,z,u,v */
+ P(0,X);P(1,Y);P(2,a);P(3,0);P(4,0);P(5,X+w);P(6,Y);P(7,a);P(8,p->w);P(9,0);P(10,X+w);P(11,Y+h);P(12,a);P(13,p->w);P(14,p->h);card(0x1d);
+ P(5,X+w);P(6,Y+h);P(7,a);P(8,p->w);P(9,p->h);P(10,X);P(11,Y+h);P(12,a);P(13,0);P(14,p->h);card(0x1d);
+}
+/* which picture of the dead man goes with what he does */
+static u8 phase(void){
+ if(G.foe==FOE_DEAD)return SKEL_DEATH+(G.ft<12?0:G.ft<26?1:2);
+ if(G.fhurt>5)return SKEL_HURT;
+ switch(G.foe){case FOE_CHASE:return SKEL_WALK+(G.fanim>>3&3);case FOE_WINDUP:return SKEL_WINDUP+(G.ft>=22);case FOE_STRIKE:return SKEL_ATTACK+(G.ft<5?0:G.ft<10?1:2);
+ case FOE_REST:if(G.ft<14)return SKEL_ATTACK+2;break;}
+ return SKEL_IDLE+(G.t>>5&1);
+}
+static void sprite_tex(const struct pic *p){u8 ws=0,hs=0;while((1<<ws)<p->w)ws++;while((1<<hs)<p->h)hs++;texture(p->at,ws,hs);}
+static void things(void){
+ s16 i,j,n=0,far_[THINGS_N+1];u8 order[THINGS_N+1];
+ for(i=0;i<=THINGS_N;i++){s16 x,y,a,r;if(i<THINGS_N){if(THINGS[i].place!=G.place)continue;x=THINGS[i].x;y=THINGS[i].y;}else{if(G.place!=CRYPT)continue;x=G.fx;y=G.fy;}
+  seen(x,y,&a,&r);for(j=n;j>0&&far_[j-1]<a;j--){far_[j]=far_[j-1];order[j]=order[j-1];}far_[j]=a;order[j]=i;n++;}
+ P(0,1);card(0x15);
+ for(i=0;i<n;i++){
+  if(order[i]==THINGS_N){const struct pic *p=&R_skel[phase()];s16 x=G.fx,y=G.fy;
+   if(G.foe==FOE_STRIKE){x+=(SIN(G.a+512+256)*(16-G.ft))>>9;y+=(SIN(G.a+512)*(16-G.ft))>>9;}
+   sprite_tex(p);figure(p,x,y,370,0,G.fhurt>10?2:0);}
+  else{const struct thing *t=THINGS+order[i];const struct pic *p=t->kind==O_TREE?&R_tree:t->kind==O_WELL?&R_well:t->kind==O_FIRE?&R_brazier:t->kind==O_TOMB?&R_tomb:t->kind==O_TORCH?&R_torch:&R_priest[(G.mode==M_TALK?2+(G.t>>4&1):G.t>>6&1)];
+   sprite_tex(p);figure(p,t->x,t->y,t->kind==O_PRIEST?270:t->high,t->kind==O_FIRE&&(G.t&8)?2:0,t->kind==O_FIRE||t->kind==O_TORCH);}
+ }
+ light(0,255);
+}
+static u8 swapped;   /* what the shared buffer holds: 1 the sky, 2 the pack */
+static void unpack(const u8 *s,u8 *d,u32 len);
+#define SWAP_IN(what,from,len) unpack((const u8*)(from),(u8*)SWAP_AT,len)
+static void swap(u8 what){static const u32 P_[3][2]={{0,0},{SWAP_SKY},{SWAP_SCREEN}};if(swapped==what)return;swapped=what;SWAP_IN(what,P_[what][0],P_[what][1]);}
+static void outdoors(void){
+ swap(1);
+ s16 u=(mul(G.a,5)>>2)%1280,first=1280-u,y=hor_-146;
+ if(first>=640)blit(P_sky.at,1280,0,y,640,160,u,0,640,160);else{blit(P_sky.at,1280,0,y,first,160,u,0,first,160);blit(P_sky.at,1280,first,y,640-first,160,0,0,640-first,160);}
+ if(y>0)fill(0,0,640,y,ink_sky);
+}
+static void snowfall(void){
+ s16 i,n=G.gpu==2?110:G.gpu?60:24;
+ for(i=0;i<n;i++){s16 near_=i&3,x=(s16)((mul(i,2719)+(mul(G.t,1+(i&1)))+(SIN(G.t*3+i*97)>>6)-mul(G.a,5>>0))&1023),y=(s16)((mul(i,977)+mul(G.t,2+near_)/2)&511);
+  if(x<640&&y<VIEW)fill(x,y,near_?2:3,near_?2:3,ink_snow);}
+}
+static void world(void){
+ s16 wide=G.gpu?2:4,step=G.gpu==2?2:G.gpu?3:5;
+ hor_=132+G.look+((G.mode==M_PLAY)?(SIN(G.bob)>>6):0)+(G.shake?((G.shake&2)?3:-3):0);
+ flicker=(SIN(G.t*37)>>5)+(SIN(G.t*91)>>6);
+ P(0,0);P(1,0);P(2,640);P(3,VIEW);card(0x12);
+ card(0x18);P(0,0);card(0x16);P(0,0);card(0x15);
+ light(0,255);if(G.place==SURFACE)outdoors();else fill(0,0,640,VIEW,ink_black);
+ light(bank_(),255);floors(step);
+ P(0,1);card(0x16);walls(wide);
+ things();
+ P(0,0);card(0x16);
+ if(G.place==SURFACE)snowfall();
+ P(0,0);P(1,0);P(2,640);P(3,360);card(0x12);
+}
+/* ---- hands, HUD */
+/* a hand is drawn in half the units of the screen */
+static void held(const struct hand *q,s16 dx,s16 dy){blit(q->p.at,q->p.w,q->x+dx,q->y+dy,q->p.w,q->p.h,0,0,q->p.w,q->p.h);}
+static void hands(void){
+ s16 bx=SIN(G.bob>>1)>>6,by=(SIN(G.bob)>>6);u8 block=stick_&K_BLOCK;
+ P(0,0);P(1,0);P(2,640);P(3,VIEW);card(0x12);
+ if(G.bow){const struct hand *q=G.loose?&H_bow_loose:G.charge>18?&H_bow_draw_1:G.charge?&H_bow_draw_0:&H_bow_rest;held(q,bx,by+6);}
+ else{
+  if(G.shield)held(block?&H_shield_block:&H_shield_rest,bx,by+(block?0:8));
+  else if(G.torch)held((G.t&16)?&H_torch_1:(G.t&8)?&H_torch_2:&H_torch_0,bx,by+6);
+  if(G.sword){const struct hand *q=&H_sword_rest;s16 w=G.swing;
+   if(G.charge>8)q=&H_sword_charge;if(w)q=w<6?&H_sword_cut_0:w<11?&H_sword_cut_1:w<17?&H_sword_cut_2:&H_sword_rest;
+   held(q,(G.swing_kind==1?40:0)+bx,by+8);}
+ }
+ P(0,0);P(1,0);P(2,640);P(3,360);card(0x12);
+}
+static void bar(s16 y,s16 v,s16 max,u8 c){s16 w=udiv(mul(v,86),max);fill(91,y,86,8,ink_black);fill(91,y,w,8,c);fill(91,y,w,2,ink_snow);}
+static void hud(void){
+ s16 i;pic(&P_hud,0,274);pic(&P_title,264,0);pic(&P_compass,521,1);
+ /* the needle: where north, east, south and west are now */
+ fill(526,3,228-140,10,ink_black);
+ for(i=0;i<4;i++){static const u8 *const L_[4]={L_N,L_E,L_S,L_W};s16 d=(s16)(((i*256+768-G.a+512)&1023)-512),x=567+(d>>3);if(x>526&&x<606)text(L_[i],x,3,i?0:1,1);}
+ bar(294,G.hp,105,ink_red);bar(314,G.sta,120,ink_green);bar(334,G.res,65,ink_blue);
+ {static const s16 SX_[8]={202,241,280,318,357,396,435,473};u8 used[8];used[0]=!G.sword;used[1]=0;used[2]=!G.shield;used[3]=!G.torch;used[4]=!G.band;used[5]=!G.salve;used[6]=!G.water;used[7]=0;
+  for(i=0;i<8;i++)if(used[i])fill(SX_[i]+2,327,30,3,ink_red);}
+}
+static void bag(void){
+ u8 list[12],n=pack(list),i,it;static const u16 IT[B_KINDS][2]={{T_I_RING,T_D_RING},{T_I_BREAD,T_D_BREAD},{T_I_KEYS,T_D_KEYS},{T_I_APPLE,T_D_APPLE},{T_I_WATER,T_D_WATER},{T_I_BAND,T_D_BAND},{T_I_SWORD,T_D_SWORD},{T_I_SHIELD,T_D_SHIELD},{T_I_TORCH,T_D_TORCH}};
+ static const s16 CX_[8]={211,242,272,302,333,364,394,425},CY_[5]={49,87,126,164,203};
+ swap(2);pic(&P_screen,0,16);
+ shadowed(STR(T_EQUIP),100-width(STR(T_EQUIP),2)/2,21,1,2);shadowed(STR(T_PACK),335-width(STR(T_PACK),2)/2,21,1,2);shadowed(STR(T_ITEM),550-width(STR(T_ITEM),2)/2,21,1,2);
+ for(i=0;i<n;i++)pic(P_icon[list[i]],CX_[i&7],CY_[i>>3]);
+ if(G.ring)pic(P_icon[B_RING],165,CY_[0]+133);
+ number(18,238,244,0,1);text(STR(T_KG),256,244,0,1);number(G.coins,382,244,1,1);
+ if(n){s16 x=CX_[G.bag_at&7]-1,y=CY_[G.bag_at>>3]-1;fill(x,y,27,2,ink_gold);fill(x,y+34,27,2,ink_gold);fill(x,y,2,36,ink_gold);fill(x+26,y,2,36,ink_gold);
+  it=list[G.bag_at];
+  if(it==B_RING)pic(&P_bigRing,500,60);else stretch(P_icon[it],524,62,72,78);
+  {const u8 *s=STR(IT[it][0]);s16 k=width(s,2)>132?1:2;text(s,548-width(s,k)/2,152,2,k);}
+  /* the description, broken at spaces into lines of 24 letters */
+  {const u8 *s=STR(IT[it][1]);s16 y=182,len,cut,j;u8 line[26];while(*s!=255){for(len=0;len<24&&s[len]!=255;len++);cut=len;if(s[len]!=255)while(cut&&s[cut]!=SP_)cut--;if(!cut)cut=len;for(j=0;j<cut;j++)line[j]=s[j];line[cut]=255;text(line,548-cut*3,y,2,1);y+=12;s+=cut;while(*s==SP_)s++;}}
+  if(it==B_RING)text(STR(T_WILL),548-width(STR(T_WILL),1)/2,210,3,1);
+  if(it==B_RING||it==B_BREAD||it==B_APPLE||it==B_BAND||it>=B_SWORD){const u8 *s=STR(it==B_RING?(G.ring?T_TAKEOFF:T_WEAR):it>=B_SWORD?T_WEAR:T_USE);panel(488,232,122,24);text(s,549-width(s,1)/2,239,0,1);}
+ }
+}
+static void talk(void){
+ u8 list[5],n=topics(list),i;s16 y;
+ panel(16,150,608,122);
+ fill(28,162,64,90,ink_black);blit(R_priest[G.t>>4&1?2:3].at,128,28,162,64,90,32,18,64,90);
+ shadowed(STR(T_PRIEST),30,254,1,1);
+ {const u8 *s=STR(ANSWER_[G.asked]);s16 len,cut,j,yy=160;u8 line[44];while(*s!=255){for(len=0;len<42&&s[len]!=255;len++);cut=len;if(s[len]!=255)while(cut&&s[cut]!=SP_)cut--;if(!cut)cut=len;for(j=0;j<cut;j++)line[j]=s[j];line[cut]=255;shadowed(line,104,yy,0,2);yy+=20;s+=cut;while(*s==SP_)s++;}}
+ for(i=0,y=262-n*12;i<n;i++,y+=12){if(i==G.choice)fill(104,y-1,420,11,ink_black);text(STR(QUESTION[list[i]]),112,y,i==G.choice?1:0,1);}
+}
+static void menu(void){
+ s16 i,n;static const u8 title[]={L_KARPATY};
+ panel(150,14,340,60);centre(title,22,1,3);centre(STR(T_SUB),56,0,1);
+ if(G.mode==M_LANG){panel(190,96,260,90);centre(STR(T_LANG_TITLE),106,0,1);for(i=0;i<2;i++){const u8 *s=i?L_CS:L_EN;if(i==G.choice)fill(210,124+i*26,220,22,ink_black);centre(s,126+i*26,i==G.choice?1:0,2);}}
+ else if(G.mode==M_HELP){panel(100,82,440,186);for(i=0;i<10;i++)shadowed(STR(T_H1+i),116,92+i*17,0,1);}
+ else{static const s16 items[5]={T_CONT,T_NEW,T_LANG,T_GPU0,T_HELP};n=G.started?5:4;panel(170,92,300,n*26+16);
+  for(i=0;i<n;i++){s16 it=i+(G.started?0:1),id=items[it];if(it==3)id=T_GPU0+G.gpu;if(i==G.choice)fill(182,100+i*26,276,22,ink_black);centre(STR(id),102+i*26,i==G.choice?1:0,2);}
+  centre(STR(T_MENUKEYS),250,0,1);}
+ centre(L_BY,266,1,1);
+}
+static void prompt(void){
+ u8 f=focus();const u8 *name=0,*what=0;
+ if(f==1){name=STR(T_PRIEST);what=STR(T_TALK);}else if(f==2){name=STR(T_DOOR);what=STR(G.door_open?T_CLOSE:T_OPEN);}else if(f==3)what=STR(G.place==SURFACE?T_DOWN:T_UP);else if(f==4){name=STR(T_BONES);what=STR(T_SEARCH);}
+ fill(319,hor_-6,2,12,ink_snow);fill(314,hor_-1,12,2,ink_snow);
+ if(name)centre(name,hor_+14,1,1);if(what)centre(what,hor_+26,0,1);
+}
+static void picture(void){
+ if(G.mode!=M_BAG)world();
+ if(G.mode==M_LANG||G.mode==M_MENU||G.mode==M_HELP){menu();if(G.mode!=M_LANG||1){}hud();return;}
+ if(G.mode==M_BAG){light(0,255);fill(0,0,640,16,ink_black);bag();hud();}
+ else{hands();if(G.mode==M_PLAY)prompt();hud();if(G.mode==M_TALK)talk();}
+ if(G.place==CRYPT&&G.foe!=FOE_DEAD&&G.fhp<38&&G.mode==M_PLAY){centre(STR(T_SKEL),18,0,1);fill(270,30,100,4,ink_black);fill(270,30,udiv(mul(G.fhp,100),38),4,ink_red);}
+ if(G.msg_t&&G.mode==M_PLAY)centre(STR(G.msg),254,0,width(STR(G.msg),2)>620?1:2);
+ if(G.flash){fill(0,0,640,4,ink_red);fill(0,270,640,4,ink_red);fill(0,0,4,VIEW,ink_red);fill(636,0,4,VIEW,ink_red);}
+ if(G.mode==M_DEAD){panel(180,100,280,80);centre(STR(T_DEAD1),112,3,3);centre(STR(T_DEAD2),152,0,1);}
+}
+/* LZ: a byte of flags, 1 = a byte as it is, 0 = two bytes: how far back (12 bits) and how many - 3 */
+static void unpack(const u8 *s,u8 *d,u32 len){u8 *end=d+len;u16 flags=0,left=0;
+ while(d<end){if(!left){flags=*s++;left=8;}if(flags&1)*d++=*s++;else{u16 a=*s++,b=*s++;const u8 *q=d-(a|(u16)(b&0xf0)<<4);s16 n=(b&15)+3;while(n--)*d++=*q++;}flags>>=1;left--;}
+}
+void __attribute__((section(".text.start"))) start(void){
+ u32 i;u16 last,before=0,digits=0;
+ {u8 *p=&__bss_from;while(p<&__bss_to)*p++=0;}
+ for(i=0;i<25;i++)SID(i)=0;SID(24)=15;SID(3)=8;
+ for(i=0;i<256;i++){P(0,i);P(1,palette_[i]);card(0x2a);}
+ /* the textures, packed in Game ROM, into Fast RAM where the card samples them */
+ for(i=0;i<PACKS_N;i++)unpack((const u8*)PACKS[i].from,(u8*)PACKS[i].to,PACKS[i].len);
+ {volatile u8 *l=(u8*)0x181000L;const u8 *s=(const u8*)P_light.at;for(i=0;i<12288;i++)l[i]=s[i];}
+ G.seed=1;new_game();G.mode=M_LANG;G.started=0;G.gpu=2;G.msg_t=0;
+ __asm__ volatile("move.w #0x2000,%sr");last=IO(6);
+ while(1){
+  u16 now,n,k,d,hit;__asm__ volatile("stop #0x2000");now=IO(6);n=now-last;if(!n)continue;last=now;if(n>6)n=6;
+  d=IO(14)&255;k=IO(8)&~(d&0xf8);stick_=k;  /* pages also give 4-8 the low bits of the SOUND demo */
+  hit=k&~before;before=k;
+  {u16 h=d&~digits;digits=d;for(i=0;i<8;i++)if(h&1<<i)quick(i);}
+  while(n--){tick(k,hit);hit=0;sound_tick();}
+  picture();card(0x2d);
+ }
+}

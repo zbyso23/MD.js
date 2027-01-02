@@ -92,7 +92,10 @@ nokey:
 same:
  in al,60h
  mov bl,al
- mov bh,0
+ in al,62h                  ; the second eight keys
+ mov bh,al
+ in al,63h                  ; the digits 1-8
+ mov cl,al
  mov ah,8                   ; CARD_SUBMIT: the keys
  int 61h
  jmp run

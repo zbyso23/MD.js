@@ -9,11 +9,11 @@
 <p>Vlastní počítač: procesor SX86, karta Dream Game Card s 68000, grafikou G3P, 256 barvami v 640×360 a zvukem. Startuje FreeDOS.</p>
 <div class="bar"><button id="reset">↻ Reset</button><button id="pause">Ⅱ Pauza</button><button id="full">⛶ Celá obrazovka</button><button id="audio">🔊 Zvuk</button><button id="keys">⌨ Klávesnice</button><label>Takt <select id="clock"><option value="0">COMPAT 16 MHz</option><option value="1" selected>STANDARD 33 MHz</option><option value="2">TURBO 50 MHz</option></select></label><span id="i"></span></div>
 <div class="screen" id="screen" tabindex="0"><canvas id="c" width="720" height="400"></canvas><div id="pad" hidden><button data-h="8">◀</button><button data-h="32">▲</button><button data-h="4">▼</button><button data-h="16">▶</button><button data-h="1">Mezera</button><button data-h="2">X</button><button>Esc</button></div><input id="t" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Klávesnice počítače"></div>
-<div class="bar" id="games"><b>Hry:</b><button data-g="BOXER" class="primary">🥊 BOXER LEAGUE</button><button data-g="SERPENT">🏁 SERPENTINE DELUXE</button><button data-g="SUB87">🚤 RACE SUB-87</button><button data-g="DUNGEON">🕯 DUNGEON</button><button data-g="ROAD">🏎 ROAD</button><button data-g="SOUND">♫ SOUND</button><button data-g="DEMO">🧊 DEMO</button></div>
+<div class="bar" id="games"><b>Hry:</b><button data-g="KARPATY" class="primary">⚔ KARPATY 1476</button><button data-g="BOXER">🥊 BOXER LEAGUE</button><button data-g="SERPENT">🏁 SERPENTINE DELUXE</button><button data-g="SUB87">🚤 RACE SUB-87</button><button data-g="DUNGEON">🕯 DUNGEON</button><button data-g="ROAD">🏎 ROAD</button><button data-g="SOUND">♫ SOUND</button><button data-g="DEMO">🧊 DEMO</button></div>
 <div id="drives"></div>
 <input type="file" id="file" accept=".img,.ima,.dsk,application/octet-stream" hidden>
 <details><summary>Jak na to</summary><ul><li>Klikni na obrazovku a piš. Tlačítko hry počítač restartuje a hru spustí; totéž v DOSu: <code>D:</code> a jméno hry. <b>Esc</b> vrací do DOSu.</li>
-<li><b>Ctrl+1/2/3</b> mění takt. COMPAT má 320×180, ostatní 640×360.</li><li><b>Boxer League (demo):</b> šipky pohyb, mezerník úder, M kryt, W nebo O mění kameru. V menu je počet kol a nastavení GPU.</li><li><b>Serpentine Deluxe (demo):</b> šipka nahoru nebo mezerník plyn, dolů brzda, do stran volant. V menu vybíráš šipkami do stran, i nastavení GPU.</li><li><b>Race Sub-87:</b> šipky plavou, mezerník střílí (podržením nabíjí), X nebo M mění zbraň. V menu je obtížnost a nastavení GPU.</li>
+<li><b>Ctrl+1/2/3</b> mění takt. COMPAT má 320×180, ostatní 640×360.</li><li><b>Karpaty 1476 (první nástřel):</b> šipky nahoru/dolů nebo W/S chůze, do stran otáčení, A/D úkroky, Shift běh, mezerník sek (podržet = silný), M nebo X kryt, E akce, I batoh, 1–8 rychlá volba, PgUp/PgDn pohled, Backspace menu. Na začátku se volí EN nebo CS.</li><li><b>Boxer League (demo):</b> šipky pohyb, mezerník úder, M kryt, W nebo O mění kameru. V menu je počet kol a nastavení GPU.</li><li><b>Serpentine Deluxe (demo):</b> šipka nahoru nebo mezerník plyn, dolů brzda, do stran volant. V menu vybíráš šipkami do stran, i nastavení GPU.</li><li><b>Race Sub-87:</b> šipky plavou, mezerník střílí (podržením nabíjí), X nebo M mění zbraň. V menu je obtížnost a nastavení GPU.</li>
 <li><b>Dungeon a Road:</b> v menu šipky do stran mění GPU, mezerník začne, šipka dolů menu vrátí.</li><li>C: a D: si pamatují zápisy v prohlížeči. Diskety A: a B: si ulož tlačítkem.</li></ul></details>
 </main>
 <script src="development/isa.js"></script><script src="emu/disks.js"></script><script src="emu/ems.js"></script><script src="emu/packed.js"></script><script src="emu/sx86-core.js"></script><script src="emu/m68k-core.js"></script><script src="emu/pokey.js"></script><script src="emu/sid.js"></script><script src="emu/opl2.js"></script><script src="emu/dma.js"></script><script src="emu/dcc.js"></script><script src="emu/video.js"></script><script src="emu/g3p.js"></script><script src="emu/card.js"></script><script src="emu/bios.js"></script><script src="emu/machine.js"></script><script src="demo/pack.js"></script>
@@ -42,7 +42,9 @@ const NAMED={Enter:[28,13],Backspace:[14,8],Tab:[15,9],Escape:[1,27],ArrowUp:[72
 const type=ch=>{if(!machine)return;const a=ch.charCodeAt(0);if(a<127)machine.bios.key(SCAN[ch.toLowerCase()]||0,a);};
 let machine=null,playing=false,paused=false,audio=null,when=0,muted=false,script=null;const L=new Float32Array(800),R=new Float32Array(800);
 const picture=g.createImageData(640,360),pixels=new Uint32Array(picture.data.buffer);
-const HELD={Space:1,KeyM:2,KeyX:2,KeyW:64,KeyO:64,ArrowDown:4,ArrowLeft:8,ArrowRight:16,ArrowUp:32,Digit4:8,Digit5:16,Digit6:32,Digit7:64,Digit8:128};
+const HELD={Space:1,KeyM:2,KeyX:2,KeyW:64,KeyO:64,ArrowDown:4,ArrowLeft:8,ArrowRight:16,ArrowUp:32,Digit4:8,Digit5:16,Digit6:32,Digit7:64,Digit8:128,
+ PageDown:128,KeyA:0x100,KeyD:0x200,KeyS:0x400,KeyE:0x800,Enter:0x800,KeyI:0x1000,Backspace:0x2000,Tab:0x2000,ShiftLeft:0x4000,ShiftRight:0x4000,PageUp:0x8000};
+const DIGIT=c=>/^Digit[1-8]$/.test(c)?1<<c.slice(5)-1:0;   /* the digits 1-8 also go as a byte of their own (KARPATY) */
 /* a switched on machine with the disks as they are now; without a disk in A: the factory FreeDOS goes in */
 function boot(){
  if(!floppy[0])floppy[0]={image:bytes(SX86_DISK),name:'freedos-720k.img'};
@@ -77,11 +79,11 @@ for(const q of document.querySelectorAll('[data-g]'))q.onclick=()=>{boot();scrip
 /* the keyboard of the machine: only while its screen has the focus, so the page scrolls as usual elsewhere */
 screen.addEventListener('keydown',e=>{if(e.target.tagName==='BUTTON')return;
  if(machine.hotkey(e.code,e.ctrlKey)){$('clock').value=machine.card.nextMode;e.preventDefault();return;}
- if(playing){if(HELD[e.code])machine.keys|=HELD[e.code];if(e.key==='Escape')machine.bios.key(1,27);e.preventDefault();return;}
+ if(playing){if(HELD[e.code])machine.keys|=HELD[e.code];machine.keys2|=DIGIT(e.code);if(e.key==='Escape')machine.bios.key(1,27);e.preventDefault();return;}
  const n=NAMED[e.key];if(n){machine.bios.key(n[0],n[1]);e.preventDefault();return;}
  if(e.ctrlKey&&e.key.length===1){const a=e.key.toLowerCase().charCodeAt(0)-96;if(a>0&&a<27){machine.bios.key(SCAN[e.key.toLowerCase()],a);e.preventDefault();}return;}
  if(e.target!==field&&e.key.length===1&&!e.metaKey){type(e.key);e.preventDefault();}});
-addEventListener('keyup',e=>{if(machine&&HELD[e.code])machine.keys&=~HELD[e.code];});
+addEventListener('keyup',e=>{if(machine){if(HELD[e.code])machine.keys&=~HELD[e.code];machine.keys2&=~DIGIT(e.code);}});
 field.addEventListener('input',()=>{for(const c of field.value)type(c);field.value='';});
 for(const b of pad.children){const k=+b.dataset.h;if(!k){b.onclick=()=>machine.bios.key(1,27);continue;}b.style.touchAction='none';b.onpointerdown=()=>machine.keys|=k;b.onpointerup=b.onpointerleave=b.onpointercancel=()=>machine.keys&=~k;}
 /* a game button: type at the prompt of DOS, the second line when D: answers */

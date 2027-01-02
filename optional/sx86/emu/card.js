@@ -29,7 +29,7 @@ class Card{
   this.ram=new Uint8Array(1<<20);this.rom=new Uint8Array(1<<20);this.rom.set(rom);
   this.fb=[new Uint8Array(W*H),new Uint8Array(W*H)];this.over=new Uint8Array(W*H);this.z=new Uint16Array(W*H).fill(0xffff);this.back=0;
   this.pal=palette();this.pixels=new Uint32Array(W*H);
-  this.mode=1;this.nextMode=1;this.frames=0;this.flips=0;this.flip=false;this.mono=0;this.tint=2;this.overlayOn=1;this.keys=0;this.port=new Uint16Array(64);this.tris=0;
+  this.mode=1;this.nextMode=1;this.frames=0;this.flips=0;this.flip=false;this.mono=0;this.tint=2;this.overlayOn=1;this.keys=0;this.keys2=0;this.port=new Uint16Array(64);this.tris=0;
   this.dac=[0,1].map(()=>({on:false,adpcm:false,loop:false,addr:0,len:0,rate:11025,vol:0,pan:128,pos:0,phase:0,sample:0,pred:0,index:0}));
   this.pokey=new POKEY({sampleRate:RATE});this.sid=new SID({sampleRate:RATE,model:8580});this.frac=[0,0,0,0];
   this.pokey2=new POKEY({sampleRate:RATE});this.sid2=new SID({sampleRate:RATE,model:6581});this.opl=new OPL2(RATE);this.oplOut=new Float32Array(800);
@@ -54,7 +54,7 @@ class Card{
   if(a>=IO+0x500&&a<IO+0x600)return this.dma.in8(a-IO)<<8|this.dma.in8(a-IO+1);
   if(a>=IO+0x600&&a<IO+0x620)return this.dcc.in8(a-IO)<<8|this.dcc.in8(a-IO+1);
   if(a===IO+0x140)return this.opl.status(this.seconds())<<8|this.opl.status(this.seconds());
-  if(a>=IO){const m=MODES[this.mode];switch(a-IO){case 0:return this.mode;case 2:return m.w;case 4:return m.h;case 6:return this.frames&0xffff;case 8:return this.keys;case 10:return this.dac[0].on|this.dac[1].on<<1;}}
+  if(a>=IO){const m=MODES[this.mode];switch(a-IO){case 0:return this.mode;case 2:return m.w;case 4:return m.h;case 6:return this.frames&0xffff;case 8:return this.keys;case 10:return this.dac[0].on|this.dac[1].on<<1;case 14:return this.keys2;}}
   const d=this.disk(a);return d?d[a-0x400000]<<8|d[a-0x3fffff]:0xffff;
  }
  write8(a,v){if(a<0x100000)this.ram[a]=v;else if(this.clut(a))this.clut(a)[a&0xffff]=v;else if(a>=0x1d0000&&a<0x1d2000)this.video.oam[a-0x1d0000]=v;else if(a>=IO)this.out(a-IO&~1,v);else{const d=this.disk(a);if(d)d[a-0x400000]=v;}}

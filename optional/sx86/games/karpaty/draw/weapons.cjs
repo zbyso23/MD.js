@@ -16,14 +16,14 @@ function fist(c,g,a,side=1,z=30){const d=[Math.cos(a),Math.sin(a)],n=[-d[1]*side
 const curve=(c,pts,r,z,m)=>{for(let i=0;i+1<pts.length;i++)c.capsule([pts[i][0],pts[i][1],z],[pts[i+1][0],pts[i+1][1],z],r(i/(pts.length-1)),r((i+1)/(pts.length-1)),m);};
 const bez=(a,b,d,n=24)=>Array.from({length:n+1},(_,i)=>{const t=i/n;return [(1-t)**2*a[0]+2*t*(1-t)*b[0]+t*t*d[0],(1-t)**2*a[1]+2*t*(1-t)*b[1]+t*t*d[1]];});
 /* the bow held across and low: rest */
-function bowRest(){const c=new Canvas(320,274);
+function bowRest(){const c=new Canvas(640,274,1,160);
  const limb=[...bez([26,104],[20,176],[92,198]),...bez([92,198],[170,226],[196,262],12),...bez([196,262],[214,276],[236,258],8)];
  curve(c,bez([30,108],[60,214],[232,262],40),()=>.8,6,M.horn);
  curve(c,limb,t=>3+7*Math.sin(Math.PI*t),12,M.wood);curve(c,bez([26,104],[23,88],[40,82],8),t=>4-3*t,13,M.horn);curve(c,bez([236,258],[250,244],[262,244],6),t=>4-3*t,13,M.horn);
  for(const [a,b] of [[[30,126],[36,144]],[[196,260],[208,268]],[[86,194],[112,204]]])c.capsule([...a,20],[...b,20],6.5,6.5,M.wrap);
  arm(c,[106,212],[-10,300]);fist(c,[116,204],.36,1);return c.image();}
 /* drawn: the bow upright before the eye, the arrow running into the picture; pull 0..1; loosed: no arrow, the string straight */
-function bowDrawn(pull,loosed){const c=new Canvas(320,274),x=192-pull*6,grip=[x+4,212-pull*8];
+function bowDrawn(pull,loosed){const c=new Canvas(640,274,1,160),x=192-pull*6,grip=[x+4,212-pull*8];
  const upper=bez([x-14,6],[x+30+pull*14,72],[grip[0],grip[1]-20],30),lower=bez([grip[0],grip[1]+20],[x+22+pull*10,262],[x-6,300],16);
  curve(c,upper,t=>3.5+5*t,10,M.wood);curve(c,lower,t=>8.5-4*t,10,M.wood);c.capsule([grip[0],grip[1]-24,14],[grip[0],grip[1]+22,14],9.5,9.5,M.wrap);
  const nock=loosed?[x-10,150]:[172-pull*8,300];curve(c,[[x-14,6],nock],()=>.7,4,M.horn);curve(c,[nock,[x-6,300]],()=>.7,4,M.horn);
@@ -31,7 +31,7 @@ function bowDrawn(pull,loosed){const c=new Canvas(320,274),x=192-pull*6,grip=[x+
  if(!loosed){const tip=[164,168+pull*10];c.capsule([178,290,44],[tip[0],tip[1],30],5.5,2.4,M.wood);c.plate([[tip[0]-7,tip[1]+6],[tip[0],tip[1]-16],[tip[0]+7,tip[1]+6],[tip[0],tip[1]+1]],50,M.steel,[-.3,-.4,.9],2);}
  return c.image();}
 /* the staff: g the hand, h the head; power 0..2 makes the stone burn; bolt: lightning to the middle of the view */
-function staff(g,h,power,bolt,seed=1){const c=new Canvas(320,274),vx=h[0]-g[0],vy=h[1]-g[1],l=Math.hypot(vx,vy),d=[vx/l,vy/l],n=[-d[1],d[0]],at=(u,v,z=12)=>[g[0]+d[0]*u+n[0]*v,g[1]+d[1]*u+n[1]*v,z];
+function staff(g,h,power,bolt,seed=1){const c=new Canvas(640,274,1,160),vx=h[0]-g[0],vy=h[1]-g[1],l=Math.hypot(vx,vy),d=[vx/l,vy/l],n=[-d[1],d[0]],at=(u,v,z=12)=>[g[0]+d[0]*u+n[0]*v,g[1]+d[1]*u+n[1]*v,z];
  /* twisted wood */
  for(const [ph,r,m] of [[0,7,M.wood],[3.14,5,M.leather]])for(let u=-70;u<l-14;u+=6)c.capsule(at(u,Math.sin(u/17+ph)*3.5,12+Math.cos(u/17+ph)*4),at(u+6,Math.sin((u+6)/17+ph)*3.5,12+Math.cos((u+6)/17+ph)*4),r,r,m);
  for(const u of [34,l-26,-46]){c.capsule(at(u,-9,20),at(u,9,20),4.5,4.5,M.gold);c.capsule(at(u+7,-8,18),at(u+7,8,18),2,2,M.gold);}

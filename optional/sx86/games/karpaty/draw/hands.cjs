@@ -1,9 +1,9 @@
 'use strict';
-/* What the hero holds, seen through his eyes, 640 x 360 space above the HUD: the sword (rest, gathering, three cuts) and the shield. GPL-3.0-only. */
+/* What the hero holds, seen through his eyes; the canvas is the 640 x 274 view, one pixel to one pixel: the sword (rest, gathering, three cuts) and the shield. GPL-3.0-only. */
 const {Canvas,M,hash}=require('./paint.cjs');
 /* the sword: g the place of the grip, a the blade's angle, len its length; the arm comes from e */
-function sword(g,a,len,e,tilt=0){
- const c=new Canvas(320,274),d=[Math.cos(a),Math.sin(a)],n=[-d[1],d[0]],at=(u,v)=>[g[0]+d[0]*u+n[0]*v,g[1]+d[1]*u+n[1]*v],z=(p,k)=>[p[0],p[1],k];
+function sword(g,a,len,e,tilt=0,dx=320){
+ const c=new Canvas(640,274,1,dx),d=[Math.cos(a),Math.sin(a)],n=[-d[1],d[0]],at=(u,v)=>[g[0]+d[0]*u+n[0]*v,g[1]+d[1]*u+n[1]*v],z=(p,k)=>[p[0],p[1],k];
  const w=k=>11-k*3.2;
  c.plate([at(22,-w(0)),at(len*.82,-w(.82)),at(len,0),at(len*.82,0),at(22,0)],10,M.steel,[-.55-tilt,-.45,.7],2);
  c.plate([at(22,0),at(len*.82,0),at(len,0),at(len*.82,w(.82)),at(22,w(0))],10,M.steel,[.35-tilt,.3,.85],2);
@@ -37,9 +37,9 @@ function shield(cx,cy,rx,ry,turn){
 module.exports=()=>({
  'sword-rest':sword([236,222],-1.08,190,[352,300]),
  'sword-charge':sword([268,186],-1.42,176,[360,300],.2),
- 'sword-cut-0':sword([232,160],-2.15,180,[352,268]),
- 'sword-cut-1':sword([168,188],-2.75,185,[340,262],-.3),
- 'sword-cut-2':sword([104,244],2.85,170,[290,300],-.45),
+ 'sword-cut-0':sword([232,160],-2.15,180,[352,268],0,300),
+ 'sword-cut-1':sword([168,188],-2.75,185,[340,262],-.3,220),
+ 'sword-cut-2':sword([104,244],2.85,170,[290,300],-.45,140),
  'shield-rest':shield(34,262,104,100,-.15),
  'shield-block':shield(112,186,118,122,.04),
 });
