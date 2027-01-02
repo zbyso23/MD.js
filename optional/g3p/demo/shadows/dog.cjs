@@ -35,5 +35,10 @@ const moves=[
 const poker=()=>{const out=[];brick(out,-.18,3.25,-.5,.18,3.6,5.6,'shirt');brick(out,-.18,2.4,4.9,.18,3.3,5.4,'shirt');brick(out,-.3,3.15,-1.1,.3,3.7,-.5,'dark');return out;};
 /* the fourth chair, its back away from the table (+x) */
 const chair=()=>{const out=[];brick(out,-2.6,-5.2,-2.6,2.6,-4.4,2.6,'oak');for(const [x,z] of [[-2.4,-2.4],[1.8,-2.4],[-2.4,1.8],[1.8,1.8]])brick(out,x,-4.4,z,x+.6,0,z+.6,'hair');brick(out,2.2,-12,-2.6,3,-9,2.6,'oak');for(const z of [-2.4,1.8])brick(out,2.3,-9,z,2.9,-5,z+.6,'hair');return out;};
-module.exports={hound,poker,chair,frames:()=>{const frames=[],lists=moves.map(([name,ticks,loop,poses])=>{const first=frames.length;frames.push(...poses.map(bones));return {name,first,count:poses.length,ticks,loop};});frames.push(frames[frames.length-1]);return {frames,lists};},
+/* the door between two rooms, as in STINY: the frame and the leaf hinged on the left */
+const door=()=>{const f=[],l=[];brick(f,-3.5,-24,0,-.25,1.2,.6,'hair');brick(f,10.25,-24,0,13.5,1.2,.6,'hair');brick(f,-.25,-24,0,10.25,-21.25,.6,'hair');
+ brick(l,0,-21,0,10,0,.5,'oak');for(const y of [-19,-9.6])for(const x of [1.2,5.5])brick(l,x,y,-.2,x+3.3,y+7.4,0,'hair');brick(l,8.5,-10,-.6,9.5,-9,-.2,'claw');return [f,l];};
+/* the man nobody sees for long: the detective's own shape, all dark */
+const stranger=()=>A.human().map(b=>b.map(t=>({...t,m:'dark'})));
+module.exports={door,stranger,hound,poker,chair,frames:()=>{const frames=[],lists=moves.map(([name,ticks,loop,poses])=>{const first=frames.length;frames.push(...poses.map(bones));return {name,first,count:poses.length,ticks,loop};});frames.push(frames[frames.length-1]);return {frames,lists};},
  CENTRE:[[0,0,-1.5],[0,0,1.2],[0,0,1.5],[0,1,0],[0,1,0],[0,1,0],[0,1,0],[0,1,0],[0,1,0],[0,1,0],[0,1,0]]};

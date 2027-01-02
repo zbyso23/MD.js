@@ -20,8 +20,9 @@ static volatile u8 *card;
 #define W(v) (*(volatile u16*)(card+0x40)=(v))
 static void ready(void){while(!(STATUS&1))if(STATUS&128)for(;;)R(0x180)=0xf00;}
 static void upload(u8 id,u16 w,u16 h){ready();B(7);B(5);B(id);W(w);W(h);}
+static void door_tick(void);static u8 opening,extra_from;
 static void part(u8 id,u16 at,const u8 *p,u16 n){volatile u32 *q=(volatile u32*)(card+0x20);const u32 *s=(const u32*)p;u16 k=n>>2;ready();B(8);B(n+3);B(id);W(at);while(k--)*q=*s++;p=(const u8*)s;for(k=n&3;k;k--)B(*p++);}
-static void whole(u8 id,u16 w,u16 h,const u8 *p){u16 at=0,size=((w+1)>>1)*h;upload(id,w,h);while(at<size){u16 n=size-at>252?252:size-at;part(id,at,p+at,n);at+=n;}}
+static void whole(u8 id,u16 w,u16 h,const u8 *p){u16 at=0,size=((w+1)>>1)*h;upload(id,w,h);while(at<size){u16 n=size-at>252?252:size-at;part(id,at,p+at,n);at+=n;if(opening&&id<40)door_tick();}}
 static void material(u8 id,u8 kind,u8 a,u8 b,u8 scale){B(2);B(6);B(id);B(kind);B(a);B(b);B(scale);B(0);}
 static void rect(s16 x,s16 y,u16 w,u16 h,u8 m){B(3);B(9);W(x);W(y);W(w);W(h);B(m);}
 static void blit(u8 id,s16 x,s16 y,u8 key){B(9);B(6);B(id);W(x);W(y);B(key);}
@@ -90,11 +91,10 @@ static void leave_page(void){show(shown);PROBE[6]=0;}
 static void wait_press(u16 limit){u16 t=0;while(t<limit){t+=elapsed();if(pressed())break;}effect(2,24);}
 /* ---- unpacking and rooms */
 static u8 *unpack(const u8 *s,const u8 *e,u8 *d){while(s<e){u16 n=*s++;if(n<128){do*d++=*s++;while(n--);}else{u16 b=*(const volatile u8*)s++;const u8 *q;b=b<<8|*(const volatile u8*)s++;q=d-b;n-=125;while(n--)*d++=*q++;}}return d;}
-static u8 *pictures_at[CAMERAS],*masks_at[CAMERAS],*body_at;static s16 *frames_at;static s16 depth_row[3];static u8 room,camera;static u16 camera_since;
+static u8 *pictures_at[CAMERAS],*masks_at[CAMERAS],*body_at,*extra_at[3];static s16 *frames_at;static s16 depth_row[3];static u8 room,camera;static u16 camera_since;
 static void load_room(u8 r){ /* the pictures of the cameras and the masks of the furniture go to the card */
- u8 k,id=3;room=r;ready();B(12);B(0);for(k=0;k<ncam[r];k++)whole(k,320,200,pictures_at[cam0[r]+k]);
+ u8 k,id=3;room=r;ready();B(12);B(0);whole(40,body_size*2,1,body_at);if(r){extra_from=r==1?14:r==2?25:26;whole(41,part_at[r==1?25:r==2?26:37]-part_at[extra_from]<<1,1,extra_at[r-1]);}whole(42,32,16,shadow);for(k=0;k<ncam[r];k++)whole(k,320,200,pictures_at[cam0[r]+k]);
  for(k=0;k<ncam[r];k++){u8 c=cam0[r]+k;const struct mask *m=masks+mask_from[c];const u8 *p=masks_at[c];s16 n=mask_from[c+1]-mask_from[c];while(n--){whole(id++,m->w,m->h,p);p+=(m->size+1)&~1;m++;}}
- whole(40,body_size*2,1,body_at);whole(42,32,16,shadow);
 }
 /* ---- the things */
 struct spot{u8 room;s16 x,y,z;s16 sx,sz;u8 name,say,item,door;s16 ex,ez,et;}; /* where to stand (sx,sz), where the thing is */
@@ -126,8 +126,8 @@ static void choose_camera(u8 now){
  for(c=0;c<ncam[room];c++)if(c!=b){s32 s=score(c);if(s<best){best=s;b=c;}}
  if(b!=camera||now){camera=b;camera_since=ticks;}cam=&views[cam0[room]+camera];
 }
-static u16 taken;static u8 clues,knocked,dog,dog_state,dog_wait,health,prey,chair_moves;static s16 chair_x;
-#define HAS(i) (taken&(1<<(i)))
+static u32 taken;static u8 mirror,ghost;static struct body G;static u8 clues,knocked,dog,dog_state,dog_wait,health,prey,chair_moves;static s16 chair_x;
+#define HAS(i) (taken&(1L<<(i)))
 static void light(s16 x,s16 z){
  const s16 *l=lamps[room],*r=cam->r;s16 v[3],i,d;v[0]=(l[0]-x)>>8;v[1]=(l[1]+(8<<8))>>8;v[2]=(l[2]-z)>>8;d=root(mul(v[0],v[0])+mul(v[1],v[1])+mul(v[2],v[2]))+1;for(i=0;i<3;i++)v[i]=divs(mul(v[i],126),d);
  B(0x27);B(4);for(i=0;i<3;i++,r+=3){d=(mul(r[0],v[0])+mul(r[1],v[1])+mul(r[2],v[2]))>>14;B(d);}B(1);
@@ -143,14 +143,23 @@ static u8 place(s16 x,s16 z,s16 turn){
  light(x,z);matrix(0x29,V);
  {s16 VZ[3];VZ[0]=V[8];VZ[1]=V[9];VZ[2]=V[10];for(i=0;i<3;i++)depth_row[i]=VZ[i];}return 1;
 }
-static void piece(u8 b){B(0x26);B(5);B(40);W(part_at[b]);W(part_at[b+1]-part_at[b]);}
+static void piece(u8 b){B(0x26);B(5);B(b<14?40:41);W(b<14?part_at[b]:part_at[b]-part_at[extra_from]);W(part_at[b+1]-part_at[b]);}
 /* eleven bones, far ones first; part: the first of them in the packets */
 static void draw_body(struct body *a,u8 part){
  s16 i,k,n,z[11];u8 order[11];const s16 *m;if(!place(a->x,a->z,a->turn))return;
- for(i=0,m=a->pose;i<11;i++,m+=12){const s8 *q=middle[part?i+11:i];s16 p[3];for(k=0;k<3;k++)p[k]=(mul(m[k*4+1],q[1])>>3)+(mul(m[k*4+2],q[2])>>3)+m[k*4+3];z[i]=(mul(depth_row[0],p[0])+mul(depth_row[1],p[1])+mul(depth_row[2],p[2]))>>8;for(k=i;k>0&&z[order[k-1]]<z[i];k--)order[k]=order[k-1];order[k]=i;}
+ for(i=0,m=a->pose;i<11;i++,m+=12){const s8 *q=middle[part==14?i+11:i];s16 p[3];for(k=0;k<3;k++)p[k]=(mul(m[k*4+1],q[1])>>3)+(mul(m[k*4+2],q[2])>>3)+m[k*4+3];z[i]=(mul(depth_row[0],p[0])+mul(depth_row[1],p[1])+mul(depth_row[2],p[2]))>>8;for(k=i;k>0&&z[order[k-1]]<z[i];k--)order[k]=order[k-1];order[k]=i;}
  for(n=0;n<11;n++){u8 b=order[n];matrix(0x23,a->pose+mul(b,12));piece(part+b);if(!part&&b==6&&HAS(ITEM_POKER))piece(11);}
 }
-static void draw_chair(void){static const s16 one[12] __attribute__((aligned(4)))={256,0,0,0,0,256,0,0,0,0,256,0};if(!place(chair_x,30*256,0))return;matrix(0x23,one);piece(23);}
+/* through a door as in STINY: it creaks open and he goes in, while the next room goes to the card */
+static u16 door_from,door_last;
+static void door_tick(void){
+ u16 t=ticks-door_from,a;s16 z,i;static s16 V[12] __attribute__((aligned(4))),T[12] __attribute__((aligned(4)));
+ if((u16)(ticks-door_last)<4)return;door_last=ticks;a=t<18?0:(t-18)*5;if(a>215)a=215;z=t<40?6400:t>95?900:6400-mul(t-40,100);
+ for(i=0;i<12;i++)V[i]=T[i]=0;V[0]=V[5]=V[10]=256;V[3]=-5*256;V[7]=9*256;V[11]=z;
+ begin();clear(0);B(0x27);B(4);B(-40);B(-60);B(-100);B(1);matrix(0x29,V);T[0]=T[5]=T[10]=256;matrix(0x23,T);piece(12);
+ T[0]=T[10]=COS(a)>>6;T[2]=-(SIN(a)>>6);T[8]=SIN(a)>>6;matrix(0x23,T);piece(13);finish(panel_colours);
+}
+static void draw_chair(void){static const s16 one[12] __attribute__((aligned(4)))={256,0,0,0,0,256,0,0,0,0,256,0};if(!place(chair_x,30*256,0))return;matrix(0x23,one);piece(25);}
 static void cover(const u8 *front){u8 c=cam0[room]+camera;const struct mask *m=masks+mask_from[c];u8 id=3+mask_from[c]-mask_from[cam0[room]];s16 n=mask_from[c+1]-mask_from[c];while(n--){if(!front[m->body])blit(id,m->x,m->y,KEY);id++;m++;}}
 static u8 near_spot(void){
  u8 i,b=255;s32 best=mul(8*256/16,8*256/16);for(i=0;i<SPOTS;i++){const struct spot *p=spots+i;s16 dx,dz;s32 d;if(p->room!=room||p->item&&HAS(p->item)||p->name==T_DOG&&dog_state!=2)continue;dx=(M.x-p->sx)>>4;dz=(M.z-p->sz)>>4;d=mul(dx,dx)+mul(dz,dz);if(d<best){best=d;b=i;}}return b;
@@ -160,15 +169,15 @@ static void glints(void){ /* what can be taken blinks, nobody has to hunt for pi
 }
 #define DOG_HERE (room==1&&dog_state)
 static void draw_scene(void){
- u8 front[8],c=cam0[room]+camera,who[3],n=0,i,k;s16 deep[3],ax[3],az[3],t[3];const s16 *o=bodies_floor[room];
- who[0]=0;ax[0]=M.x;az[0]=M.z;n=1;if(DOG_HERE){who[n]=1;ax[n]=D.x;az[n]=D.z;n++;}if(room==2){who[n]=2;ax[n]=chair_x;az[n]=30*256;n++;}
- make_pose(&M);if(DOG_HERE)make_pose(&D);
+ u8 front[8],c=cam0[room]+camera,who[4],n=0,i,k;s16 deep[4],ax[4],az[4],t[3];const s16 *o=bodies_floor[room];
+ who[0]=0;ax[0]=M.x;az[0]=M.z;n=1;if(DOG_HERE){who[n]=1;ax[n]=D.x;az[n]=D.z;n++;}if(room==2){who[n]=2;ax[n]=chair_x;az[n]=30*256;n++;}if(ghost){who[n]=3;ax[n]=G.x;az[n]=G.z;n++;}
+ make_pose(&M);if(DOG_HERE)make_pose(&D);if(ghost)make_pose(&G);
  begin();blit(camera,0,0,255);
  for(i=0;i<n;i++){to_camera(ax[i],0,az[i],t);deep[i]=t[2];}
  for(k=0;k<n;k++){u8 far=0;for(i=1;i<n;i++)if(deep[i]>deep[far])far=i;deep[far]=-32000;
-  {s16 x=ax[far],z=az[far];u8 w=who[far];for(i=0;i<8;i++)front[i]=in_front(o+i*4,x,z);if(w<2)shade(x,z,w?7:8);if(!w)draw_body(&M,0);else if(w==1)draw_body(&D,12);else draw_chair();cover(front);}}
+  {s16 x=ax[far],z=az[far];u8 w=who[far];for(i=0;i<8;i++)front[i]=in_front(o+i*4,x,z);if(w!=2)shade(x,z,w==1?7:8);if(!w)draw_body(&M,0);else if(w==1)draw_body(&D,14);else if(w==2)draw_chair();else draw_body(&G,26);cover(front);}}
  glints();finish(palettes[c]);
- PROBE[0]=room;PROBE[1]=camera;PROBE[2]=M.x>>8;PROBE[3]=M.z>>8;PROBE[4]=taken;PROBE[5]=clues;PROBE[7]=lang;PROBE[8]=taken>>8;PROBE[9]=health;PROBE[10]=prey;PROBE[11]=dog_state;
+ PROBE[0]=room;PROBE[1]=camera;PROBE[2]=M.x>>8;PROBE[3]=M.z>>8;PROBE[4]=taken;PROBE[5]=clues;PROBE[7]=lang;PROBE[8]=taken>>8;PROBE[9]=health;PROBE[10]=prey;PROBE[11]=dog_state;PROBE[12]=taken>>16;
 }
 /* ---- walking */
 static u8 open_floor(s16 x,s16 z){const s16 *o=solids[room];s16 n=solid_count[room];if(x<768||z<768||x>sizes[room][0]-768||z>sizes[room][1]-768)return 0;while(n--){if(x>o[0]-665&&x<o[2]+665&&z>o[1]-665&&z<o[3]+665)return 0;o+=4;}return 1;}
@@ -190,31 +199,54 @@ static void tell(u8 id){wipe();say_at(14,S(id),1);message=200;label=254;}
 static void knock(void){
  u16 t=0;u8 k=0;static const u8 at[4]={1,18,35,62};start_move(&M,MAN_IDLE);while(t<130){u16 n=elapsed();while(n--){t++;tick(&M);if(k<4&&t>=at[k]){effect(k<3?2:4,64);k++;}}draw_scene();}tell(T_KNOCK);
 }
-static void enter(const struct spot *p){ /* through the door: black while the next room goes to the card */
- settle();page("",0);effect(7,56);load_room(p->door-1);stand(p->ex,p->ez,p->et);camera=0;choose_camera(1);steady=*cam;draw_scene();draw_scene();settle();leave_page();hint(255);
+static void enter(const struct spot *p){
+ settle();wipe();label=255;ghost=0;door_from=door_last=ticks;effect(7,64);opening=1;load_room(p->door-1);while((u16)(ticks-door_from)<108)door_tick();opening=0;
+ stand(p->ex,p->ez,p->et);camera=0;choose_camera(1);steady=*cam;draw_scene();draw_scene();settle();before=48;elapsed();hint(255);
 }
 static void read_letter(u8 id){settle();page(S(id),1);before=48;wait_press(60000);leave_page();}
+/* one step of the stick or of a button */
+static u8 edge(u8 *old){u8 s,e;elapsed();s=stick;e=s&~*old;*old=s;return e;}
+static void book(void){
+ u8 at=0,old=63,e,again=1;settle();
+ for(;;){if(again){again=0;page(S(T_W1+at),1);say_at(40,S(T_BOOKHELP),10);}e=edge(&old);if(e&4&&at){at--;again=1;effect(2,20);}if(e&8&&at<4){at++;again=1;effect(2,20);}if(e&48)break;}
+ before=48;leave_page();
+}
+static u8 wheel[4];
+static u8 lock(void){
+ u8 at=0,old=63,e,again=1,open=0;s16 k;settle();memset(PAGE,0,32000);for(k=0;k<16;k++)page_colours[k]=0;page_colours[1]=0x864;page_colours[2]=0xfda;wipe();say_at(16,S(T_LOCKHELP),10);point_at((u32)PAGE,page_colours);
+ for(;;){if(again){again=0;for(k=0;k<4;k++){char d='0'+wheel[k];letters(PAGE,8000,13+k*4,90,&d,1,k==at?2:1,1);letters(PAGE,8000,13+k*4,110,k==at?"^":" ",1,2,1);}}
+  e=edge(&old);if(e&4&&at){at--;again=1;}if(e&8&&at<3){at++;again=1;}if(e&1){wheel[at]=wheel[at]==9?0:wheel[at]+1;again=1;}if(e&2){wheel[at]=wheel[at]?wheel[at]-1:9;again=1;}if(e&15)effect(2,24);
+  if(e&32)break;if(e&16){open=wheel[0]==1&&wheel[1]==7&&wheel[2]==1&&wheel[3]==1;if(open)break;effect(6,40);wipe();say_at(16,S(T_STUCK),1);{u16 t=0;while(t<60)t+=elapsed();}wipe();say_at(16,S(T_LOCKHELP),10);}}
+ before=48;leave_page();return open;
+}
 /* ---- the notebook: what he has found, to be read again */
-static const u8 evidence[5]={T_EVIDENCE,T_E_CUP,T_E_ELEANOR,T_E_ROPE,T_E_COLLAR},proof[5]={T_L_HEEL,T_L_CUP,T_L_ELEANOR,T_L_ROPE,T_L_COLLAR};
+static const u8 evidence[7]={T_EVIDENCE,T_E_CUP,T_E_ELEANOR,T_E_ROPE,T_E_COLLAR,T_E_BLOOD,T_E_BLANKETS},proof[7]={T_L_HEEL,T_L_CUP,T_L_ELEANOR,T_L_ROPE,T_L_COLLAR,T_L_BLOOD,T_L_BLANKETS};
 static void notebook(void){
- u8 list[24],say[24],letter[24],n=0,at=0,i,again=1,s,old;
+ u8 list[40],say[40],letter[40],n=0,at=0,i,again=1,s,old;
  for(i=1;i<=THINGS;i++)if(HAS(i)){list[n]=item_name[i];say[n]=0;for(s=0;s<SPOTS;s++)if(spots[s].item==i)say[n]=spots[s].say;if(i==ITEM_KEY)say[n]=T_G_KEY;if(i==ITEM_COMPASS||i==ITEM_PHOTO)say[n]=T_OPENED;letter[n]=0;n++;}
- list[n]=T_LETTER1;letter[n]=T_LETTER;n++;if(HAS(ITEM_NOTE2)){list[n]=T_LETTER2;letter[n]=T_LETTERB;n++;}if(HAS(ITEM_LETTER3)){list[n]=T_LETTER3;letter[n]=T_LETTERC;n++;}
- for(i=0;i<5;i++)if(clues&(1<<i)){list[n]=evidence[i];say[n]=proof[i];letter[n]=0;n++;}list[n]=T_BACK;letter[n]=0;n++;
+ for(i=ITEM_BANDAGES;i<=ITEM_GEAR;i++)if(HAS(i)){list[n]=T_BANDAGES+i-ITEM_BANDAGES;say[n]=i==ITEM_BANDAGES?T_G_BANDAGES:T_LOOT;letter[n]=0;n++;}
+ list[n]=T_LETTER1;letter[n]=T_LETTER;n++;if(HAS(ITEM_NOTE2)){list[n]=T_LETTER2;letter[n]=T_LETTERB;n++;}if(HAS(ITEM_LETTER3)){list[n]=T_LETTER3;letter[n]=T_LETTERC;n++;}if(HAS(ITEM_LETTER4)){list[n]=T_LETTER4;letter[n]=T_LETTERD;n++;}if(HAS(ITEM_LETTER5)){list[n]=T_LETTER5;letter[n]=T_LETTERE;n++;}
+ for(i=0;i<7;i++)if(clues&(1<<i)){list[n]=evidence[i];say[n]=proof[i];letter[n]=0;n++;}list[n]=T_BACK;letter[n]=0;n++;
  settle();start_move(&M,MAN_IDLE);while(stick&48)elapsed();old=stick;
  for(;;){if(again){s16 k,first=at<2?0:at-1;again=0;wipe();say_at(2,S(T_NOTEBOOK),10);for(k=0;k<3&&first+k<n;k++){const char *q=S(list[first+k]);letters(PANEL,2200,20-(length(q)>>1),16+k*12,q,length(q),first+k==at?1:3,0);if(first+k==at)letters(PANEL,2200,18-(length(q)>>1),16+k*12,">",1,10,0);}}
   elapsed();s=stick;
   if(s&1&&!(old&1)&&at){at--;again=1;effect(2,20);}if(s&2&&!(old&2)&&at<n-1){at++;again=1;effect(2,20);}
   if(s&32&&!(old&32))break;
-  if(s&16&&!(old&16)){before=48;if(list[at]==T_BACK)break;if(letter[at])read_letter(letter[at]);else{wipe();say_at(14,S(say[at]),1);wait_press(60000);}again=1;s=stick;}
+  if(s&16&&!(old&16)){before=48;if(list[at]==T_BACK)break;if(list[at]==T_WRECK)book();else if(letter[at])read_letter(letter[at]);else{wipe();say_at(14,S(say[at]),1);wait_press(60000);}again=1;s=stick;}
   old=s;}
  before=48;hint(255);
 }
-static void take(u8 i){taken|=1<<i;effect(1,40);}
+static void take(u8 i){taken|=1L<<i;effect(1,40);}
 static void act(u8 i){
  const struct spot *p=spots+i;if(p->door){enter(p);return;}
  if(p->name==T_NOTE2){take(ITEM_NOTE2);read_letter(T_LETTERB);hint(255);return;}
+ if(p->item==ITEM_WRECK){take(p->item);book();tell(p->say);return;}
  if(p->item){take(p->item);tell(p->say);return;}
+ if(p->name==T_BEDA&&!HAS(ITEM_LETTER4)){take(ITEM_LETTER4);read_letter(T_LETTERD);hint(255);return;}
+ if(p->name==T_BEDB&&HAS(ITEM_MAGNIFIER)){clues|=32;effect(1,40);tell(T_D_SALT);return;}
+ if(p->name==T_BLANKET)clues|=64;
+ if(p->name==T_CHEST&&!HAS(ITEM_IRONKEY)){if(!lock()){hint(255);return;}{u8 k;for(k=ITEM_IRONKEY;k<=ITEM_GEAR;k++)take(k);}take(ITEM_LETTER5);mirror=1;effect(7,56);read_letter(T_LETTERE);tell(T_LOOT);return;}
+ if(p->name==T_STAIRS&&HAS(ITEM_IRONKEY)){effect(1,40);tell(T_D_UP);return;}
  if(p->name==T_PRINTS&&HAS(ITEM_MAGNIFIER)){clues|=1;tell(T_D_HEEL);return;}
  if(p->name==T_OLDCUP&&HAS(ITEM_MAGNIFIER)){effect(1,40);tell(T_D_INITIALS);if(!(clues&2))chair_moves=1;clues|=2;return;}
  if(p->name==T_BOARD&&HAS(ITEM_MAGNIFIER)){if(HAS(ITEM_KEY))tell(T_D_NOBOARD);else if(HAS(ITEM_KNIFE)){take(ITEM_KEY);tell(T_G_KEY);}else tell(T_D_LOOSE);return;}
@@ -266,16 +298,19 @@ static void fight(void){
     if(dog_wait==1&&phase==GROWLING&&!called){bars();fight_line(HAS(ITEM_MEAT)?T_F_MEAT:T_F_MOVES);}
     fight_tick(s,strike);}
   choose_camera(0);draw_scene();if(!prey||threw)break;}
- if(threw){taken&=~(1<<ITEM_MEAT);}
+ if(threw){taken&=~(1L<<ITEM_MEAT);}
  effect(1,50);dog_calms();before=48;while(stick&48)elapsed();tell(T_DOGDONE);start_move(&M,MAN_IDLE);
 }
 static void play(void){
- u16 n,held=0;u8 fired=1,second=0;taken=0;clues=0;knocked=0;dog_state=0;health=100;prey=30;chair_moves=0;chair_x=58*256;load_room(0);stand(START_X,START_Z,256);camera=0;choose_camera(1);steady=*cam;draw_scene();draw_scene();settle();leave_page();hint(255);
+ u16 n,held=0;u8 fired=1,second=0;taken=0;clues=0;knocked=0;dog_state=0;mirror=ghost=0;{u8 k;for(k=0;k<4;k++)wheel[k]=0;}health=100;prey=30;chair_moves=0;chair_x=58*256;load_room(0);stand(START_X,START_Z,256);camera=0;choose_camera(1);steady=*cam;draw_scene();draw_scene();settle();leave_page();hint(255);
  for(;;){n=elapsed();while(n--){u8 s=stick;tick(&M);if(DOG_HERE)tick(&D);
    if(chair_moves&&++chair_moves>90){if(chair_moves==91)effect(7,40);if(chair_x<63*256)chair_x+=24;else{chair_moves=0;tell(T_CHAIRMOVES);}}
    if(s&48){if(!fired){held++;second=s&32;if(held>25){fired=1;held=0;notebook();break;}}walk(0);}
    else{if(held){u8 i=near_spot();held=0;if(i!=255){act(i);break;}if(second){notebook();break;}}fired=0;walk(s);}
-   if(message&&!--message){label=253;}}
+   if(message&&!--message){label=253;}
+   /* after the chest: for a moment somebody stands behind him at the mirror */
+   if(ghost){tick(&G);if(!--ghost){tell(T_D_GHOST);effect(4,48);}}}
+  if(room==3&&mirror==1&&M.x>52*256&&M.z>26*256&&M.z<48*256){mirror=2;ghost=70;G.x=M.x-9*256;G.z=M.z-3*256;G.turn=angle(M.x-G.x,M.z-G.z);G.move=MAN_WALK;start_move(&G,MAN_IDLE);G.blend=0;make_pose(&G);effect(5,30);}
   choose_camera(0);
   {u8 i=near_spot();if(!message&&i!=label)hint(i);}
   if(!knocked&&!room&&M.x>spots[DOOR_SPOT].sx-14*256&&M.z>spots[DOOR_SPOT].sz-10*256&&M.z<spots[DOOR_SPOT].sz+10*256){knocked=1;knock();}
@@ -308,7 +343,7 @@ void __attribute__((section(".text.start"))) start(void){
  for(i=0;i<4;i++)R(0xa8+i*16)=0;R(0x9e)=0x00ff;R(0x96)=0x83c0;
  if(!card){say_at(14,"SHADOWS NEEDS THE G3P V2 CARD",1);R(0x9a)=0xc020;__asm__ volatile("move.w #0x2000,%sr");for(;;);}
  say_at(12,"SHADOWS",10);
- for(i=0;i<PACKS;i++){u8 *to=unpack(packs[i].data,packs[i].data+packs[i].size,d);if(i<CAMERAS)pictures_at[i]=d;else if(i<2*CAMERAS)masks_at[i-CAMERAS]=d;else if(i==2*CAMERAS)body_at=d;else frames_at=(s16*)d;d=(u8*)(((u32)to+3)&~3);{s16 k;u16 w=divu(mul(i+1,30),PACKS);for(k=0;k<w;k++)PANEL[30*40+5+k]=PANEL[31*40+5+k]=0xff;}}
+ for(i=0;i<PACKS;i++){u8 *to=unpack(packs[i].data,packs[i].data+packs[i].size,d);if(i<CAMERAS)pictures_at[i]=d;else if(i<2*CAMERAS)masks_at[i-CAMERAS]=d;else if(i==2*CAMERAS)body_at=d;else if(i<=2*CAMERAS+3)extra_at[i-2*CAMERAS-1]=d;else frames_at=(s16*)d;d=(u8*)(((u32)to+3)&~3);{s16 k;u16 w=divu(mul(i+1,30),PACKS);for(k=0;k<w;k++)PANEL[30*40+5+k]=PANEL[31*40+5+k]=0xff;}}
  rest_of_card();shown=1;R(0x9a)=0xc020;__asm__ volatile("move.w #0x2000,%sr");
  evening();
 }

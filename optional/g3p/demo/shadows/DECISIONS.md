@@ -13,3 +13,5 @@ Nová hra vedle STINY (ta zůstává). Dohodnuto 2. 1. 2027.
 `node preview.cjs 36 /tmp` nakreslí kamery lucerny: vlevo ray tracer, vpravo šestnáct barev Amigy.
 - **Ovládání:** palba je na souboj (a může i zkoumat), druhé tlačítko je **Enter** (nebo druhé tlačítko joysticku) na zkoumání, sbírání a zápisník. Mezerník ne, někde slouží jako palba. Na Atari 7800 dvě tlačítka ovladače.
 - **Další část:** průchod dveřmi jako ve STINY (3D dveře) se skřípnutím: na Amize sampl, na 8 bitech syntéza.
+- **Manuál:** `optional/amiga/shadows.html`, ovládání po strojích se doplňuje při každé změně.
+- Do ložnice se chodí jen z haly (z jídelny ne: stěny, které by to unesly, zabírá krb, kredenc a okno).

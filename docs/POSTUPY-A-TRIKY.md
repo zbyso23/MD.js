@@ -154,3 +154,7 @@ SERPENTINE DELUXE vznikla z verze pro 7800 tak, že přibyl jen soubor stroje (`
 ## Klávesnice Amigy vedle joysticku (SHADOWS)
 
 Kód klávesy chodí do CIA-A: `0xbfed01` bit 3 říká, že přišel, `~0xbfec01` otočený o bit doprava je kód (bit 7 = puštěno). Potvrdit ho nastavením bitu 6 v `0xbfee01` aspoň na tři řádky obrazu, jinak klávesnice další nepošle. Čtení v přerušení od snímku stačí. Druhé tlačítko joysticku v portu 2 je bit 14 registru `POTGOR` (0 = stisk), po `POTGO=0xff00`.
+
+## Modely na kartě jen tam, kde jsou potřeba (SHADOWS)
+
+Postava, její předmět a dveře jsou v jednom obraze karty, model navíc (pes, židle, cizinec) se nahrává s místností do druhého. Jeden obraz unese nejvýš 32 KB paketů (šířka je 16bitová) a paměť karty v místnosti se třemi kamerami na všechny modely naráz nestačí. Dveře se kreslí mezi díly nahrávaných obrázků, takže přechod zakrývá nahrávání.
