@@ -1,5 +1,5 @@
 ; A disk of 720 KB for a game of the Dream and G3P card in a PC/XT. No DOS: the first sector loads this loader, the loader puts the program of the
-; 68000 into the card, chooses the screen (Hercules, Tandy 1000 160x200x16, VGA/MCGA 13h, EGA 320x200x16, CGA). Tandy needs the DMA controller of its
+; 68000 into the card, chooses the screen (Hercules, Tandy 1000 160x200x16, VGA and EGA 320x200x16, MCGA 13h, CGA). Tandy needs the DMA controller of its
 ; memory board, starts the card and then only sends the keys and lets channel 3 of the system
 ; DMA carry the pictures. C at the start asks for CGA on a VGA. The builder fills in the numbers at `info`. GPL-3.0-only.
         cpu 8086
@@ -127,7 +127,34 @@ load:   push cx
         in al,dx
         cmp al,2ah
         jne .ega
-        mov ax,0013h
+        mov ax,1a00h            ; a VGA has the planes of 16 colours: half of the bytes of 13h, which only the MCGA needs
+        int 10h
+        cmp al,1ah
+        jne .mcga
+        cmp bl,7
+        je .vga
+        cmp bl,8
+        jne .mcga
+.vga:   mov ax,000dh
+        int 10h
+        xor bx,bx               ; attribute n -> colour n of the DAC
+.a:     mov bh,bl
+        mov ax,1000h
+        int 10h
+        inc bl
+        cmp bl,16
+        jne .a
+        mov dx,CARD+15          ; no mixing: the pair of colour c is c and c
+        xor al,al
+        mov cx,32
+.id:    out dx,al
+        add al,11h
+        loop .id
+        mov byte [screen],15
+        mov byte [deep],1
+        mov word [segment_],0a200h
+        jmp .set
+.mcga:  mov ax,0013h
         int 10h
         mov byte [screen],11
         mov word [segment_],0a000h
@@ -292,6 +319,8 @@ colours:
         add si,ax
         cmp byte [screen],11
         je dac
+        cmp byte [deep],1
+        je dac
         add si,48
         cmp byte [screen],14
         jb .tn
@@ -359,6 +388,7 @@ crtc:   db 35h,2dh,2eh,07h,5bh,02h,57h,57h,02h,03h,00h,00h
 sticks: db 0,0
 set_:   db 0
 screen: db 0
+deep:   db 0                    ; a VGA in 16 colours: the planes of EGA, the DAC of VGA
 lba:    dw 0
 plane:  db 0
 flip:   db 0

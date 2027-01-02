@@ -11,9 +11,11 @@ function start(video,x=''){
  const tap=(code,after=1)=>{assert.ok(pc.injectKey(code,true,null),'the program has the keyboard');run(.15);pc.injectKey(code,false,null);run(after);};
  let n=0;while(!(card.g3p.stats.frames>5&&p(7)===10)&&n++<60)run(1);assert.ok(n<60,'the title');run(1);return {pc,card,p,run,tap,loud};
 }
-for(const [video,profile,fps,colours] of [['vga',11,5,8],['cga',12,10,4],['hercules',13,7,2],['tandy',14,10,6],['ega',15,6,6]])test('BOXER LEAGUE on the XT, '+video+': title, demonstration, pictures and sound',()=>{
+for(const [video,profile,fps,colours] of [['vga',15,5,8],['cga',12,10,4],['hercules',13,7,2],['tandy',14,10,6],['ega',15,6,6]])test('BOXER LEAGUE on the XT, '+video+': title, demonstration, pictures and sound',()=>{
  const q=start(video),v=q.pc.video;assert.equal(q.card.g3p.profile,profile);assert.equal(q.p(0),TITLE);q.tap(DOWN,.5);q.tap(FIRE,4);assert.equal(q.p(0),DEMO);
  const f=q.card.g3p.stats.frames;q.run(4);const got=(q.card.g3p.stats.frames-f)/4;assert.ok(got>fps,'pictures a second '+got);assert.ok(q.loud.v>.05,'sound');
  const seen=new Set();for(let y=0;y<200;y+=3)for(let x=0;x<320;x++)seen.add(v.getPixel(x,y));assert.ok(seen.size>=colours,'colours '+seen.size);
 });
 test('BOXER LEAGUE on the XT, the demo version: the title and the choice of a boxer',()=>{const q=start('cga','-Demo');q.tap(FIRE,3);assert.equal(q.p(0),SELECT);});
+test('the XT in turbo: 8 MHz, and a VGA draws in sixteen colours',()=>{const pc=new PCMachine('xt',{videoAdapter:'vga',xtTurbo:true}),card=new XTDream(pc);assert.equal(pc.cpuHz,8000000);pc.mountDisk(0,disk(''),'T.IMG');pc.run(100);pc.bootFloppy(0);
+ const end=pc.cpu.ticks+8*pc.cpuHz;while(pc.cpu.ticks<end){pc.run(20000);assert.equal(card.g3p.code,0);pc.audio.samples.length=0;}assert.equal(pc.video.mode,0x0d);assert.equal(card.g3p.profile,15);assert.ok(card.g3p.stats.frames>60,'pictures '+card.g3p.stats.frames);});

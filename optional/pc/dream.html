@@ -1,11 +1,11 @@
 <!doctype html>
 <html lang="cs"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>PC XT s kartou Dream G3P</title>
 <style>body{margin:0;background:#111;color:#ddd;font:15px system-ui,sans-serif;text-align:center}canvas{width:min(96vw,960px);aspect-ratio:4/3;image-rendering:pixelated;background:#000}button,select{font:inherit;margin:4px;padding:6px 12px}p{max-width:60em;margin:8px auto;padding:0 12px}</style></head><body>
-<h2>PC/XT 4,77 MHz s kartou Dream G3P</h2>
-<div><label>Obraz <select id="video"><option value="vga">VGA / MCGA, 16 barev hry</option><option value="tandy">Tandy 1000, 160×200, 16 barev</option><option value="ega">EGA, 320×200, 16 barev</option><option value="cga">CGA, 4 barvy</option><option value="hercules">Hercules, černobíle</option></select></label>
+<h2>PC/XT s kartou Dream G3P</h2>
+<div><label>Procesor <select id="clock"><option value="4">XT 4,77 MHz</option><option value="8">Turbo 8 MHz</option></select></label><label>Obraz <select id="video"><option value="vga">VGA, 16 barev hry</option><option value="tandy">Tandy 1000, 160×200, 16 barev</option><option value="ega">EGA, 320×200, 16 barev</option><option value="cga">CGA, 4 barvy</option><option value="hercules">Hercules, černobíle</option></select></label>
 <button data-disk="full">🥊 BOXER LEAGUE</button><button data-disk="demo">🥊 BOXER DEMO</button><button data-disk="sub">🚤 RACE SUB-87</button><button data-disk="subdemo">🚤 SUB-87 DEMO</button><button data-disk="shadow">🕵 THE SHADOW CASE</button><button id="sound">🔈 Zvuk</button></div>
 <canvas id="screen" width="320" height="200"></canvas>
-<p>Stíny (The Shadow Case): šipky chodíš, mezerník udeří. Boxer: šipky chodíš, mezerník udeří (podržený kryje), Z kryje hned, W mění pohled. Sub-87: šipky plují, mezerník střílí (podržený nabíjí), Z přepne zbraň, dolů se střelbou udělá smyčku s bombou. Karta Dream G3P je naše smyšlené zařízení v 8bitovém slotu ISA: hru počítá její 68000, obraz do videopaměti nosí DMA kanál 3, procesor PC posílá klávesy. Disketa 720 KB se zavádí bez DOSu. Snímky za sekundu (Boxer a Sub-87, přibližně): CGA a Tandy 14 a 21, EGA 9 a 12, VGA a MCGA 6 a 8. Tandy 1000 potřebuje řadič DMA z paměťové rozšiřující desky.</p>
+<p>Stíny (The Shadow Case): šipky chodíš, mezerník udeří. Boxer: šipky chodíš, mezerník udeří (podržený kryje), Z kryje hned, W mění pohled. Sub-87: šipky plují, mezerník střílí (podržený nabíjí), Z přepne zbraň, dolů se střelbou udělá smyčku s bombou. Karta Dream G3P je naše smyšlené zařízení v 8bitovém slotu ISA: hru počítá její 68000, obraz do videopaměti nosí DMA kanál 3, procesor PC posílá klávesy. Disketa 720 KB se zavádí bez DOSu. Snímky za sekundu na 4,77 MHz (Boxer a Sub-87, přibližně): CGA a Tandy 35 a 46, EGA, VGA a Hercules 24; na Turbu 8 MHz až 39 a 60. VGA kreslí v 16 barvách po rovinách, MCGA v režimu 13h. Tandy 1000 potřebuje řadič DMA z paměťové rozšiřující desky.</p>
 <script src="../m6502/M6502-Core.js"></script><script src="../m6502/POKEY.js"></script><script src="../m68k/M68K-Core.js"></script><script src="../c64/SID.js"></script><script src="../a7800/A7800-Machine.js"></script><script src="../g3p/G3P-Hosts.js"></script><script src="../g3p/G3P-Core.js"></script><script src="../a7800/Mixer.js"></script><script src="../a7800/Dream.js"></script>
 <script src="PC-Core.js"></script><script src="PC-Video.js"></script><script src="PC-VGA.js"></script><script src="PC-BIOS.js"></script><script src="PC-Floppy.js"></script><script src="PC-IDE.js"></script><script src="PC-FPU287.js"></script><script src="PC-Audio.js"></script><script src="PC-OPL2.js"></script><script src="PC-SB2.js"></script><script src="PC-Machine.js"></script><script src="PC-Dream.js"></script>
 <script src="../g3p/G3P-Boxer-XT.js"></script><script src="../g3p/G3P-Boxer-XT-Demo.js"></script><script src="../g3p/G3P-Sub87-XT.js"></script><script src="../g3p/G3P-Sub87-XT-Demo.js"></script><script src="../g3p/G3P-ShadowCase-XT.js"></script>
@@ -16,7 +16,7 @@ let pc=null,turn=0,audio=null,next=0,last=0,shown=0;
 async function unzip(text){const bytes=Uint8Array.from(atob(text),c=>c.charCodeAt(0));return new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());}
 async function start(which){
  const mine=++turn,disk=await unzip(DATA[which]);if(mine!==turn)return;
- const m=new window.MDPC_MACHINE.PCMachine('xt',{videoAdapter:el('video').value});new window.MDXTDream.XTDream(m);m.mountDisk(0,disk,'GAME.IMG');m.run(100);m.bootFloppy(0);
+ const m=new window.MDPC_MACHINE.PCMachine('xt',{videoAdapter:el('video').value,xtTurbo:el('clock').value==='8'});new window.MDXTDream.XTDream(m);m.mountDisk(0,disk,'GAME.IMG');m.run(100);m.bootFloppy(0);
  m.audio.setCapture(!!audio);pc=m;last=0;canvas.focus();
 }
 function sound(){
@@ -25,7 +25,7 @@ function sound(){
 }
 function frame(now){
  requestAnimationFrame(frame);if(!pc)return;const ms=last?Math.min(50,now-last):16;last=now;
- const end=pc.cpu.ticks+ms*4770;while(pc.cpu.ticks<end){const before=pc.cpu.ticks;pc.run(4000);if(pc.cpu.ticks===before)break;}
+ const end=pc.cpu.ticks+ms*pc.cpuHz/1000;while(pc.cpu.ticks<end){const before=pc.cpu.ticks;pc.run(4000);if(pc.cpu.ticks===before)break;}
  if(audio)sound();if(now-shown>30){shown=now;pc.video.render(ctx);}
 }
 const KEYS={ArrowUp:0x48,ArrowDown:0x50,ArrowLeft:0x4b,ArrowRight:0x4d,Space:0x39,KeyZ:0x2c,KeyW:0x11,KeyS:0x1f,KeyA:0x1e,KeyD:0x20,KeyG:0x22,KeyC:0x2e};

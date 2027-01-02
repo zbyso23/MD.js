@@ -19,8 +19,8 @@ class PCVGA extends PCVideo {
  }
  // CGA-compatible modes keep the CGA memory layout at B800:0.
  get cgaGraphics(){return this.mode>=4&&this.mode<=6;}
- get isGraphics(){return this.cgaGraphics||this.mode===0x12||this.mode===0x13;}
- get dimensions(){return this.cgaGraphics?[this.mode===6?640:320,200]:this.mode===0x12?[640,480]:this.mode===0x13?[320,200]:[720,400];}
+ get isGraphics(){return this.cgaGraphics||this.mode===0x0d||this.mode===0x12||this.mode===0x13;}
+ get dimensions(){return this.cgaGraphics?[this.mode===6?640:320,200]:this.mode===0x12?[640,480]:this.mode===0x13||this.mode===0x0d?[320,200]:[720,400];}
  get textCols(){return [0,1].includes(this.mode)?40:80;}
  // Exactly 64KiB mapped from A000:0 in supported graphics modes. B800 text remains available.
  map(a){
@@ -69,13 +69,13 @@ class PCVGA extends PCVideo {
   return true;
  }
  setMode(mode){
-  if(![0,1,2,3,4,5,6,0x12,0x13].includes(mode))return false;
+  if(![0,1,2,3,4,5,6,0x0d,0x12,0x13].includes(mode))return false;
   this.mode=mode;this.modeControl=({4:0x0a,5:0x0e,6:0x1a})[mode]??(mode===3?0x29:0x0a);this.vram.fill(0);
   this.seq.fill(0);this.seq[2]=15;this.seq[4]=mode===0x13?0x0e:0x06;
   this.gfx.fill(0);this.gfx[8]=255;this.gfx[5]=mode===0x13?0x40:0;
   this.attr.fill(0);for(let i=0;i<16;i++)this.attr[i]=i;
   this.attrIndex=0;this.attrExpectIndex=true;this.latch.fill(0);
-  this.cursor=[0,0];this.activePage=0;
+  this.cursor=[0,0];this.activePage=0;this.crtc[12]=this.crtc[13]=0;
   this.resetDAC();return true;
  }
  resetDAC(){
@@ -138,6 +138,11 @@ class PCVGA extends PCVideo {
   if(this.cgaGraphics)return super.getPixel(x,y);
   if(this.mode===0x13){if(x<0||y<0||x>=320||y>=200)return null;
    const off=y*320+x;return this.vram[this.planeIndex(off&3,off>>>2)];}
+  if(this.mode===0x0d){if(x<0||y<0||x>=320||y>=200)return null;
+   const off=(this.crtc[12]<<8|this.crtc[13])+y*40+(x>>>3),shift=7-(x&7);let value=0;
+   for(let p=0;p<4;p++)value|=((this.vram[this.planeIndex(p,off)]>>>shift)&1)<<p;
+   return value;
+  }
   if(this.mode===0x12){if(x<0||y<0||x>=640||y>=480)return null;
    const off=y*80+(x>>>3),shift=7-(x&7);let value=0;
    for(let p=0;p<4;p++)value|=((this.vram[this.planeIndex(p,off)]>>>shift)&1)<<p;
@@ -160,7 +165,7 @@ class PCVGA extends PCVideo {
  palette(index){
   if(this.cgaGraphics)return super.palette(index);
   const raw=index&this.dacMask;
-  const dacIndex=this.mode===0x12?this.attr[raw&15]&63:raw;
+  const dacIndex=this.mode===0x12||this.mode===0x0d?this.attr[raw&15]&63:raw;
   const start=dacIndex*3;return '#'+[0,1,2].map(k=>clamp6(this.dac[start+k]).toString(16).padStart(2,'0')).join('');
  }
  render(ctx){
@@ -169,7 +174,7 @@ class PCVGA extends PCVideo {
   if(canvas.width!==w)canvas.width=w;if(canvas.height!==h)canvas.height=h;
   const image=ctx.createImageData(w,h),colors=new Array(this.mode===0x13?256:16);
   for(let i=0;i<colors.length;i++){
-   const pos=this.mode===0x12?(this.attr[i]&63):i;
+   const pos=this.mode===0x12||this.mode===0x0d?(this.attr[i]&63):i;
    colors[i]=[clamp6(this.dac[pos*3]),clamp6(this.dac[pos*3+1]),clamp6(this.dac[pos*3+2])];
   }
   for(let y=0;y<h;y++)for(let x=0;x<w;x++){
@@ -184,7 +189,7 @@ class PCVGA extends PCVideo {
   for(const [k,len] of [['seq',8],['gfx',16],['attr',32],['latch',4]])if(!Array.isArray(v[k])||v[k].length!==len||!v[k].every(n=>Number.isInteger(n)&&n>=0&&n<256))throw new Error('Bad VGA register '+k);
   const dac=codec.base64ToBytes(v.dac,768);if(dac.length!==768||dac.some(n=>n>63))throw new Error('Bad VGA palette');
   for(const k of ['seqIndex','gfxIndex','attrIndex','miscOutput','dacMask','dacReadIndex','dacWriteIndex','dacSubIndex','dacReadSubIndex'])if(!Number.isInteger(v[k])||v[k]<0||v[k]>(['dacSubIndex','dacReadSubIndex'].includes(k)?2:255))throw new Error('Bad VGA register '+k);
-  if(![0,1,2,3,4,5,6,0x12,0x13].includes(data.mode))throw new Error('Invalid VGA BIOS mode');
+  if(![0,1,2,3,4,5,6,0x0d,0x12,0x13].includes(data.mode))throw new Error('Invalid VGA BIOS mode');
   super.restore(data,codec);
   this.seq.set(v.seq);this.seqIndex=v.seqIndex;this.gfx.set(v.gfx);this.gfxIndex=v.gfxIndex;
   this.attr.set(v.attr);this.attrIndex=v.attrIndex;this.attrExpectIndex=!!v.attrExpectIndex;

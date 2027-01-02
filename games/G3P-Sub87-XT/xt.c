@@ -45,7 +45,8 @@ void blank(void){u8 b=STICKS[1];REG(5)=4;stick=STICKS[0]|(b&15)|(b&16?32:0);tune
 static void begin(void){ready();}
 static u8 colours_;
 /* the number of the set of colours goes to the 8088; the card says when the DMA has taken the picture */
-static void finish(u8 flash){ready();REG(4)=colours_*3+(flash==2?2:flash?1:0);B(15);B(0);while(!(STATUS&4))if(STATUS&128)for(;;);CONTROL=2;}
+static u8 sent;                           /* a picture is on its way: the next one is drawn while the DMA carries it */
+static void finish(u8 flash){if(sent){while(!(STATUS&4))if(STATUS&128)for(;;);CONTROL=2;}sent=1;ready();REG(4)=colours_*3+(flash==2?2:flash?1:0);B(15);B(0);}
 static u16 elapsed(void){static u16 last;static u8 seen;u16 n;while(frames==seen);seen=frames;n=ticks-last;last=ticks;return n>5?5:n;}
 static u8 sticks(void){return stick;}
 static void load_sheet(const struct sheet *s){u16 at=0;if(!s->from)upload(s->id,s->w,s->h);while(at<s->size){u16 n=s->size-at>240?240:s->size-at;part(s->id,s->from+at,pictures+s->at+at,n);at+=n;}}

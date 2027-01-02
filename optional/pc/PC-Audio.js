@@ -11,7 +11,7 @@ const MAX_PCM=65536;
 class PCSpeakerAudio {
  constructor(machine,opts={}){
   this.machine=machine;
-  this.cpuHz=machine.profile==='at'?(machine.cpuHz||12000000):4770000;
+  this.cpuHz=machine.cpuHz||4770000;
   this.sampleRate=opts.sampleRate||22050;
   if(!Number.isInteger(this.sampleRate)||this.sampleRate<8000||this.sampleRate>48000)throw new RangeError('Unsupported PCM sample rate');
   this.capture=false;this.samples=[];this.clock=0;this.lastCpuTicks=machine.cpu?.ticks||0;this.cpuRemainder=0;

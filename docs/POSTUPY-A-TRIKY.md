@@ -135,3 +135,11 @@ SERPENTINE DELUXE vznikla z verze pro 7800 tak, že přibyl jen soubor stroje (`
 
 - Složené ze dvou hotových verzí: obraz 160 bodů s paletou pro každou kameru z Atari 7800 (`dream/picture.cjs`), anglické texty a zvuk z Apple II.
 - `PAL(c)` je číslo kamery; zavaděč podle něj přepne sadu barev. VGA dostane barvy 7800 beze změny, CGA, Hercules, Tandy a EGA počítají ze zesvětlených (`fixed`), jinak by tmavé pokoje splynuly s černou.
+
+## Zrychlení her na XT
+
+- Nečekat na DMA: `finish()` čeká na `DONE` až před dalším `commit`, takže 68000 kreslí další snímek, zatímco DMA nese předchozí. Karta má obraz k odeslání v odděleném staging bufferu.
+- VGA v 16 barvách (režim 0Dh) místo 13h: 32 000 bajtů místo 64 000, stejná cesta jako EGA, jen se místo tabulek míchání nastavuje DAC. Atributové registry 0–15 nastavit na 0–15. MCGA tento režim nemá.
+- DMA v XT: technická příručka IBM udává 5 taktů na bajt, emulátor počítá 6 (jeden navíc je odhad na předání sběrnice). Čekací stavy grafické karty se nepočítají, na skutečném stroji ověřit.
+- Turbo 8 MHz: `new PCMachine('xt',{xtTurbo:true})`; DMA v emulátoru běží v taktech procesoru, takže zrychlí také.
+- Stíny na čekání na DMA zatím zůstávají (na přání).
