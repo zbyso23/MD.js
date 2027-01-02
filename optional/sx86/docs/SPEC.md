@@ -1965,6 +1965,19 @@ Oba čipy používají samostatné modely charakteristik filtrů.
 - Programovatelný začátek a konec přehrávání.
 - IRQ při dokončení nebo nedostatku dat.
 
+## 28.1A Vyhrazený buffer ve Fast RAM
+
+IMA ADPCM dekóduje hardware karty. Data čte z vyhrazeného bufferu v Dream RAM (Fast RAM):
+
+| Adresa M68000-D   | Velikost | Obsah               |
+|-------------------|---------:|---------------------|
+| $07C000–$07DFFF   | 8 KiB    | Ring buffer, kanál A |
+| $07E000–$07FFFF   | 8 KiB    | Ring buffer, kanál B |
+
+- Buffer je trvale vyhrazený, programům z Fast RAM zbývá 496 KiB (včetně komunikační oblasti).
+- Plní ho SuperDMA (kanály 6 a 7) nebo M68000-D po polovinách (4 KiB), IRQ hlásí dohranou polovinu.
+- Při 32 kHz jeden buffer vydrží 512 ms, jedna polovina 256 ms.
+
 ## 28.2 Podporované formáty
 
 - PCM 8bit unsigned.
