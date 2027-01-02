@@ -29,3 +29,6 @@ Obrázky od autora zbyso23, 2027-01-02. Bere se z nich nápad a rámeček, kresl
 | Lesní běs | ohnivý meč | dřevo a mech hoří | zasněžený les, kaplička | `mock-fire-sword-forest-fiend.png` |
 | Striga | magický meč | | hřbitov u dřevěného kostela | `mock-magic-sword-striga.png` |
 | Bazilišek | vylepšená magická hůl a magický štít | | zřícenina chrámu v horách | `mock-staff-shield-basilisk.png` |
+
+- `mock-people-1.png`: Lidé z údolí I (kovář, hostinský, kněz, mlynář), autor zbyso23, 2027-01-02.
+- `mock-people-2.png`: Lidé z údolí II (bylinkářka, lovec, obchodník, kovářův syn), autor zbyso23, 2027-01-02.
