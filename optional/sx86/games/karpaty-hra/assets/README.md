@@ -18,3 +18,14 @@ Do hry se z nich bere **jen rámeček** (ozdobné lemy, rámy panelů, titulní 
 - `mock-bow-magic.png`: kouzelný luk s jelenem a zeleným šípem proti zuřícímu vlkodlakovi, autor zbyso23, 2027-01-02. Pro plnou hru.
 - `mock-mace.png`, `mock-mace-hit.png`: palcát v ruce a úder palcátem (kostlivec se sekerou), autor zbyso23, 2027-01-02. Pro plnou hru.
 - Pro plnou hru (2027-01-02): tři kostlivci odlišení barvou i zbraní: obyčejný (kost a šeď), těžší s rezavou sekerou (rezavě červený), lučištník (nazelenalý, střílí z dálky).
+
+## Zbraň proti potvoře (plná hra)
+
+Obrázky od autora zbyso23, 2027-01-02. Bere se z nich nápad a rámeček, kreslíme znovu.
+
+| Potvora | Zbraň | Proč | Místo | Obrázek |
+|---|---|---|---|---|
+| Vodník | ledový meč | mráz ho zpomalí a zamrazí vodu | mlýn, podzim, západ slunce | `mock-ice-sword-vodnik.png` |
+| Lesní běs | ohnivý meč | dřevo a mech hoří | zasněžený les, kaplička | `mock-fire-sword-forest-fiend.png` |
+| Striga | magický meč | | hřbitov u dřevěného kostela | `mock-magic-sword-striga.png` |
+| Bazilišek | vylepšená magická hůl a magický štít | | zřícenina chrámu v horách | `mock-staff-shield-basilisk.png` |
