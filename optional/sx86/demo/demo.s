@@ -19,7 +19,9 @@ DTC2 equ $49000
 DTC4 equ $49800
 MATS equ $50000
 LOCAL equ $50800
-SKINNED equ $51000
+SKINNED equ $60000
+WORLD equ $50c00
+ANGLES equ $50c40
 TICK equ $52000
 LASTKEYS equ $52002
 ANIM equ $52004
@@ -163,69 +165,73 @@ quads:
  dc.l DTC4
  dc.w 4,440
 
-; each character: pose the bones, skin, draw
+; each character: world matrix, times the matrices of the frame, skin, draw
 creatures:
+ ; the turn of all of them: a slow swing about the height axis
+ move.w TICK,d0
+ andi.w #511,d0
+ cmpi.w #256,d0
+ blt.s @swing
+ eori.w #511,d0
+@swing:
+ subi.w #128,d0
+ mulu #96,d0
+ addi.w #$7000,d0            ; face the viewer, half a turn less or more
+ clr.w ANGLES
+ move.w d0,ANGLES+2
+ clr.w ANGLES+4
+ lea ANGLES,a1
+ lea origin(pc),a2
+ lea WORLD,a0
+ d.matrot
  moveq #3,d7
 @model:
  move.w d7,d0
  lsl.w #2,d0
  lea heads(pc),a6
  movea.l 0(a6,d0.w),a6      ; head of the model
- ; frame of the animation
- move.w TICK,d0
+ move.w ANIM,d2
+ mulu #6,d2
+ move.w 14(a6,d2.w),d1      ; frames of this animation
+ movea.l 16(a6,d2.w),a3
+ moveq #0,d0
  cmpi.w #4,ANIM
  bne.s @loop
- move.w TIMER,d0
+ move.w TIMER,d0            ; death plays once and stays
  lsr.w #2,d0
- cmpi.w #15,d0
- ble.s @have
- moveq #15,d0
+ cmp.w d1,d0
+ blt.s @have
+ move.w d1,d0
+ subq.w #1,d0
  bra.s @have
 @loop:
- lsr.w #1,d0
- andi.w #15,d0
+ move.w TICK,d0
+ lsr.w #2,d0
+ divu d1,d0
+ swap d0
 @have:
- move.w (a6),d1             ; bones
- mulu #6,d1                 ; bytes of one frame
- move.w ANIM,d2
- lsl.w #4,d2
- add.w d0,d2
- mulu d1,d2
- movea.l 18(a6),a3
- adda.l d2,a3               ; angles
- movea.l 6(a6),a4           ; bones
- lea MATS,a5
- move.w (a6),d6
+ move.w (a6),d6             ; bones
+ move.w d6,d1
+ mulu #48,d1
+ mulu d1,d0
+ adda.l d0,a3               ; matrices of the frame
  subq.w #1,d6
+ lea MATS,a5
 @bone:
- movea.l a3,a1
- lea 2(a4),a2
- move.w (a4),d0
- bmi.s @isroot
- lea LOCAL,a0
- d.matrot
- mulu #48,d0
- lea MATS,a1
- adda.l d0,a1
- lea LOCAL,a2
  movea.l a5,a0
+ lea WORLD,a1
+ movea.l a3,a2
  d.matmul
- bra.s @next
-@isroot:
- movea.l a5,a0
- d.matrot
-@next:
- addq.l #6,a3
- addq.l #8,a4
+ lea 48(a3),a3
  lea 48(a5),a5
  dbra d6,@bone
- movea.l 10(a6),a0
+ movea.l 6(a6),a0
  lea MATS,a1
  lea SKINNED,a2
  move.w 2(a6),d0
  d.skin
  move.l #SKINNED,P
- move.l 14(a6),P+4
+ move.l 10(a6),P+4
  move.w 4(a6),P+8
  move.w d7,d0
  add.w d0,d0
@@ -233,12 +239,12 @@ creatures:
  move.w 0(a0,d0.w),P+10
  move.w #-75,P+12
  move.w #700,P+14
- move.w TICK,d0
- mulu #220,d0
- move.w d0,P+16
+ clr.w P+16
  move.w #2,G3P
  dbra d7,@model
  rts
+origin:
+ dc.w 0,0,0
 heads:
  dc.l m0_head,m1_head,m2_head,m3_head
 places:

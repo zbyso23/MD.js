@@ -90,7 +90,7 @@ class Card{
    for(let i=0;i<n;i++){const p=[0,2,4].map(o=>point(this.read16(f+i*8+o))),[A,B,C]=p;
     if((B.x-A.x)*(C.y-A.y)-(B.y-A.y)*(C.x-A.x)>=0)continue;
     const ux=B.X-A.X,uy=B.Y-A.Y,uz=B.z-A.z,vx=C.X-A.X,vy=C.Y-A.Y,vz=C.z-A.z,nx=uy*vz-uz*vy,ny=uz*vx-ux*vz,nz=ux*vy-uy*vx,len=Math.hypot(nx,ny,nz)||1,light=Math.max(0,-(nx*-.4+ny*.6+nz*-.7)/len);
-    const col=this.read16(f+i*8+6),shade=(col&0xf0)|Math.min(15,4+(light*11|0));this.triangle(p,shade,true);this.tris++;}
+    const col=this.read16(f+i*8+6),shade=col&0x100?col&255:(col&0xf0)|Math.min(15,4+(light*11|0));this.triangle(p,shade,true);this.tris++;}
   }else if(c===3){ /* DTC compress: 20h source RAW8 64x64, 24h out, 28h kind 2 or 4 */
    const src=this.long(0x20),out=this.long(0x24),kind=this.w(0x28);let o=out;
    for(let by=0;by<16;by++)for(let bx=0;bx<16;bx++){const px=[];for(let i=0;i<16;i++)px.push(this.read8(src+(by*4+(i>>2))*64+bx*4+(i&3)));

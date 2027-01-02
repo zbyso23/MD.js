@@ -1,5 +1,7 @@
 'use strict';
-/* Default characters of the Game ROM: boxes on bones, and their animations as angles per frame. Writes data.s. GPL-3.0-only. */
+/* Default characters of the Game ROM: the detective and the dog of SHADOWS, a spider and a dragon of boxes. Every frame of an
+ * animation is one matrix 3x4 (16.16) a bone. Writes data.s. GPL-3.0-only. */
+const A=require('../rom/characters/actor.cjs'),D=require('../rom/characters/dog.cjs'),man=require('../rom/characters/man.cjs');
 const FRAMES=16,ANIMS=['IDLE','WALK','ATTACK','HIT','DEATH'];
 const deg=d=>Math.round(d*65536/360)&0xffff,S=p=>Math.sin(p*Math.PI*2);
 function build(bones,pose){
@@ -19,33 +21,6 @@ function build(bones,pose){
 const bone=(id,parent,pivot,boxes)=>({id,parent,pivot,boxes});
 const hit=p=>Math.max(0,S(p/2));
 const fall=t=>t*t;
-const humanoid=build([
- bone('root',-1,[0,0,0],[[0,62,0,30,44,18,0x7c,1.25],[0,36,0,28,10,16,0xac]]),
- bone('head',0,[0,86,0],[[0,100,0,24,24,22,0xdc,.85]]),
- bone('armL',0,[-23,80,0],[[-27,66,0,11,30,11,0x7c]]),bone('foreL',2,[-27,52,0],[[-27,38,0,9,28,9,0xdc]]),
- bone('armR',0,[23,80,0],[[27,66,0,11,30,11,0x7c]]),bone('foreR',4,[27,52,0],[[27,38,0,9,28,9,0xdc],[27,24,-14,5,5,44,0xbc]]),
- bone('legL',0,[-9,34,0],[[-9,18,0,12,32,13,0xec]]),bone('shinL',6,[-9,4,0],[[-9,-14,0,10,34,11,0xac]]),
- bone('legR',0,[9,34,0],[[9,18,0,12,32,13,0xec]]),bone('shinR',8,[9,4,0],[[9,-14,0,10,34,11,0xac]])],
- (a,id,t,p)=>{const L=id.endsWith('L')?1:-1;
-  if(a==='IDLE'){if(id.startsWith('arm'))return [0,0,L*(-5-3*S(p))];if(id==='head')return [0,12*S(p),0];if(id==='root')return [2*S(p),0,0];}
-  if(a==='WALK'){if(id.startsWith('leg'))return [32*S(p)*L];if(id.startsWith('shin'))return [-30*Math.max(0,S(p+.25)*L)];if(id.startsWith('arm'))return [-28*S(p)*L];if(id.startsWith('fore'))return [20];if(id==='root')return [0,6*S(p),0];}
-  if(a==='ATTACK'){const w=p<.4?p/.4:p<.6?1-(p-.4)/.2*1.7:-.7*(1-(p-.6)/.4);if(id==='armR')return [170*w,0,0];if(id==='foreR')return [40*Math.max(0,w)];if(id==='root')return [0,-25*w,0];if(id==='legL')return [15];if(id==='legR')return [-15];}
-  if(a==='HIT'){const h=hit(p);if(id==='root')return [22*h];if(id==='head')return [25*h];if(id.startsWith('arm'))return [30*h,0,L*-40*h];}
-  if(a==='DEATH'){const f=fall(t);if(id==='root')return [88*f];if(id.startsWith('arm'))return [40*f,0,L*-70*f];if(id==='head')return [15*f];if(id.startsWith('shin'))return [-20*f];}
- });
-const legs4=[['FL',-14,-26],['FR',14,-26],['BL',-14,28],['BR',14,28]];
-const beast=build([
- bone('root',-1,[0,0,0],[[0,40,0,32,30,72,0x2a,1]]),
- bone('head',0,[0,48,-34],[[0,58,-48,24,24,24,0x2c],[0,52,-64,13,12,16,0xac],[-9,74,-44,6,12,6,0x29,.3],[9,74,-44,6,12,6,0x29,.3]]),
- bone('tail',0,[0,50,36],[[0,52,52,8,8,34,0x29,1]]),
- ...legs4.flatMap(([n,x,z],i)=>[bone('leg'+n,0,[x,30,z],[[x,18,z,11,28,13,0x28]]),bone('paw'+n,3+i*2,[x,6,z],[[x,-9,z,9,30,10,0xac]])])],
- (a,id,t,p)=>{const diag=/FL|BR/.test(id)?1:-1;
-  if(a==='IDLE'){if(id==='tail')return [10*S(p),25*S(p*2)];if(id==='head')return [6*S(p),10*S(p)];}
-  if(a==='WALK'){if(id.startsWith('leg'))return [28*S(p)*diag];if(id.startsWith('paw'))return [-26*Math.max(0,S(p+.25)*diag)];if(id==='tail')return [0,20*S(p)];if(id==='head')return [5*S(p*2)];}
-  if(a==='ATTACK'){const w=hit(p);if(id==='root')return [22*w];if(id==='head')return [p<.5?25*w:-35*w];if(/legF/.test(id))return [70*w];if(/pawF/.test(id))return [30*w];if(/legB/.test(id))return [-22*w];}
-  if(a==='HIT'){const h=hit(p);if(id==='root')return [0,0,14*h];if(id==='head')return [-30*h,20*h];if(id==='tail')return [-40*h];}
-  if(a==='DEATH'){const f=fall(t);if(id==='root')return [0,0,90*f];if(id.startsWith('leg'))return [(id.includes('F')?35:-35)*f];if(id==='head')return [-25*f];}
- });
 const legs8=[];for(const [side,x] of [['L',-1],['R',1]])for(let i=0;i<4;i++)legs8.push([side+i,x,-24+i*15,i]);
 const spider=build([
  bone('root',-1,[0,0,0],[[0,26,-4,30,18,30,0x96],[0,32,28,40,32,38,0x94,.6]]),
@@ -81,15 +56,36 @@ const dragon=build([
   if(id.startsWith('leg'))return [a==='WALK'?-35:10*S(p)];
   if(id==='root'&&a==='HIT')return [20*hit(p),0,18*hit(p)];
  });
-const MODELS=[['HUMANOID',humanoid],['BEAST',beast],['SPIDER',spider],['DRAGON',dragon]];
+/* ---- boxes on bones into the common form: vertices in the space of their bone, matrices a frame */
+const RAD=Math.PI/180,move=(x,y,z)=>[1,0,0,x,0,1,0,y,0,0,1,z],rot=(x,y,z)=>{const r=[x,y,z].map(v=>(v<<16>>16)*Math.PI/32768),c=r.map(Math.cos),s=r.map(Math.sin);
+ return A.mulm([c[2],-s[2],0,0,s[2],c[2],0,0,0,0,1,0],A.mulm([c[1],0,s[1],0,0,1,0,0,-s[1],0,c[1],0],[1,0,0,0,0,c[0],-s[0],0,0,s[0],c[0],0]));};
+function boxed(m){
+ const anims=m.anims.map(frames=>frames.map(angles=>{const done=[];m.bones.forEach((b,i)=>{const [px,py,pz]=b.pivot,own=A.mulm(move(px,py,pz),A.mulm(rot(...angles[i]),move(-px,-py,-pz)));done.push(b.parent<0?own:A.mulm(done[b.parent],own));});return done;}));
+ return {bones:m.bones.length,verts:m.verts,faces:m.faces,anims};
+}
+/* ---- a body of SHADOWS: triangles of 11 bones, y down, about 20 units tall; here y up and SCALE times larger */
+const GROUND=-30,FLAT=0x100;
+const COLOUR={skin:0xd0,coat:0x70,cloth:0xe0,hair:0xa0,shirt:0x00,flesh:0xc0,rags:0xe0,claw:0x00,eye:FLAT|0x3f,dark:FLAT|0x02,oak:0x20};
+function shadows(body,anims,SCALE=7){
+ const verts=[],faces=[],seen=new Map();
+ body.forEach((tris,bone)=>{for(const t of tris){const [a,b,c]=t.p.map(p=>{const v=[...p.map(x=>Math.round(x*SCALE)),bone],k=v.join();if(!seen.has(k)){seen.set(k,verts.length);verts.push(v);}return seen.get(k);});faces.push([a,b,c,COLOUR[t.m]]);}});
+ const world=m=>m.map((v,i)=>{const row=i>>2,t=i%4===3?v*SCALE:v;return (row===1?-t:t)+(i===7?GROUND:0);});
+ return {bones:body.length,verts,faces,anims:anims.map(frames=>frames.map(f=>f.map(world)))};
+}
+const detective=()=>{const own=man(),fight=A.bake(false),of=(set,n)=>{const l=(set.list||set.lists).find(a=>a.name===n);return set.frames.slice(l.first,l.first+l.count);};
+ return shadows(A.human(),[of(own,'idle'),of(own,'walk'),of(own,'strike'),of(own,'hurt'),of(fight,'fall')]);};
+const dog=()=>{const set=D.frames(),of=n=>{const l=set.lists.find(a=>a.name===n);return set.frames.slice(l.first,l.first+l.count);};
+ return shadows(D.hound(),[of('stand'),of('walk'),of('lunge'),of('hurt'),[...of('hurt'),...of('lie')]],10);};
+const MODELS=[['DETECTIVE',detective()],['DOG',dog()],['SPIDER',boxed(spider)],['DRAGON',boxed(dragon)]];
 function source(){
  const o=['; generated by models.cjs, do not edit: default characters of the Game ROM'];
- const list=(a,n)=>{for(let i=0;i<a.length;i+=n)o.push(' dc.w '+a.slice(i,i+n).join(','));};
+ const list=(a,n,k='w')=>{for(let i=0;i<a.length;i+=n)o.push(` dc.${k} `+a.slice(i,i+n).join(','));};
  MODELS.forEach(([name,m],i)=>{
-  o.push(`; ${name}: ${m.bones.length} bones, ${m.verts.length} vertices, ${m.faces.length} triangles`);
-  o.push(`m${i}_head: dc.w ${m.bones.length},${m.verts.length},${m.faces.length}`,` dc.l m${i}_bones,m${i}_verts,m${i}_faces,m${i}_anim`);
-  o.push(`m${i}_bones: ; parent, pivot`);for(const b of m.bones)o.push(` dc.w ${[b.parent,...b.pivot].join(',')}`);
-  o.push(`m${i}_verts:`);list(m.verts.flat(),16);o.push(`m${i}_faces:`);list(m.faces.flat(),16);o.push(`m${i}_anim:`);list(m.anims.flat(3),18);
+  o.push(`; ${name}: ${m.bones} bones, ${m.verts.length} vertices, ${m.faces.length} triangles`);
+  o.push(`m${i}_head: dc.w ${m.bones},${m.verts.length},${m.faces.length}`,` dc.l m${i}_verts,m${i}_faces`);
+  m.anims.forEach((a,k)=>o.push(` dc.w ${a.length}`,` dc.l m${i}_anim${k}`));
+  o.push(`m${i}_verts:`);list(m.verts.flat(),16);o.push(`m${i}_faces:`);list(m.faces.flat(),16);
+  m.anims.forEach((a,k)=>{o.push(`m${i}_anim${k}:`);list(a.flat(2).map(v=>Math.round(v*65536)),12,'l');});
  });
  return o.join('\n')+'\n';
 }
