@@ -6,7 +6,7 @@ module.exports={
  boxer8:{title:'BOXER LEAGUE (8 bitů)',src:G+'boxer8',also:[G+'stiny8',G+'boxer'],build:G+'boxer8/build.cjs',out:g('Boxer',...demo(EIGHT)),tests:['g3p-boxer8','g3p-boxer-demo'],needs:['cc65','sdcc']},
  sub87:{title:'RACE SUB-87 (68000)',src:G+'sub87',also:[G+'amiga/boot.s',G+'st/boot.s'],build:G+'sub87/build.cjs',out:g('Sub87',...SIXTEEN,'ST-Demo'),tests:['g3p-sub87'],needs:['m68k']},
  sub8:{title:'RACE SUB-87 (8 bitů)',src:G+'sub8',also:[G+'stiny8',G+'sub87',G+'loading'],build:G+'sub8/build.cjs',out:g('Sub87',...EIGHT),tests:['g3p-sub8'],needs:['cc65','sdcc']},
- deluxe:{title:'SERPENTINE DELUXE (68000)',src:G+'deluxe',also:[G+'amiga/boot.s',G+'st/boot.s',G+'apple'],build:G+'deluxe/build.cjs',out:g('Deluxe',...SIXTEEN,'Apple2','Apple2-Demo'),tests:['g3p-deluxe','g3p-deluxe-apple2'],needs:['m68k']},
+ deluxe:{title:'SERPENTINE DELUXE (68000)',src:G+'deluxe',also:[G+'amiga/boot.s',G+'st/boot.s',G+'apple'],build:G+'deluxe/build.cjs',out:g('Deluxe',...demo([...SIXTEEN,'Apple2'])),tests:['g3p-deluxe','g3p-deluxe-apple2'],needs:['m68k']},
  deluxe8:{title:'SERPENTINE DELUXE (8 bitů)',src:G+'deluxe8',also:[G+'serpentina',G+'stiny8'],build:G+'deluxe8/build.cjs',out:g('Deluxe',...EIGHT),tests:['g3p-deluxe8'],needs:['cc65','sdcc']},
  serpentina:{title:'SERPENTINA',src:G+'serpentina',also:[G+'stiny8'],build:G+'serpentina/build.cjs',out:g('Serpentina',...EIGHT),tests:['g3p-serpentina'],needs:['cc65','sdcc']},
  stiny:{title:'STINY pro Amigu',src:G+'amiga',build:G+'amiga/build.cjs',out:g('Demo','Amiga'),tests:['g3p-stiny'],needs:['m68k']},

@@ -1,5 +1,5 @@
 'use strict';
-/* Builds SERPENTINE DELUXE for the Atari 7800 Dream (cartridge), Atari ST and STE (disk) and Amiga 500 (disk). node build.cjs [dream|st|amiga]; needs
+/* Builds SERPENTINE DELUXE for the Atari 7800 Dream (cartridge), Atari ST and STE (disk) and Amiga 500 (disk). node build.cjs [dream|st|amiga|apple], each also with -demo; needs
  * gcc-m68k-linux-gnu. GPL-3.0-only. */
 const fs=require('fs'),os=require('os'),path=require('path'),zlib=require('zlib'),{execFileSync}=require('child_process'),here=f=>path.join(__dirname,f),O=here('../../../');
 const T=require('./track.cjs'),Snd=require('./sound.cjs'),Old=require('../amiga/sound.cjs'),{TUNE,BASS}=require('../serpentina/build.cjs'),FONT=require('../dream/font.cjs'),{encode}=require(O+'a7800/Dream.js'),{assemble}=require(O+'m6502/MD-A65.js');
@@ -52,27 +52,28 @@ function apple(file,name,what,flags){
  console.log('apple'+what,code.length,end.toString(16),'karta',t.pool,'sektorů',d.sectors,'zabaleno',write(file,name,null,'Apple IIe with the Dream and G3P card'+what,d.gz));
 }
 const MAKE={
- dream(){
+ dream(demo){
   const t=tables('dream'),pokey=n=>n?Math.min(65535,Math.round(1789773/2/freq(n))-7):0,fx=Snd.SFX.map(s=>{const e=[...encode(s.slice(0,8184).map(v=>v/128))];while(e.length&3)e.push(0);return e;});
   const bank=[],where=[Snd.GROWLS,Snd.DRUMS].map(l=>l.map(s=>{while(bank.length&3)bank.push(0);const e=[...encode(s)],a=bank.length;bank.push(...e);if(e.length>4096)throw new Error('smyčka');return [a,e.length];}));if(bank.length>16384)throw new Error('banka zvuku '+bank.length);
   let h='extern u8 bss_from,bss_to;\n#define VOICE_BANK 8\n#define TRACK_BANK 9\n'+where.map((l,i)=>arr('u16',['growl','drum'][i]+'_at',l.map(v=>v[0]))+arr('u16',['growl','drum'][i]+'_size',l.map(v=>v[1]))).join('')+t.h+arr('u8','palette',MARIA)+arr('u16','box',TUNE.map(pokey))+arr('u16','deep',BASS.map(pokey))+fx.map((f,i)=>arr(big,'effect'+i,f)).join('')+`static const u8 *const effects_at[]={${fx.map((_,i)=>'effect'+i)}};\n`+arr('u16','effect_size',fx.map(f=>f.length));
-  const {code,end}=compile('dream',h,'SECTIONS{. = 0;.text :{*s.o(.text)*(.text.start)*(.text*)*(.rodata*)*(.data*)} . = ALIGN(4);bss_from = .;.bss :{*(.bss*)*(COMMON)} bss_to = .;}',here('../dream/start.s'));if(end>0x1ec00)throw new Error('program končí na '+end.toString(16));
+  const {code,end}=compile('dream',h,'SECTIONS{. = 0;.text :{*s.o(.text)*(.text.start)*(.text*)*(.rodata*)*(.data*)} . = ALIGN(4);bss_from = .;.bss :{*(.bss*)*(COMMON)} bss_to = .;}',here('../dream/start.s'),demo?['-DDEMO']:[]);if(end>0x1ec00)throw new Error('program končí na '+end.toString(16));
   const chars=new Uint8Array(zlib.gunzipSync(Buffer.from(require(O+'c64/C64-ROM.js'),'base64'))).subarray(16384),SET=' ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789+',page=new Uint8Array(4096);[...SET].forEach((c,n)=>{const v=c.charCodeAt(0),g=chars.subarray((v>=64?v-64:v)*8);for(let l=0;l<16;l++){let q=0;for(let i=0;i<8;i++)if(g[l>>1]>>7-i&1)q|=3<<14-i*2;q&=l<5?0xffff:l<10?0xaaaa:0x5555;page[(15-l)*256+n*2]=q>>8;page[(15-l)*256+n*2+1]=q;}});const line=s=>[...s.padStart(10+(s.length>>1)).padEnd(20)].map(c=>SET.indexOf(c)*2).join();
   const loader=assemble(fs.readFileSync(here('../dream/loader.a65'),'utf8')+`first:  .byte ${line('THIS GAME NEEDS')}\nsecond: .byte ${line('DREAM WITH THE G3P')}\n*= $fffa\n        .word none,start,none\n`,{defines:{PAGES:Math.ceil(code.length/2048)}}),BANKS=16,rom=Buffer.alloc(BANKS*16384,0xff);if(code.length>8*16384)throw new Error('program '+code.length);
   rom.set(code);rom.set(bank,8*16384);for(let i=0;i*16128<t.blob.length;i++)rom.set(t.blob.slice(i*16128,i*16128+16128),(9+i)*16384);rom.set(loader.image,(BANKS-1)*16384);rom.set(page,(BANKS-1)*16384+0x1000);const head=Buffer.alloc(128);head[0]=3;head.write('ATARI7800',1);head.write('SERPENTINE DELUXE',17);head.writeUInt32BE(rom.length,49);head[54]=2;head[55]=1;head[56]=1;head[63]=1;head.write('ACTUAL CART DATA STARTS HERE',100);
-  console.log('dream',code.length,end.toString(16),'karta',t.pool,'dílků',t.N,'zabaleno',write('G3P-Deluxe-Dream.js','MDG3PDeluxeDream',Buffer.concat([head,rom]),'Atari 7800 with Dream and the G3P V2 Lite'));
+  console.log('dream',code.length,end.toString(16),'karta',t.pool,'dílků',t.N,'zabaleno',write(`G3P-Deluxe-Dream${demo?'-Demo':''}.js`,'MDG3PDeluxeDream'+(demo?'Demo':''),Buffer.concat([head,rom]),'Atari 7800 with Dream and the G3P V2 Lite'+(demo?' demo':'')));
  },
- st(){
+ st(demo){
   const t=tables('st'),st=v=>[8,4,0].reduce((a,s)=>a<<4|Math.round((v>>s&15)*7/15),0),ste=v=>[8,4,0].reduce((a,s)=>{const c=v>>s&15;return a<<4|(c&1)<<3|c>>1;},0),ym=n=>n?Math.min(4095,Math.round(125000/freq(n))):0,W4='u16 __attribute__((aligned(4)))';
-  const {code,end}=compile('st',t.h+`#define VIEW 160\n`+arr(W4,'palette',RGB.map(st))+arr(W4,'palette_ste',RGB.map(ste))+arr('u16','box',TUNE.map(ym))+arr('u16','deep',BASS.map(ym))+samples(Snd.SFX.map(s=>resample(s,6258))),disk_ld('0x20000'));if(end>0x5f000)throw new Error('program končí na '+end.toString(16));
+  const {code,end}=compile('st',t.h+`#define VIEW 160\n`+arr(W4,'palette',RGB.map(st))+arr(W4,'palette_ste',RGB.map(ste))+arr('u16','box',TUNE.map(ym))+arr('u16','deep',BASS.map(ym))+samples(Snd.SFX.map(s=>resample(s,6258))),disk_ld('0x20000'),undefined,demo?['-DDEMO']:[]);if(end>0x5f000)throw new Error('program končí na '+end.toString(16));
   const reserved=1+Math.ceil(code.length/512),b=boot('../st/boot.s','RESERVED='+reserved),disk=Buffer.alloc(737280);b.copy(disk);let sum=0;for(let i=0;i<510;i+=2)sum+=disk.readUInt16BE(i);disk.writeUInt16BE(0x1234-sum&0xffff,510);code.copy(disk,512);for(const f of [reserved,reserved+3])disk.set([0xf9,0xff,0xff],f*512);disk.write('DELUXE     ',(reserved+6)*512);disk[(reserved+6)*512+11]=8;
-  console.log('st',code.length,end.toString(16),'karta',t.pool,'zabaleno',write('G3P-Deluxe-ST.js','MDG3PDeluxeST',disk,'Atari ST and STE with the G3P V2 Lite'));
+  console.log('st',code.length,end.toString(16),'karta',t.pool,'zabaleno',write(`G3P-Deluxe-ST${demo?'-Demo':''}.js`,'MDG3PDeluxeST'+(demo?'Demo':''),disk,'Atari ST and STE with the G3P V2 Lite'+(demo?' demo':'')));
  },
  apple(){apple('G3P-Deluxe-Apple2.js','MDG3PDeluxeApple2','',[]);},
  'apple-demo'(){apple('G3P-Deluxe-Apple2-Demo.js','MDG3PDeluxeApple2Demo',' demo',['-DDEMO']);},
- amiga(){
-  const t=tables('amiga'),{code,end}=compile('amiga',t.h+arr('u16','palette',RGB)+arr('u16','box',TUNE.map(Old.period))+arr('u16','deep',BASS.map(Old.period))+samples(Snd.SFX)+arr('s8 __attribute__((aligned(2)))','waves',Old.WAVES.flat())+arr('s8 __attribute__((aligned(2)))','motor_wave',Snd.ENGINE)+`#define EFFECT_RATE ${Old.rate}\n#define EFFECT_HZ ${Snd.RATE}\n`,disk_ld('0x10000'));if(end>0x68000)throw new Error('program končí na '+end.toString(16));
+ amiga(demo){
+  const t=tables('amiga'),{code,end}=compile('amiga',t.h+arr('u16','palette',RGB)+arr('u16','box',TUNE.map(Old.period))+arr('u16','deep',BASS.map(Old.period))+samples(Snd.SFX)+arr('s8 __attribute__((aligned(2)))','waves',Old.WAVES.flat())+arr('s8 __attribute__((aligned(2)))','motor_wave',Snd.ENGINE)+`#define EFFECT_RATE ${Old.rate}\n#define EFFECT_HZ ${Snd.RATE}\n`,disk_ld('0x10000'),undefined,demo?['-DDEMO']:[]);if(end>0x68000)throw new Error('program končí na '+end.toString(16));
   const size=Math.ceil(code.length/512)*512,b=boot('../amiga/boot.s','SIZE='+size),adf=Buffer.alloc(901120);b.copy(adf);let s=0;for(let i=0;i<1024;i+=4){s+=adf.readUInt32BE(i);if(s>0xffffffff)s=s-4294967296+1;}adf.writeUInt32BE(~s>>>0,4);code.copy(adf,1024);
-  console.log('amiga',code.length,end.toString(16),'karta',t.pool,'zabaleno',write('G3P-Deluxe-Amiga.js','MDG3PDeluxeAmiga',adf,'Amiga 500 with the G3P V2'));
- }};
+  console.log('amiga',code.length,end.toString(16),'karta',t.pool,'zabaleno',write(`G3P-Deluxe-Amiga${demo?'-Demo':''}.js`,'MDG3PDeluxeAmiga'+(demo?'Demo':''),adf,'Amiga 500 with the G3P V2'+(demo?' demo':'')));
+ },
+ 'dream-demo'(){this.dream(true);},'st-demo'(){this.st(true);},'amiga-demo'(){this.amiga(true);}};
 module.exports={tables};if(require.main===module)for(const n of process.argv[2]?[process.argv[2]]:Object.keys(MAKE))MAKE[n]();

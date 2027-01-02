@@ -3,7 +3,7 @@
 const test=require('node:test'),assert=require('node:assert/strict'),zlib=require('node:zlib'),fs=require('node:fs'),path=require('node:path');
 const O=path.join(__dirname,'../../optional/'),T=require(O+'g3p/demo/deluxe/track.cjs'),State=require(O+'m68k/Machine-State.js'),un=f=>new Uint8Array(zlib.gunzipSync(Buffer.concat([...fs.readFileSync(O+f,'utf8').matchAll(/'([A-Za-z0-9+/=]{1000,})'/g)].map(m=>Buffer.from(m[1],'base64')))));
 const t=T.build(),{S,N}=t,limit=S.map(s=>Math.min(66,Math.sqrt(150/Math.max(.004,Math.abs(s.kl)))));for(let r=0;r<2;r++)for(let i=N-1;i>=0;i--)limit[i]=Math.min(limit[i],Math.sqrt(limit[(i+1)%N]**2+300));
-const dream=g3p=>{const {Atari7800,Cart7800}=require(O+'a7800/A7800-Machine.js'),{Dream}=require(O+'a7800/Dream.js'),m=new Atari7800({cart:new Cart7800(un('g3p/G3P-Deluxe-Dream.js'))}),d=new Dream(m,{g3p});m.reset();return m;},st=ste=>g3p=>{const {STMachine}=require(O+'atari/ST-Machine.js'),m=new STMachine({rom:un(ste?'atari/EmuTOS-256.js':'atari/EmuTOS-192.js'),ste,ram:1024,g3p});m.insert(0,un('g3p/G3P-Deluxe-ST.js'),'D.ST');return m;},amiga=g3p=>{const {AmigaMachine}=require(O+'amiga/Amiga-Machine.js'),m=new AmigaMachine({rom:un('amiga/AROS-ROM.js'),ram:1024,g3p});m.insert(0,un('g3p/G3P-Deluxe-Amiga.js'),'D.ADF');return m;};
+const dream=(g3p,x='')=>{const {Atari7800,Cart7800}=require(O+'a7800/A7800-Machine.js'),{Dream}=require(O+'a7800/Dream.js'),m=new Atari7800({cart:new Cart7800(un('g3p/G3P-Deluxe-Dream'+x+'.js'))}),d=new Dream(m,{g3p});m.reset();return m;},st=ste=>(g3p,x='')=>{const {STMachine}=require(O+'atari/ST-Machine.js'),m=new STMachine({rom:un(ste?'atari/EmuTOS-256.js':'atari/EmuTOS-192.js'),ste,ram:1024,g3p});m.insert(0,un('g3p/G3P-Deluxe-ST'+x+'.js'),'D.ST');return m;},amiga=(g3p,x='')=>{const {AmigaMachine}=require(O+'amiga/Amiga-Machine.js'),m=new AmigaMachine({rom:un('amiga/AROS-ROM.js'),ram:1024,g3p});m.insert(0,un('g3p/G3P-Deluxe-Amiga'+x+'.js'),'D.ADF');return m;};
 const M={Dream:{make:dream,card:m=>m.dream.g3p,ram:m=>m.dream.ram,at:0x100,hz:60,fps:57},ST:{make:st(false),card:m=>m.g3p,ram:m=>m.ram,at:0x600,hz:50,fps:28},STE:{make:st(true),card:m=>m.g3p,ram:m=>m.ram,at:0x600,hz:50,fps:28},Amiga:{make:amiga,card:m=>m.g3p,ram:m=>m.chip,at:0x110,hz:50,fps:29}};
 test('the track closes, bends gently, its two jumps, loop and corkscrew are there',()=>{
  assert.ok(N<251);for(let i=0;i<N;i++){const a=S[i],b=S[(i+1)%N];assert.ok(Math.abs(Math.hypot(...T.add(b.p,a.p,-1))-5)<.8,'step '+i);assert.ok(T.dot(a.f,b.f)>.8&&T.dot(a.d,b.d)>.8,'joint '+i);assert.ok(Math.abs(T.dot(a.r,a.d))<1e-6&&Math.abs(T.dot(a.r,a.f))<1e-6);}
@@ -33,3 +33,9 @@ for(const [name,q] of Object.entries(M)){
   tap(4);tap(128);until(()=>p(m,0)===0);assert.equal(p(m,11),0);assert.ok(models()===old,'the show track is back');
  });
 }
+for(const name of ['Dream','ST','Amiga'])test('SERPENTINE DELUXE demo '+name+': one car, its colours, the editor right after the garage',()=>{
+ const q=M[name],m=q.make(true,'-Demo'),g=q.card(m),run=n=>{for(let i=0;i<n;i++){m.runFrame();m.takeAudio();}},p=i=>q.ram(m)[q.at+i],press=(j,after)=>{m.joystick(1,j);run(10);m.joystick(1,0);run(after);};
+ let n=0;while(!(g.stats.frames>4&&p(0)===9)&&n++<1500)run(1);assert.ok(n<1400,'the title');run(40);
+ press(8,30);press(128,100);assert.equal(p(0),8,'the garage');press(2,30);press(8,30);assert.equal(p(12),1,'another colour, the same car');
+ press(128,150);assert.equal(p(0),9);press(8,20);press(8,30);press(128,150);assert.equal(p(0),7,'the editor, no random track between');assert.equal(g.code,0);
+});
