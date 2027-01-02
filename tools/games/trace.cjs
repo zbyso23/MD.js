@@ -2,7 +2,7 @@
 /* Preloaded into a build (node -r trace.cjs build.cjs): remembers every source as the compiler gets it and every command, and writes them
  * to GAMES_OUT/<name of the result>/ with a plain build.sh. The published files stay as they are. Used by export.cjs. GPL-3.0-only. */
 const fs=require('fs'),path=require('path'),cp=require('child_process'),crypto=require('crypto'),Module=require('module');
-const OUT=process.env.GAMES_OUT,real=cp.execFileSync,write=fs.writeFileSync,sha=b=>crypto.createHash('sha256').update(b).digest('hex'),TEXT=/\.(c|h|s|S|ld|cfg|a65|z80|inc)$/;
+const OUT=process.env.GAMES_OUT,real=cp.execFileSync,write=fs.writeFileSync,sha=b=>crypto.createHash('sha256').update(b).digest('hex'),TEXT=/\.(c|h|s|S|ld|cfg|a65|z80|inc|asm)$/;
 let S;const fresh=()=>S={commands:[],names:new Map(),files:new Map(),made:new Map(),asm:0};fresh();
 /* one flat folder: the first file of a name keeps it, another one gets a number */
 const nameOf=(abs,text,output)=>{const same=[...S.files].find(([n,f])=>f.abs===abs&&(f.text===text||f.for===output||/\.h$/.test(n)));if(same){same[1].text=text;return same[0];}const e=path.extname(abs),b=path.basename(abs,e).replace(/^_/,'');let n=b+e,k=2;while(S.files.has(n)&&!(S.files.get(n).text===text))n=b+'-'+k+++e;if(!S.files.has(n))S.files.set(n,{abs,text,for:output});return n;};
@@ -26,7 +26,7 @@ function record(cmd,args,opts){
   line.push(a);}
  return {line,output,name:output&&built(output)};}
 cp.execFileSync=function(cmd,args,opts){
- if(Array.isArray(args)&&/(^|-)(gcc|as|ld|objcopy)$|^(cc65|ca65|ld65|sdcc|sdasz80|sdldz80)$/.test(path.basename(cmd))){
+ if(Array.isArray(args)&&/(^|-)(gcc|as|ld|objcopy)$|^(nasm|cc65|ca65|ld65|sdcc|sdasz80|sdldz80)$/.test(path.basename(cmd))){
   const r=record(cmd,args,opts),q=real.call(cp,cmd,args,opts);
   if(r.output){S.commands=S.commands.filter(c=>c.output!==r.output);S.commands.push(r);S.made.set(r.output,r.name);S.hash=S.hash||new Map();if(fs.existsSync(r.output)){const h=sha(fs.readFileSync(r.output));S.hash.set(r.output,h);if(fs.statSync(r.output).size)r.sha=h;}
    /* the linker of cc65 writes the parts of memory into files named in its configuration */

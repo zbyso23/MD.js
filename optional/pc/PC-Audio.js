@@ -53,7 +53,7 @@ class PCSpeakerAudio {
  valueAt(t){
   const covox=this.covoxWritten?(this.covoxData-128)/128*0.23:0;
   const fm=this.opl?this.opl.sampleAt(t):0;
-  const sb=this.sb2?this.sb2.sample():0;
+  const sb=(this.sb2?this.sb2.sample():0)+(this.dream?this.dream.sample():0);
   if(!this.enabled||!this.gate||!this.programmed)return covox+fm+sb;
   const n=this.reload||65536;
   if(n<2)return covox+fm+sb;

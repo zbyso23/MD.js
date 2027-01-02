@@ -105,7 +105,6 @@ class PCMachine {
  constructor(profile='xt',opts={}){
   if(!['xt','at'].includes(profile))throw new Error('profile must be xt or at');
   this.profile=profile;
-  if(opts.videoAdapter==='vga'&&profile!=='at')throw new Error('VGA is available on AT/286 only');
   this.video=opts.videoAdapter==='vga'?new PCVGA(this):new PCVideo(this,opts.videoAdapter||'cga');
   this.fdd=new FDD765(this);this.ide=profile==='at'?new PCIDE(this):null;
   if(profile==='xt'&&opts.fpuEnabled)throw new Error('80287XL requires AT/286');
@@ -136,7 +135,7 @@ class PCMachine {
  write8(a,n){a=this.busAddress(a);n&=255;if(this.video.writeByte(a,n))return;if(a<this.conventional)this.ram[a]=n;else if(a>=0x100000&&a<0x100000+this.extended)this.extRam[a-0x100000]=n;}
  read16Physical(a){return this.read8(a)|(this.read8(a+1)<<8);}
  write16Physical(a,n){this.write8(a,n);this.write8(a+1,n>>>8);}
- in8(port){port&=0xffff;if(this.ide){const idePort=this.ide.read8(port);if(idePort!==null)return idePort;}const fddPort=this.fdd.portRead(port);if(fddPort!==null)return fddPort;const videoPort=this.video.portRead(port);if(videoPort!==null)return videoPort;
+ in8(port){port&=0xffff;if(this.dream&&(port&0xfff0)===0x300){this.dream.sync();return this.dream.port(port&15);}if(this.ide){const idePort=this.ide.read8(port);if(idePort!==null)return idePort;}const fddPort=this.fdd.portRead(port);if(fddPort!==null)return fddPort;const videoPort=this.video.portRead(port);if(videoPort!==null)return videoPort;
   if(port>=0x220&&port<=0x22f)return this.sb2.portRead(port);
   if(port===0x388)return this.opl.readStatus(this.audio.clock/1193182);
   if(port===0x389)return 0xff;
@@ -156,8 +155,9 @@ class PCMachine {
   return 0xff;
  }
  in16(port){if(this.ide){const n=this.ide.read16(port&0xffff);if(n!==null)return n;}return this.in8(port)|(this.in8((port+1)&0xffff)<<8);}
- out8(port,n){port&=0xffff;n&=255;if(this.ide&&this.ide.write8(port,n))return;if(this.fdd.portWrite(port,n))return;if(this.video.portWrite(port,n))return;
+ out8(port,n){port&=0xffff;n&=255;if(this.dream&&(port&0xfff0)===0x300){this.dream.sync();this.dream.port(port&15,n);return;}if(this.ide&&this.ide.write8(port,n))return;if(this.fdd.portWrite(port,n))return;if(this.video.portWrite(port,n))return;
   if(port===0x83){this.dma.page[1]=n;return;}
+  if(port===0x82){this.dma.page[3]=n;return;}
   if(port>=0x220&&port<=0x22f){this.audio.sync();this.sb2.portWrite(port,n,this.audio.clock);return;}
   if(port===0x388||port===0x389){this.audio.sync();if(port===0x388)this.opl.writeAddress(n);else this.opl.writeData(n,this.audio.clock/1193182);return;}
   if(port===0x378){this.audio.onCovoxWrite(n);this.lptData=n;return;}
@@ -248,13 +248,13 @@ class PCMachine {
    const slice=Math.min(n-executed,this.instructionsToTick(),blocked,4096);
    const before=this.cpu.ticks;
    result=this.cpu.run(slice);executed+=result.executed;
-   this.advanceClock(this.cpu.ticks-before);
+   this.advanceClock(this.cpu.ticks-before);if(this.dream)this.dream.sync();
    if(executed>=n)break;
    if(result.halted){
     // HLT waits for an interrupt. The firmware idle loop and HLT with IF=0 really stop.
     if(!(this.cpu.flags&F.IF)||this.cpu.s[S.CS]===0xf000)break;
     const skip=Math.min(n-executed,this.instructionsToTick());
-    this.cpu.ticks+=skip*4;executed+=skip;this.advanceClock(skip*4);
+    this.cpu.ticks+=skip*4;executed+=skip;this.advanceClock(skip*4);if(this.dream)this.dream.sync();
     if(!this.processIRQ()&&executed>=n)break;
     result={...result,halted:this.cpu.halted};
     if(executed>=n)break;
@@ -264,7 +264,7 @@ class PCMachine {
     // INT 16h idles with interrupts enabled, so background INT 08h/1Ch code keeps running.
     if(!this.vectorHooked(8)&&!this.vectorHooked(0x1c)&&!this.vectorHooked(9))break;
     const skip=Math.min(n-executed,this.instructionsToTick());
-    this.cpu.ticks+=skip*4;executed+=skip;this.advanceClock(skip*4);
+    this.cpu.ticks+=skip*4;executed+=skip;this.advanceClock(skip*4);if(this.dream)this.dream.sync();
     this.waitingForKey=false;this.processIRQ(true);
     if(executed>=n){this.waitingForKey=this.cpu.s[S.CS]===0xf000;break;}
     continue;

@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="cs"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>PC XT s kartou Dream G3P</title>
+<style>body{margin:0;background:#111;color:#ddd;font:15px system-ui,sans-serif;text-align:center}canvas{width:min(96vw,960px);aspect-ratio:4/3;image-rendering:pixelated;background:#000}button,select{font:inherit;margin:4px;padding:6px 12px}p{max-width:60em;margin:8px auto;padding:0 12px}</style></head><body>
+<h2>PC/XT 4,77 MHz s kartou Dream G3P</h2>
+<div><label>Obraz <select id="video"><option value="vga">VGA / MCGA, 16 barev hry</option><option value="cga">CGA, 4 barvy</option><option value="hercules">Hercules, černobíle</option></select></label>
+<button data-disk="full">🥊 BOXER LEAGUE</button><button data-disk="demo">🥊 BOXER DEMO</button><button id="sound">🔈 Zvuk</button></div>
+<canvas id="screen" width="320" height="200"></canvas>
+<p>Šipky chodíš, mezerník udeří (podržený kryje), Z kryje hned, W mění pohled. Karta Dream G3P je naše smyšlené zařízení v 8bitovém slotu ISA: hru počítá její 68000, obraz do videopaměti nosí DMA kanál 3, procesor PC posílá klávesy. Disketa 720 KB se zavádí bez DOSu. VGA a MCGA jsou na XT plynulé méně (asi 6 snímků za sekundu) než CGA (asi 14).</p>
+<script src="../m6502/M6502-Core.js"></script><script src="../m6502/POKEY.js"></script><script src="../m68k/M68K-Core.js"></script><script src="../c64/SID.js"></script><script src="../a7800/A7800-Machine.js"></script><script src="../g3p/G3P-Hosts.js"></script><script src="../g3p/G3P-Core.js"></script><script src="../a7800/Mixer.js"></script><script src="../a7800/Dream.js"></script>
+<script src="PC-Core.js"></script><script src="PC-Video.js"></script><script src="PC-VGA.js"></script><script src="PC-BIOS.js"></script><script src="PC-Floppy.js"></script><script src="PC-IDE.js"></script><script src="PC-FPU287.js"></script><script src="PC-Audio.js"></script><script src="PC-OPL2.js"></script><script src="PC-SB2.js"></script><script src="PC-Machine.js"></script><script src="PC-Dream.js"></script>
+<script src="../g3p/G3P-Boxer-XT.js"></script><script src="../g3p/G3P-Boxer-XT-Demo.js"></script>
+<script>
+'use strict';
+const el=id=>document.getElementById(id),canvas=el('screen'),ctx=canvas.getContext('2d'),DATA={full:window.MDG3PBoxerXT,demo:window.MDG3PBoxerXTDemo};
+let pc=null,turn=0,audio=null,next=0,last=0,shown=0;
+async function unzip(text){const bytes=Uint8Array.from(atob(text),c=>c.charCodeAt(0));return new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());}
+async function start(which){
+ const mine=++turn,disk=await unzip(DATA[which]);if(mine!==turn)return;
+ const m=new window.MDPC_MACHINE.PCMachine('xt',{videoAdapter:el('video').value});new window.MDXTDream.XTDream(m);m.mountDisk(0,disk,'BOXER.IMG');m.run(100);m.bootFloppy(0);
+ m.audio.setCapture(!!audio);pc=m;last=0;canvas.focus();
+}
+function sound(){
+ const s=pc.audio.samples;if(!s.length)return;const b=audio.createBuffer(1,s.length,pc.audio.sampleRate);b.getChannelData(0).set(s);s.length=0;
+ const n=audio.createBufferSource();n.buffer=b;n.connect(audio.destination);next=Math.max(next,audio.currentTime+.03);if(next-audio.currentTime<.3){n.start(next);next+=b.duration;}
+}
+function frame(now){
+ requestAnimationFrame(frame);if(!pc)return;const ms=last?Math.min(50,now-last):16;last=now;
+ const end=pc.cpu.ticks+ms*4770;while(pc.cpu.ticks<end){const before=pc.cpu.ticks;pc.run(4000);if(pc.cpu.ticks===before)break;}
+ if(audio)sound();if(now-shown>30){shown=now;pc.video.render(ctx);}
+}
+const KEYS={ArrowUp:0x48,ArrowDown:0x50,ArrowLeft:0x4b,ArrowRight:0x4d,Space:0x39,KeyZ:0x2c,KeyW:0x11,KeyS:0x1f,KeyA:0x1e,KeyD:0x20,KeyG:0x22,KeyC:0x2e};
+for(const down of [true,false])addEventListener(down?'keydown':'keyup',e=>{const c=KEYS[e.code];if(!c||!pc||e.target.tagName==='SELECT')return;e.preventDefault();if(!e.repeat)pc.injectKey(c,down,null);});
+for(const b of document.querySelectorAll('[data-disk]'))b.onclick=()=>{b.blur();start(b.dataset.disk);};
+el('sound').onclick=()=>{el('sound').blur();if(!audio){audio=new AudioContext();if(pc)pc.audio.setCapture(true);el('sound').textContent='🔊 Zvuk zapnutý';}audio.resume();};
+requestAnimationFrame(frame);
+</script></body></html>

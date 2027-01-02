@@ -24,15 +24,15 @@ const STATE=['profile','front','mapped','last','gate','head','count','code','bud
 const NEWER={burst:false,skip:0,serial:0,toA:-1,atA:0,toB:-1,atB:0};
 class G3P{
  constructor({host,hostClock,clock=CLOCK}){
-  if(!HOSTS[host])throw new Error('G3P nezná hostitele '+host);this.host=host;this.ratio=clock/hostClock;this.v2=!!HOSTS[host].v2;this.lite=!!HOSTS[host].lite;this.words=this.v2&&!HOSTS[host].bytes;this.L=host==='st'?LITE_ST:this.lite?LITE:this.v2?V2:HOSTS[host].scanout?V1:V1ONE;this.sram=new Uint8Array(this.L.size);this.materials=new Uint8Array(this.L.materials*5);this.view=new Int16Array(12);this.matrix=new Int16Array(12);this.fresh=new Uint8Array(5120);this.older=new Uint8Array(5120);this.stats={clocks:0,frames:0,bytes:0};this.last=0;this.power();
+  if(!HOSTS[host])throw new Error('G3P nezná hostitele '+host);this.host=host;this.ratio=clock/hostClock;this.v2=!!HOSTS[host].v2;this.lite=!!HOSTS[host].lite;this.words=this.v2&&!HOSTS[host].bytes;this.L=host==='st'?LITE_ST:this.lite?LITE:this.v2?V2:HOSTS[host].scanout?V1:V1ONE;this.sram=new Uint8Array(this.L.size);this.materials=new Uint8Array(this.L.materials*5);this.view=new Int16Array(12);this.matrix=new Int16Array(12);this.fresh=new Uint8Array(5120);this.older=new Uint8Array(5120);this.stats={clocks:0,frames:0,bytes:0};this.last=0;if(HOSTS[host].tables)this.tables=HOSTS[host].tables();this.power();
  }
  get profiles(){return HOSTS[this.host].profiles;}
  power(){this.gate=0;this.sram.fill(0);this.front=0;this.mapped=false;this.last=0;this.reset();}
  reset(){ // the picture memory of the host and the window of the cartridge stay as they are
-  this.head=this.count=0;this.code=0;this.budget=0;this.converting=this.staged=this.done=this.hold=this.burst=false;this.skip=this.serial=this.atA=this.atB=0;this.dmaLeft=0;this.dmaAt=0;this.materials.fill(0);this.freeAssets();this.reset3();this.select(+Object.keys(this.profiles)[0]);
+  this.head=this.count=0;this.code=0;this.budget=0;this.converting=this.staged=this.done=this.hold=this.burst=false;this.skip=this.serial=this.atA=this.atB=0;this.dmaLeft=0;this.dmaAt=0;this.materials.fill(0);this.freeAssets();this.reset3();/* the profile of a PC is the screen in it, the program does not change it */this.select(HOSTS[this.host].auto&&this.profile?this.profile:+Object.keys(this.profiles)[0]);
  }
  freeAssets(){this.assets=new Array(this.L.assets).fill(null);this.poolAt=0;}
- select(id){this.profile=id;const p=this.profiles[id];if(this.v2&&!this.lite){const l=p.width>320?V2HIGH:V2;if(l!==this.L){this.L=l;this.freeAssets();}}this.width=p.width;this.height=p.height;this.stride=p.width>>1;this.out=p.bytes;this.toA=this.toB=-1;}
+ select(id){this.profile=id;const p=this.profiles[id];if(this.v2&&!this.lite){const l=p.width>320?V2HIGH:V2;if(l!==this.L){this.L=l;this.freeAssets();}}this.width=p.width;this.height=p.height;this.stride=p.width>>1;this.out=p.bytes;this.toA=this.toB=-1;this.seen=null;}
  fail(code){if(!this.code)this.code=code;this.head=this.count=0;this.converting=this.staged=false;this.budget=0;}
  // --- time and the bus
  sync(now){const t=now-this.last;this.last=now;if(t>0)this.run(t*this.ratio);}
@@ -53,12 +53,20 @@ class G3P{
  marks(old){const now=this.L.stage,s=this.words?1:0,m=this.older;this.older=this.fresh;this.fresh=m;m.fill(0);for(let i=0;i<old.length;i++)if(old[i]!==this.sram[now+i])m[i>>s>>3]|=1<<(i>>s&7);}
  marked(o){o>>=this.words?1:0;const a=o>>3,v=this.skip===2?this.fresh[a]|this.older[a]:this.fresh[a];return v>>(o&7)&1;}
  transfer(){
+  if(this.profiles[this.profile].byte)return this.transferPC();
   this.done=false;this.dmaLeft=this.out;this.dmaAt=0;this.skip=0;const to=this.v2?this.staging:HOSTS[this.host].base;
   if(this.burst){const age=to===this.toA?this.serial-this.atA:to===this.toB?this.serial-this.atB:9;if(age===1||age===2){this.skip=age;let n=0;for(let i=0;i<5120;i++){let v=age===2?this.fresh[i]|this.older[i]:this.fresh[i];while(v){n++;v&=v-1;}}this.dmaLeft=this.words?n*2:n;if(!n)this.done=true;}
    if(to===this.toA)this.atA=this.serial;else if(to===this.toB)this.atB=this.serial;else{this.toB=this.toA;this.atB=this.atA;this.toA=to;this.atA=this.serial;}}
  }
+ /* one page only: VGA gets the run of lines that differ from the picture before, the other screens get all */
+ transferPC(){
+  const p=this.profiles[this.profile],s=this.L.stage;let first=0,last=199;
+  if(p.band&&this.seen){const m=this.sram,o=this.seen,same=y=>{for(let i=y*80;i<y*80+80;i++)if(m[s+i]!==o[i])return false;return true;};while(first<200&&same(first))first++;while(last>first&&same(last))last--;}
+  if(p.band)this.seen=this.sram.slice(s,s+16000);this.done=false;
+  if(first>=200){this.dmaAt=0;this.dmaLeft=0;this.done=true;return;}this.dmaAt=p.band?first*320:0;this.dmaLeft=p.band?(last-first+1)*320:p.bytes;
+ }
  /* the host moves one byte in one of its bus cycles: value here, address in dmaTo */
- dmaByte(){if(this.skip)while(this.dmaAt<this.out&&!this.marked(HOSTS[this.host].order(this.dmaAt,this.profile)))this.dmaAt++;const o=HOSTS[this.host].order(this.dmaAt++,this.profile);this.dmaTo=(this.v2?this.staging:HOSTS[this.host].base)+o;if(!--this.dmaLeft)this.done=true;this.stats.bytes++;return this.sram[this.L.stage+o];}
+ dmaByte(){const P=this.profiles[this.profile];if(P.byte){const o=this.dmaAt++;this.dmaTo=o;if(!--this.dmaLeft)this.done=true;this.stats.bytes++;return P.byte(this.sram,this.L.stage,o,this.tables);}if(this.skip)while(this.dmaAt<this.out&&!this.marked(HOSTS[this.host].order(this.dmaAt,this.profile)))this.dmaAt++;const o=HOSTS[this.host].order(this.dmaAt++,this.profile);this.dmaTo=(this.v2?this.staging:HOSTS[this.host].base)+o;if(!--this.dmaLeft)this.done=true;this.stats.bytes++;return this.sram[this.L.stage+o];}
  window(a){return this.sram[this.L.stage+(this.front?this.L.bank:0)|a&this.L.bank-1];}
  // --- registers
  read(r){
@@ -94,7 +102,7 @@ class G3P{
    case 11:{const a=this.assets[b(0)],sx=s(9),sy=s(11),m=(v,k)=>(v%k+k)%k;if(!a)return bad(ERROR.ASSET);if(!key(13))return bad(ERROR.PARAMETER);return this.copy(a,s(1),s(3),u(5),u(7),b(13),i=>m(i+sx,a.w),i=>m(i+sy,a.h));}
    case 12:this.freeAssets();return 0;
    case 13:if(!mat(7))return bad(ERROR.PARAMETER);return this.wall(s(0),s(2),s(4),b(6),b(7),b(8),u(9));
-   case 15:if(HOSTS[this.host].scanout)this.done=false;this.converting=true;if(this.v2&&!HOSTS[this.host].scanout){const ok=HOSTS[this.host].targets;if(!this.target||ok&&!ok.includes(this.target)){return bad(ERROR.PARAMETER);}this.staging=this.target;}this.serial=this.serial+1&0xffffff;{const old=this.burst&&this.sram.slice(this.L.stage,this.L.stage+this.out),cost=this.profiles[this.profile].pack(this.sram,CANVAS,this.L.stage+(HOSTS[this.host].scanout&&!this.front?this.L.bank:0),this.profiles[this.profile]);if(old)this.marks(old);return cost;}
+   case 15:if(HOSTS[this.host].scanout)this.done=false;this.converting=true;if(this.v2&&!HOSTS[this.host].scanout&&!HOSTS[this.host].auto){const ok=HOSTS[this.host].targets;if(!this.target||ok&&!ok.includes(this.target)){return bad(ERROR.PARAMETER);}this.staging=this.target;}this.serial=this.serial+1&0xffffff;{const old=this.burst&&this.sram.slice(this.L.stage,this.L.stage+this.out),cost=this.profiles[this.profile].pack(this.sram,CANVAS,this.L.stage+(HOSTS[this.host].scanout&&!this.front?this.L.bank:0),this.profiles[this.profile]);if(old)this.marks(old);return cost;}
    default:return this.execute3(op,b,u,s,bad,mat,key);
   }
  }

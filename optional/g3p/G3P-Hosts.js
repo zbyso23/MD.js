@@ -30,7 +30,21 @@ function packMaria(m,from,to){for(let y=0;y<192;y++){const z=y>>4,o=to+Math.floo
  * auxiliary, main, auxiliary, main. The stage is laid out like the memory of the machine, 8 KB of auxiliary and then 8 KB of main. */
 const appleLine=y=>(y&7)<<10|(y>>3&7)<<7|(y>>6)*40;
 function packApple(m,from,to){for(let y=0;y<192;y++){const at=to+appleLine(y);for(let g=0;g<20;g++){let v=0;for(let k=0;k<7;k++){const c=nib(m,from+y*70,g*7+k);v|=(c>>1|(c&1)<<3)<<k*4;}const o=at+g*2;m[o]=v&127;m[o+8192]=v>>>7&127;m[o+1]=v>>>14&127;m[o+8193]=v>>>21&127;}}return 140*192;}
+/* PC XT: the stage is a plain copy of the canvas (160 x 200, 16 colours). The bytes of the screen are made while the system DMA takes them: CGA 320 x 200 in
+ * four colours (cyan palette, pairs of dots for the sixteen), Hercules 720 x 348 (a pattern of dots for the brightness), VGA and MCGA mode 13h (every point
+ * twice, the number of the colour; the computer sets the DAC). */
+const CGA_PAIR=[[0,0],[2,0],[0,1],[2,2],[1,0],[1,1],[2,1],[1,3],[2,0],[2,3],[3,0],[3,2],[1,1],[3,3],[1,3],[3,3]];
+const LUMA=[0,4,3,6,5,7,8,11,6,9,11,12,10,15,13,16],BAYER=[0,8,2,10,12,4,14,6,3,11,1,9,15,7,13,5];
+const pcPoint=(m,s,x,y)=>{const v=m[s+y*80+(x>>1)];return x&1?v&15:v>>4;};
+function packPC(m,from,to){m.copyWithin(to,from,from+16000);return 32000;}
+function cgaByte(m,s,o,T){const a=o&0x1fff,row=a/80|0,y=row*2+(o>>13);if(row>=100)return 0;const x=a%80*2,p=T[pcPoint(m,s,x,y)],q=T[pcPoint(m,s,x+1,y)];return y&1?(p&3)<<6|(p&12)<<2|(q&3)<<2|q>>2:p<<4|q;}
+function hgcByte(m,s,o,T){const a=o&0x1fff,row=a/90|0,y=row*4+(o>>13),col=a%90-5;if(y>=348||col<0||col>=80)return 0;const line=y*200/348|0;let v=0;for(let k=0;k<8;k++)v=v<<1|(T[16+pcPoint(m,s,col*2+(k>>2),line)]>BAYER[(y&3)*4+(k&3)]?1:0);return v;}
+const vgaByte=(m,s,o)=>o<64000?pcPoint(m,s,(o%320)>>1,o/320|0):0;
+const pcProfile=(bytes,byte,band)=>({width:160,height:200,bytes,byte,band,pack:packPC});
+/* how the sixteen colours of a picture look on CGA and Hercules; a program may bring its own (pairs of CGA dots as a<<2|b, then brightness 0 to 16) */
+const pcTables=()=>Uint8Array.from([...CGA_PAIR.map(([a,b])=>a<<2|b),...LUMA]);
 const HOSTS={
+ pc:{tables:pcTables,v2:true,lite:true,bytes:true,auto:true,profiles:{12:pcProfile(16000+192,cgaByte),13:pcProfile(0x8000,hgcByte),11:pcProfile(64000,vgaByte,true)}},
  apple2:{v2:true,lite:true,bytes:true,targets:[0x2000,0x4000],order:i=>i,profiles:{9:{width:140,height:192,bytes:16384,pack:packApple}}},
  dream:{v2:true,lite:true,scanout:true,profiles:{6:{width:160,height:192,bytes:16384,pack:packMaria}}},
  st:{v2:true,lite:true,scanout:true,profiles:{8:{width:320,height:160,bytes:25600,pack:packST}}},

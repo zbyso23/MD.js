@@ -2,7 +2,7 @@
 /* Every game and demo of this repository: where its hand-written sources are, how it is built, what comes out and what tests it. GPL-3.0-only. */
 const G='optional/g3p/demo/',g=(name,...machines)=>machines.map(m=>`optional/g3p/G3P-${name}-${m}.js`),SIXTEEN=['Dream','ST','Amiga'],EIGHT=['C64','XE','ZX'],demo=l=>l.flatMap(m=>[m,m+'-Demo']);
 module.exports={
- boxer:{title:'BOXER LEAGUE (68000)',src:G+'boxer',also:[G+'apple',G+'amiga/boot.s',G+'st/boot.s',G+'dream/start.s',G+'dream/loader.a65',G+'dream/font.cjs'],build:G+'boxer/build.cjs',out:g('Boxer',...demo(SIXTEEN),'Apple2','Apple2-Demo'),tests:['g3p-boxer','g3p-boxer-demo'],needs:['m68k']},
+ boxer:{title:'BOXER LEAGUE (68000)',src:G+'boxer',also:[G+'apple',G+'xt',G+'amiga/boot.s',G+'st/boot.s',G+'dream/start.s',G+'dream/loader.a65',G+'dream/font.cjs'],build:G+'boxer/build.cjs',out:g('Boxer',...demo(SIXTEEN),'Apple2','Apple2-Demo','XT','XT-Demo'),tests:['g3p-boxer','g3p-boxer-demo','g3p-boxer-xt'],needs:['m68k']},
  boxer8:{title:'BOXER LEAGUE (8 bitů)',src:G+'boxer8',also:[G+'stiny8',G+'boxer'],build:G+'boxer8/build.cjs',out:g('Boxer',...demo(EIGHT)),tests:['g3p-boxer8','g3p-boxer-demo'],needs:['cc65','sdcc']},
  sub87:{title:'RACE SUB-87 (68000)',src:G+'sub87',also:[G+'amiga/boot.s',G+'st/boot.s',G+'apple',G+'amiga'],build:G+'sub87/build.cjs',out:g('Sub87',...SIXTEEN,'ST-Demo','Apple2','Apple2-Demo'),tests:['g3p-sub87'],needs:['m68k']},
  sub8:{title:'RACE SUB-87 (8 bitů)',src:G+'sub8',also:[G+'stiny8',G+'sub87',G+'loading'],build:G+'sub8/build.cjs',out:g('Sub87',...EIGHT),tests:['g3p-sub8'],needs:['cc65','sdcc']},

@@ -109,3 +109,11 @@ SERPENTINE DELUXE vznikla z verze pro 7800 tak, že přibyl jen soubor stroje (`
 - Hnědá z lo-res je olivová. Kůže jedné hnědé se proto na Apple míchá šachovnicí s magentou.
 - Rozvržení pro 160 sloupců se na 140 bodů přepočítá sedmi osminami (`SX`); písmo má šest bodů, a když se řádek nevejde, pět.
 - Druhé tlačítko hlásí 6502 zvlášť (bit 6), v Boxerovi je to kryt. Na klávesnici kryje podržený mezerník.
+
+## PC/XT s Dream G3P: obraz přes DMA
+
+- Karta je v 8bitovém slotu ISA na portech 300h–30Fh (`optional/pc/PC-Dream.js`). Sběrnici neřídí: požádá a systémový 8237 (kanál 3) přenese obraz z karty do videopaměti.
+- Karta drží jen plátno 160×200 v 16 barvách. Bajty pro CGA, Hercules nebo VGA vznikají až během přenosu, takže program pro 68000 je pro všechny tři stejný.
+- Odhad rychlosti v emulátoru (10 taktů CPU na bajt): CGA asi 14, Hercules 9, VGA 6 snímků za sekundu. Na hardwaru neověřeno. VGA by šlo zhruba zdvojnásobit v neřetězeném režimu (jeden bajt zapíše dva body), MCGA to neumí.
+- VGA se pozná podle DAC. `INT 10h` v emulátoru vrátí číslo režimu i kartě CGA.
+- Po resetu karty musí zůstat profil obrazovky, který nastavil počítač.
