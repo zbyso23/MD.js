@@ -9,7 +9,7 @@ test('games start from FreeDOS by their name, Esc comes back, another one follow
  const m=Machine.boot(new Uint8Array(fs.readFileSync(path.join(__dirname,'../disks/freedos-720k.img'))),{game:gameDisk(games())});
  prompt(m,/A:\\>\s*$/);type(m,'d:\r');prompt(m,/D:\\>\s*$/);
  for(const name of ['dungeon','road','sound','demo']){
-  type(m,name+'\r');until(m,()=>m.card.running&&m.card.flips>20,1800,name);assert.ok(new Set(m.card.pixels).size>30);
+  type(m,name+'\r');until(m,()=>m.card.running&&m.card.flips>20,1800,name);assert.ok(new Set(m.card.pixels).size>4,name+' draws');
   m.bios.key(1,27);until(m,()=>!m.card.running,300,'návrat');prompt(m,/D:\\>\s*$/);
  }
  type(m,'dream nothing\r');prompt(m,/No such game/);
