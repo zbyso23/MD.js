@@ -2250,6 +2250,15 @@ a vývojářských podkladů.
 - FM instrumenty.
 - SID a POKEY presety.
 
+### Výchozí postavy (low poly s kostrou)
+
+- Humanoid.
+- Čtyřnohé zvíře.
+- Pavouk.
+- Létající tvor (tělo, hlava, křídla, ocas).
+
+Každá postava má animace idle, walk, attack, hit a death.
+
 ## 32.3 Editovatelné 3D objekty
 
 Modely zachovávají:
