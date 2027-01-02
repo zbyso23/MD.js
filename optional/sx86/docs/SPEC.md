@@ -1965,6 +1965,20 @@ Oba čipy používají samostatné modely charakteristik filtrů.
 - Programovatelný začátek a konec přehrávání.
 - IRQ při dokončení nebo nedostatku dat.
 
+## 28.1B Nezávislost kanálů DREAM DAC
+
+Každý ze dvou kanálů má vlastní:
+
+- vzorkovací frekvenci (8–32 kHz),
+- hlasitost,
+- panorámu,
+- formát, smyčku a stav dekodéru.
+
+Změna jednoho kanálu neovlivní druhý. Příklad: kanál A hraje dlouhou smyčku padu na 32 kHz
+a přelévá se mezi levou a pravou stranou, kanál B hraje výbuchy na 11 kHz.
+Panorámu a hlasitost lze měnit za běhu, mixér změnu plynule přejede, aby nelupala.
+Spřažení do stereofonního páru je volitelné.
+
 ## 28.1A Vyhrazený buffer ve Fast RAM
 
 IMA ADPCM dekóduje hardware karty. Data čte z vyhrazeného bufferu v Dream RAM (Fast RAM):
