@@ -1,20 +1,20 @@
 'use strict';
-/* SHADOWS for the Amiga 500 (G3P V2) the Atari ST, the PC/XT and the Atari 7800 with Dream (G3P V2 Lite): the language, the beginning of the case, the study, the door, the hall, the clues, the lantern room and the true ending. GPL-3.0-only. */
+/* SHADOWS for the Amiga 500 (G3P V2) the Atari ST, the PC/XT, the Atari 7800 and the Apple IIe with Dream (G3P V2 Lite): the language, the beginning of the case, the study, the door, the hall, the clues, the lantern room and the true ending. GPL-3.0-only. */
 const test=require('node:test'),assert=require('node:assert/strict'),path=require('node:path');
 const M=require('../../tools/games/machine.cjs'),State=require(M.R+'optional/m68k/Machine-State.js');
-for(const [name,file,romFile,ENTER] of [['Amiga','optional/g3p/G3P-Shadows-Amiga.js','optional/amiga/AROS-ROM.js',0x44],['Atari ST','optional/g3p/G3P-Shadows-ST.js','optional/atari/EmuTOS-192.js',0x1c],['PC XT','optional/g3p/G3P-Shadows-XT.js',null,0x1c],['A7800','optional/g3p/G3P-Shadows-Dream.js',null,0x1c]])
+for(const [name,file,romFile,ENTER] of [['Amiga','optional/g3p/G3P-Shadows-Amiga.js','optional/amiga/AROS-ROM.js',0x44],['Atari ST','optional/g3p/G3P-Shadows-ST.js','optional/atari/EmuTOS-192.js',0x1c],['PC XT','optional/g3p/G3P-Shadows-XT.js',null,0x1c],['A7800','optional/g3p/G3P-Shadows-Dream.js',null,0x1c],['Apple IIe','optional/g3p/G3P-Shadows-Apple2.js',null,0x1c]])
 test(name+': from the language to the true ending: the door, the dog, the chest, the lantern; the card never complains',()=>{
- const q=M.open(file),rom=romFile&&M.payload(romFile),shot=n=>process.env.SHOTS&&M.png([q.m.pixels.slice()],q.m.width,1,process.env.SHOTS+'/'+name[0]+n+'.png');
- const P=()=>Array.from({length:13},(_,i)=>q.probe(i)),run=n=>q.run(n),tap=v=>{q.stick(v);run(6);q.stick(0);run(16);},until=(f,n,what)=>{for(let i=0;i<n&&!f();i+=10)run(10);assert.ok(f(),what+' '+P());},taken=()=>(q.probe(4)|q.probe(8)<<8|q.probe(12)<<16)>>>0;
+ const q=M.open(file),boot=name==='Apple IIe'?1500:0,rom=romFile&&M.payload(romFile),shot=n=>process.env.SHOTS&&M.png([q.m.pixels.slice()],q.m.width,1,process.env.SHOTS+'/'+name[0]+n+'.png');
+ const P=()=>Array.from({length:13},(_,i)=>q.probe(i)),run=n=>q.run(n),tap=v=>{q.stick(v);run(boot?12:6);q.stick(0);run(boot?30:16);},until=(f,n,what)=>{for(let i=0;i<n&&!f();i+=10)run(10);assert.ok(f(),what+' '+P());},taken=()=>(q.probe(4)|q.probe(8)<<8|q.probe(12)<<16)>>>0;
  /* walk: try every direction for a moment, keep the one that brings him nearer */
  const go=(x,z)=>{const room=P()[0],far=()=>{const p=P();return Math.hypot(p[2]-x,p[3]-z);};
-  if(!rom){/* a PC cannot be put back to an earlier moment here: every direction is tried for a moment and the best one is held while it helps */
-   let best=0;for(let k=0;k<300&&P()[0]===room&&far()>=3;k++){const d=far();if(best){q.stick(best);run(6);if(far()<d-.5)continue;}
-    const gain=[8,4,2,1,9,5,10,6].map(j=>{q.stick(0);run(2);const a=far();q.stick(j);run(5);return [a-far()+(j===best?-.5:0),j];}).sort((a,b)=>b[0]-a[0]);
-    best=gain[0][0]>.2?gain[0][1]:gain[k%3+1][1];q.stick(0);run(2);q.stick(best);run(gain[0][0]>.2?6:18);}
-   q.stick(0);run(30);assert.ok(far()<6,'he reached '+x+','+z+': '+P());return;}for(let k=0;k<250&&P()[0]===room&&far()>=3;k++){let best=0,d=far();for(const j of [8,4,2,1,9,5,10,6]){const s=State.save(q.m,{roms:[rom]});q.stick(j);run(8);if(far()<d){d=far();best=j;}State.load(q.m,s,{roms:[rom]});}q.stick(best||[8,4,2,1][k&3]);run(12);}q.stick(0);run(30);assert.ok(far()<6,'he reached '+x+','+z+': '+P());};
+  if(!rom){const walk=n=>run(boot?n*2:n);/* a PC cannot be put back to an earlier moment here: every direction is tried for a moment and the best one is held while it helps */
+   let best=0;for(let k=0;k<300&&P()[0]===room&&far()>=3;k++){const d=far();if(best){q.stick(best);walk(6);if(far()<d-.5)continue;}
+    const gain=[8,4,2,1,9,5,10,6].map(j=>{q.stick(0);walk(2);const a=far();q.stick(j);walk(5);return [a-far()+(j===best?-.5:0),j];}).sort((a,b)=>b[0]-a[0]);
+    best=gain[0][0]>.2?gain[0][1]:gain[k%3+1][1];q.stick(0);walk(2);q.stick(best);walk(gain[0][0]>.2?6:18);}
+   q.stick(0);walk(30);assert.ok(far()<6,'he reached '+x+','+z+': '+P());return;}for(let k=0;k<250&&P()[0]===room&&far()>=3;k++){let best=0,d=far();for(const j of [8,4,2,1,9,5,10,6]){const s=State.save(q.m,{roms:[rom]});q.stick(j);run(8);if(far()<d){d=far();best=j;}State.load(q.m,s,{roms:[rom]});}q.stick(best||[8,4,2,1][k&3]);run(12);}q.stick(0);run(30);assert.ok(far()<6,'he reached '+x+','+z+': '+P());};
  const use=()=>{q.stick(128);run(8);q.stick(0);run(40);},door=room=>{tap(128);until(()=>q.probe(0)===room,600,'through the door');run(150);};
- until(()=>q.probe(6)===4,3000,'the language');tap(2);tap(128);assert.equal(q.probe(7),1,'Czech');assert.equal(q.probe(6),2,'the menu');tap(128);run(40);for(let i=0;i<6;i++){tap(128);run(20);}run(200);
+ run(boot);until(()=>q.probe(6)===4,3000,'the language');if(boot)run(100);tap(2);tap(128);assert.equal(q.probe(7),1,'Czech');assert.equal(q.probe(6),2,'the menu');tap(128);run(40);for(let i=0;i<6;i++){tap(128);run(20);}run(200);
  assert.deepEqual([P()[0],P()[6]],[0,0],'in the study');
  go(62,23);run(200);use();shot('mag2');assert.equal(taken(),2,'the magnifier is his '+P());
  go(74,29);run(200);door(1);

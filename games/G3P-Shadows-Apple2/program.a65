@@ -1,0 +1,112 @@
+; SHADOWS, Apple IIe: what the 6502 does while the game runs on the card. It starts the 68000, shows the page the card has finished and sends
+; the sticks: joystick or arrows and space (Enter is the second button, as is the second button of the joystick). GPL-3.0-only.
+MAIL    = $01ee00               ; two bytes of the shared memory
+p1      = $f8
+p2      = $f9
+key     = $fa
+*= $0900
+start:  sei
+        cld
+        sta $c000               ; 80STORE off
+        sta $c00d               ; 80 columns
+        sta $c050               ; graphics
+        sta $c052               ; whole screen
+        sta $c057               ; hi-res
+        sta $c05e               ; double
+        sta $c054
+        lda $c0f8
+        cmp #'D'
+        bne alone
+        lda #$81
+        sta $c0fa
+loop:   lda $c0fd
+        and #2
+        beq still               ; no new picture: the sticks still go, a page may stand
+        lda $c0fc               ; the number of the finished page
+        and #1
+        tax
+        sta $c054,x
+still:  jsr sticks
+        lda #$00
+        sta $c0fe
+        lda #$ee
+        sta $c0fe
+        lda #$07
+        sta $c0fe
+        lda p1
+        sta $c0ff
+        lda p2
+        sta $c0ff
+        jmp loop
+alone:  sta $c051               ; without the card only a black text screen
+        jmp alone
+sticks: lda #0
+        sta p1
+        sta p2
+        lda $c000
+        sta key
+        lda $c010               ; bit 7: a key is still held
+        bpl pads
+        lda key
+        ora #$80
+        ldx #keys-codes-1
+@find:  cmp codes,x
+        beq @found
+        dex
+        bpl @find
+        bmi pads
+@found: lda keys,x
+        cpx #6
+        bcs @second
+        sta p1
+        jmp pads
+@second: sta p2
+pads:   lda $c062               ; the second button is also told apart: bit 6
+        bpl @one
+        lda p1
+        ora #64
+        sta p1
+@one:   lda $c061               ; the fire is the first button alone
+        bpl @nofire
+        lda p1
+        ora #16
+        sta p1
+@nofire: ldx #0
+        jsr paddle
+        cpy #64
+        bcs @right
+        lda #4
+        bne @h
+@right: cpy #192
+        bcc @v
+        lda #8
+@h:     ora p1
+        sta p1
+@v:     ldx #1
+        jsr paddle
+        cpy #64
+        bcs @down
+        lda #1
+        bne @set
+@down:  cpy #192
+        bcc @end
+        lda #2
+@set:   ora p1
+        sta p1
+@end:   rts
+; X: which paddle, Y: 0 to 255. A timer that still runs is not started again, so the other stick's time must be over first
+paddle: lda $c064,x
+        bmi paddle
+        lda $c070
+        ldy #0
+        nop
+        nop
+@wait:  lda $c064,x
+        bpl @out
+        iny
+        bne @wait
+        dey
+@out:   rts
+;               up  down left right space enter  W   S   A   D   G
+codes:  .byte $8b,$8a,$88,$95,$a0,$8d,  $d7,$d3,$c1,$c4,$c7
+keys:   .byte 1,2,4,8,16,64, 1,2,4,8,16

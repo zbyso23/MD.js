@@ -177,3 +177,7 @@ Sestavení sčítá obrázky, masky, modely a stín a skončí chybou dřív, ne
 - A7800 s Dreamem má jen 128 KB: co jen putuje na kartu G3P (obrázky, masky, těla), posílat rovnou z okna cartridge na $8000, ne přes RAM. Ušetřilo to 40 KB.
 - MARIA dá dvanáct barev a černou: šest jich patří postavám, šest si každá kamera vybere z 256 barev konzole a obrázek se z ray traceru dithruje znovu (`shadows/a7800/colours.cjs`).
 - Přepínač RESET čtený jako druhé tlačítko dá hru i jednotlačítkovému ovladači.
+- Obrazovka zavřená stiskem nesmí stejným stiskem spustit nic dalšího: po `act()` a zápisníku se čeká na puštění. Na rychlém stisku se to neprojeví, na delším se obrazovka otevřela znovu.
+- Apple IIe: když 6502 posílá joystick jen s novým obrázkem, na stojící stránce hra ovládání nedostane. Posílat v každém kole.
+- Apple IIe a fotografický pokoj: nejbližší barva z šestnácti dělá kaši. Čitelnější je jas v jedné řadě barev na místnost (`shadows/apple/art.cjs`).
+- Apple IIe: program i s obrázky (290 KB) jde po zabalení na jednu stranu 5,25″ diskety (444 z 559 sektorů), balí ho `../apple/disk.cjs`.

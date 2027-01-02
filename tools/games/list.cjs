@@ -18,6 +18,7 @@ module.exports={
  'shadows-st':{title:'SHADOWS, Case I, pro Atari ST a STE',src:G+'shadows/st',also:[G+'shadows',G+'st',G+'amiga'],build:G+'shadows/st/build.cjs',out:['optional/g3p/G3P-Shadows-ST.js'],tests:['g3p-shadows'],needs:['m68k']},
  'shadows-xt':{title:'SHADOWS, Case I, pro PC/XT s Dream G3P',src:G+'shadows/xt',also:[G+'shadows',G+'amiga',G+'xt',G+'apple/start.s'],build:G+'shadows/xt/build.cjs',out:['optional/g3p/G3P-Shadows-XT.js'],tests:['g3p-shadows'],needs:['m68k']},
  'shadows-7800':{title:'SHADOWS, Case I, pro Atari 7800 s Dream G3P',src:G+'shadows/a7800',also:[G+'shadows',G+'amiga',G+'shadows/xt/font.cjs'],build:G+'shadows/a7800/build.cjs',out:['optional/g3p/G3P-Shadows-Dream.js'],tests:['g3p-shadows'],needs:['m68k']},
+ 'shadows-apple2':{title:'SHADOWS, Case I, pro Apple IIe s Dream G3P',src:G+'shadows/apple',also:[G+'shadows',G+'amiga',G+'apple',G+'shadows/xt/font.cjs'],build:G+'shadows/apple/build.cjs',out:['optional/g3p/G3P-Shadows-Apple2.js'],tests:['g3p-shadows'],needs:['m68k']},
  stiny8:{title:'STINY (8 bitů)',src:G+'stiny8',also:[G+'amiga'],build:G+'stiny8/build.cjs',out:g('Stiny',...EIGHT),tests:['g3p-stiny8'],needs:['cc65','sdcc']},
  loading:{title:'LOADING GAMES, kazeta pro ZX',src:G+'loading',also:[G+'boxer8/loading.cjs'],build:G+'loading/intro.cjs',out:g('LoadingGames','ZX'),tests:['g3p-sub8'],needs:['sdcc']},
  g3p:{title:'demo G3P ULTRA (8 bitů)',src:'optional/g3p/demo',build:G+'build.cjs',out:g('Demo',...EIGHT),tests:['g3p-hosts'],needs:[]},

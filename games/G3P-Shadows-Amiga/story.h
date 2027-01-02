@@ -318,7 +318,7 @@ static void play(void){
  for(;;){n=elapsed();while(n--){u8 s=stick;tick(&M);if(DOG_HERE)tick(&D);
    if(chair_moves&&++chair_moves>90){if(chair_moves==91)effect(7,40);if(chair_x<63*256)chair_x+=24;else{chair_moves=0;tell(T_CHAIRMOVES);}}
    if(s&48){if(!fired){held++;second=s&32;if(held>25){fired=1;held=0;notebook();break;}}walk(0);}
-   else{if(held){u8 i=near_spot();held=0;if(i!=255){act(i);break;}if(second){notebook();break;}}fired=0;walk(s);}
+   else{if(held){u8 i=near_spot();held=0;if(i!=255){act(i);fired=1;break;}if(second){notebook();fired=1;break;} /* a button still held after a screen starts nothing */}fired=0;walk(s);}
    if(message&&!--message){label=253;}
    /* after the chest: for a moment somebody stands behind him at the mirror */
    if(ghost){tick(&G);if(!--ghost){tell(T_D_GHOST);effect(4,48);}}}

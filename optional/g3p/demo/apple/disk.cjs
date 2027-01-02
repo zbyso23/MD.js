@@ -11,8 +11,8 @@ function packed(code){
  const u=bin('u','u.bin');run('m68k-linux-gnu-as','-m68000','--defsym','LENGTH='+u.length,'-o','h.o',here('pack.s'));run('m68k-linux-gnu-ld','-Ttext=0','-e','0','-o','h','h.o');const b=Buffer.concat([bin('h','h.bin'),u]);fs.rmSync(t,{recursive:true});
  if(u.length>0x28000||code.length>0x50000)throw new Error('program se nerozbalí: '+u.length+' '+code.length);return b;
 }
-module.exports=code=>{
- const src=f=>fs.readFileSync(path.join(__dirname,f),'utf8'),main=assemble(src('main.a65')).image,MAIN=Math.ceil(main.length/256);
+module.exports=(code,other)=>{ /* another game may bring its own main.a65 */
+ const src=f=>fs.readFileSync(f==='main.a65'&&other||path.join(__dirname,f),'utf8'),main=assemble(src('main.a65')).image,MAIN=Math.ceil(main.length/256);
  if(MAIN+Math.ceil(code.length/256)>559)code=packed(code);
  const TOTAL=MAIN+Math.ceil(code.length/256);if(TOTAL>559)throw new Error('disketa plná '+TOTAL);
  const boot=assemble(src('loader.a65'),{defines:{MAIN,TOTAL}}).image;if(boot.length>256)throw new Error('zavaděč '+boot.length);
