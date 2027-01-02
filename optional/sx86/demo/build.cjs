@@ -46,7 +46,10 @@ function pages(){
   'sx86-dungeon.html':page('page.html',cardParts(dungeon()),controls('dungeon','<button data-h="8">◀</button><button data-h="32">Vpřed</button><button data-h="16">▶</button><button data-h="4">Menu</button><button data-h="1">Mezera</button>','{Space:1,ArrowDown:4,ArrowLeft:8,ArrowRight:16,ArrowUp:32}',hold)),
   'sx86-dos.html':page('dos-page.html',{DISK:b64(fs.readFileSync(p('../disks/freedos-720k.img'))),GAMES:JSON.stringify(Object.fromEntries(Object.entries(games()).map(([n,f])=>[n,b64(f)])))})};
 }
+/* the disks of the machine's page (../index.html): FreeDOS for A: and the games for D: */
+function pack(){return "'use strict';\n/* built by demo/build.cjs */\nconst SX86_DISK='"+b64(fs.readFileSync(p('../disks/freedos-720k.img')))+"',SX86_GAMES="+JSON.stringify(Object.fromEntries(Object.entries(games()).map(([n,f])=>[n,b64(f)])))+';\n';}
 if(require.main===module){
+ fs.writeFileSync(p('pack.js'),pack());
  for(const [file,html] of Object.entries(pages())){fs.writeFileSync(p(file),html);console.log(file,html.length);}
 }
-module.exports={program,race,sound,dungeon,sub87,games,drm,pages};
+module.exports={pack,LIBS,program,race,sound,dungeon,sub87,games,drm,pages};

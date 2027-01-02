@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="cs"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>MD.js Ultra · SuperXT DREAM</title>
+<style>body{margin:0;background:#091420;color:#e6f4f5;font:14px/1.55 system-ui,-apple-system,'Segoe UI',sans-serif;color-scheme:dark}main{max-width:1180px;margin:auto;padding:14px clamp(10px,2vw,30px) 40px}h1{margin:4px 0;font-size:clamp(22px,2.4vw,31px)}a{color:#7fe3d4}
+.bar{display:flex;flex-wrap:wrap;gap:9px;align-items:center;margin:11px 0}button,select{font:inherit;border:1px solid #426276;border-radius:9px;padding:8px 12px;color:#eaf8f3;background:#22394b;font-weight:650;cursor:pointer}button:hover{background:#315369}button.primary{background:#23b5a6;color:#05282d;border-color:#32d2bf}button:disabled{opacity:.45;cursor:default}
+.screen{background:#000;border:8px solid #1b2c3b;border-radius:12px;display:flex;flex-direction:column;justify-content:center;align-items:center;outline:none}.screen:focus{border-color:#23b5a6}canvas{display:block;width:min(100%,calc(74vh*16/9));image-rendering:pixelated}.screen:fullscreen{border:0;border-radius:0}.screen:fullscreen canvas{width:min(100vw,calc(100vh*16/9))}
+#pad{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin:8px}#pad[hidden]{display:none}#t{position:absolute;opacity:0;width:1px;height:1px;border:0}
+.drive{display:flex;flex-wrap:wrap;gap:8px;align-items:center;background:#132537;border:1px solid #2b465a;border-radius:11px;padding:7px 11px;margin:6px 0}.name{color:#ffd166;min-width:150px}details{background:#132537;border:1px solid #2b465a;border-radius:11px;padding:9px 14px;margin:12px 0}summary{cursor:pointer;font-weight:700}</style></head>
+<body><main><a href="../../index.html">← MD.js Ultra</a><h1>SuperXT DREAM (sx86)</h1>
+<p>Vlastní počítač: procesor SX86, karta Dream Game Card s 68000, grafikou G3P, 256 barvami v 640×360 a zvukem. Startuje FreeDOS.</p>
+<div class="bar"><button id="reset">↻ Reset</button><button id="pause">Ⅱ Pauza</button><button id="full">⛶ Celá obrazovka</button><button id="audio">🔊 Zvuk</button><button id="keys">⌨ Klávesnice</button><label>Takt <select id="clock"><option value="0">COMPAT 16 MHz</option><option value="1" selected>STANDARD 33 MHz</option><option value="2">TURBO 50 MHz</option></select></label><span id="i"></span></div>
+<div class="screen" id="screen" tabindex="0"><canvas id="c" width="720" height="400"></canvas><div id="pad" hidden><button data-h="8">◀</button><button data-h="32">▲</button><button data-h="4">▼</button><button data-h="16">▶</button><button data-h="1">Mezera</button><button data-h="2">X</button><button>Esc</button></div><input id="t" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Klávesnice počítače"></div>
+<div class="bar" id="games"><b>Hry:</b><button data-g="SUB87" class="primary">🚤 RACE SUB-87</button><button data-g="DUNGEON">🕯 DUNGEON</button><button data-g="ROAD">🏎 ROAD</button><button data-g="SOUND">♫ SOUND</button><button data-g="DEMO">🧊 DEMO</button></div>
+<div id="drives"></div>
+<input type="file" id="file" accept=".img,.ima,.dsk,application/octet-stream" hidden>
+<details><summary>Jak na to</summary><ul><li>Klikni na obrazovku a piš. Tlačítko hry počítač restartuje a hru spustí; totéž v DOSu: <code>D:</code> a jméno hry. <b>Esc</b> vrací do DOSu.</li>
+<li><b>Ctrl+1/2/3</b> mění takt. COMPAT má 320×180, ostatní 640×360.</li><li><b>Race Sub-87:</b> šipky plavou, mezerník střílí (podržením nabíjí), X nebo M mění zbraň. V menu je obtížnost a nastavení GPU.</li>
+<li><b>Dungeon a Road:</b> v menu šipky do stran mění GPU, mezerník začne, šipka dolů menu vrátí.</li><li>C: a D: si pamatují zápisy v prohlížeči. Diskety A: a B: si ulož tlačítkem.</li></ul></details>
+</main>
+<script src="development/isa.js"></script><script src="emu/disks.js"></script><script src="emu/ems.js"></script><script src="emu/packed.js"></script><script src="emu/sx86-core.js"></script><script src="emu/m68k-core.js"></script><script src="emu/pokey.js"></script><script src="emu/sid.js"></script><script src="emu/opl2.js"></script><script src="emu/dma.js"></script><script src="emu/dcc.js"></script><script src="emu/video.js"></script><script src="emu/g3p.js"></script><script src="emu/card.js"></script><script src="emu/bios.js"></script><script src="emu/machine.js"></script><script src="demo/pack.js"></script>
+<script>
+'use strict';
+/* the page of the machine: disks in the drives, reset, pause, full screen; C: and D: keep what is written in the browser */
+const bytes=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0)),$=id=>document.getElementById(id);
+const factory=SX86Disks.gameDisk(Object.fromEntries(Object.entries(SX86_GAMES).map(([n,f])=>[n,bytes(f)])));
+const disks={hard:SX86Disks.hardDisk(),game:factory.slice()};
+let sum=0;for(const b of factory)sum=sum*31+b|0;const stored={hard:'hard',game:'game'+(sum>>>0).toString(36)};
+const idb=(mode,run)=>new Promise((ok,no)=>{const open=indexedDB.open('sx86-disks',1);open.onupgradeneeded=()=>open.result.createObjectStore('blocks');open.onerror=()=>no(open.error);
+ open.onsuccess=()=>{const t=open.result.transaction('blocks',mode),result=run(t.objectStore('blocks'));t.oncomplete=()=>{open.result.close();ok(result);};t.onerror=()=>no(t.error);};});
+async function restore(){try{const found=await idb('readonly',s=>{const out={keys:s.getAllKeys(),values:s.getAll()};return out;});
+ found.keys.result.forEach((key,i)=>{const [label,at]=key.split(':'),name=Object.keys(stored).find(n=>stored[n]===label);if(name)disks[name].set(found.values.result[i],+at);});}catch(e){}}
+const shadow={};
+async function save(){const changed=[];for(const name in disks){const now=new Uint32Array(disks[name].buffer),old=new Uint32Array(shadow[name].buffer);
+  for(let i=0;i<now.length;i+=1024){let k=i;while(k<i+1024&&now[k]===old[k])k++;if(k<i+1024&&k<now.length){changed.push([stored[name]+':'+i*4,disks[name].slice(i*4,i*4+4096)]);old.set(now.subarray(i,i+1024),i);}}}
+ if(changed.length)try{await idb('readwrite',s=>{for(const [k,v] of changed)s.put(v,k);});}catch(e){}}
+/* A: and B:, null when the drive is empty */
+const floppy=[{image:bytes(SX86_DISK),name:'freedos-720k.img'},{image:SX86Disks.blankFloppy(),name:'prázdná 720K'}];
+const g=$('c').getContext('2d'),field=$('t'),screen=$('screen'),info=$('i'),pad=$('pad');
+const COLOURS=['#000','#00a','#0a0','#0aa','#a00','#a0a','#a50','#aaa','#555','#55f','#5f5','#5ff','#f55','#f5f','#ff5','#fff'];
+const CP437='ÇüéâäàåçêëèïîìÄÅÉæÆôöòûùÿÖÜ¢£¥₧ƒáíóúñÑªº¿⌐¬½¼¡«»░▒▓│┤╡╢╖╕╣║╗╝╜╛┐└┴┬├─┼╞╟╚╔╩╦╠═╬╧╨╤╥╙╘╒╓╫╪┘┌█▄▌▐▀αßΓπΣσµτΦΘΩδ∞φε∩≡±≥≤⌠⌡÷≈°∙·√ⁿ²■ ';
+const SCAN={};'1234567890'.split('').forEach((c,i)=>SCAN[c]=2+i);[['qwertyuiop',16],['asdfghjkl',30],['zxcvbnm',44]].forEach(([s,f])=>s.split('').forEach((c,i)=>SCAN[c]=f+i));SCAN[' ']=57;
+const NAMED={Enter:[28,13],Backspace:[14,8],Tab:[15,9],Escape:[1,27],ArrowUp:[72,0],ArrowDown:[80,0],ArrowLeft:[75,0],ArrowRight:[77,0],F1:[59,0],F3:[61,0]};
+const type=ch=>{if(!machine)return;const a=ch.charCodeAt(0);if(a<127)machine.bios.key(SCAN[ch.toLowerCase()]||0,a);};
+let machine=null,playing=false,paused=false,audio=null,when=0,muted=false,script=null;const L=new Float32Array(800),R=new Float32Array(800);
+const picture=g.createImageData(640,360),pixels=new Uint32Array(picture.data.buffer);
+const HELD={Space:1,KeyM:2,KeyX:2,ArrowDown:4,ArrowLeft:8,ArrowRight:16,ArrowUp:32,Digit4:8,Digit5:16,Digit6:32,Digit7:64,Digit8:128};
+/* a switched on machine with the disks as they are now; without a disk in A: the factory FreeDOS goes in */
+function boot(){
+ if(!floppy[0])floppy[0]={image:bytes(SX86_DISK),name:'freedos-720k.img'};
+ machine=SX86Machine.Machine.boot(floppy[0].image,{floppyB:floppy[1]?floppy[1].image:SX86Disks.blankFloppy(),hard:[disks.hard],game:disks.game});
+ if(!floppy[1])machine.bios.floppies[1]=null;
+ machine.card.nextMode=+$('clock').value;script=null;setPause(false);drives();
+}
+function setPause(v){paused=v;$('pause').textContent=v?'▶ Pokračovat':'Ⅱ Pauza';if(audio){if(v)audio.suspend();else audio.resume();}}
+function insert(i,d){floppy[i]=d;machine.bios.floppies[i]=d&&d.image;if(!i)machine.card.host.floppy=d&&d.image;drives();}
+const download=(image,name)=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([image]));a.download=/\.(img|ima|dsk)$/i.test(name)?name:name.replace(/\W+/g,'-')+'.img';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);};
+let target=0;
+function drives(){
+ const box=$('drives');box.textContent='';
+ const row=(label,name,buttons)=>{const d=document.createElement('div');d.className='drive';const b=document.createElement('b'),s=document.createElement('span');b.textContent=label;s.className='name';s.textContent=name;d.append(b,s);
+  for(const [text,run,off] of buttons){const q=document.createElement('button');q.textContent=text;q.disabled=!!off;q.onclick=run;d.append(q);}box.append(d);};
+ floppy.forEach((d,i)=>row('Disketa '+'AB'[i]+':',d?d.name:'— prázdná mechanika —',[['↑ Vložit IMG',()=>{target=i;$('file').click();}],['+ Nová',()=>insert(i,{image:SX86Disks.blankFloppy(),name:'nová 720K'})],['↓ Uložit',()=>download(d.image,d.name),!d],['⏏ Vysunout',()=>insert(i,null),!d],...(i?[]:[['FreeDOS',()=>insert(0,{image:bytes(SX86_DISK),name:'freedos-720k.img'})]])]));
+ row('Disk C:','pevný disk',[['↓ Uložit',()=>download(disks.hard,'sx86-c.img')]]);
+ row('Disk D:','Game Disk s hrami',[['↓ Uložit',()=>download(disks.game,'sx86-d.img')],['Obnovit tovární C: a D:',factoryReset]]);
+}
+async function factoryReset(){if(!confirm('Smazat všechno zapsané na C: a D:?'))return;disks.hard.set(SX86Disks.hardDisk());disks.game.set(factory);for(const n in disks)shadow[n]=disks[n].slice();try{await idb('readwrite',s=>{s.clear();});}catch(e){}boot();}
+$('file').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;const image=new Uint8Array(await f.arrayBuffer());
+ if(![368640,737280,1474560].includes(image.length)&&image.length!==2880*512){alert('Disketový obraz musí mít 360 KB, 720 KB nebo 1,44 MB.');return;}insert(target,{image,name:f.name});};
+$('reset').onclick=()=>boot();
+$('pause').onclick=()=>setPause(!paused);
+$('full').onclick=()=>{if(document.fullscreenElement)document.exitFullscreen();else if(screen.requestFullscreen)screen.requestFullscreen();screen.focus();};
+const unlock=()=>{if(!audio){audio=new AudioContext({sampleRate:48000});}if(!paused)audio.resume();};addEventListener('keydown',unlock);addEventListener('pointerdown',unlock);
+$('audio').onclick=()=>{muted=!muted;$('audio').textContent=muted?'🔇 Ztlumeno':'🔊 Zvuk';};
+$('clock').onchange=e=>{machine.card.nextMode=+e.target.value;screen.focus();};
+$('keys').onclick=()=>field.focus();
+screen.addEventListener('pointerdown',e=>{if(e.target===$('c')){e.preventDefault();screen.focus();}});
+for(const q of document.querySelectorAll('[data-g]'))q.onclick=()=>{boot();script={text:'d:\r'+q.dataset.g+'\r',at:0,wait:0};screen.focus();};
+/* the keyboard of the machine: only while its screen has the focus, so the page scrolls as usual elsewhere */
+screen.addEventListener('keydown',e=>{if(e.target.tagName==='BUTTON')return;
+ if(machine.hotkey(e.code,e.ctrlKey)){$('clock').value=machine.card.nextMode;e.preventDefault();return;}
+ if(playing){if(HELD[e.code])machine.keys|=HELD[e.code];if(e.key==='Escape')machine.bios.key(1,27);e.preventDefault();return;}
+ const n=NAMED[e.key];if(n){machine.bios.key(n[0],n[1]);e.preventDefault();return;}
+ if(e.ctrlKey&&e.key.length===1){const a=e.key.toLowerCase().charCodeAt(0)-96;if(a>0&&a<27){machine.bios.key(SCAN[e.key.toLowerCase()],a);e.preventDefault();}return;}
+ if(e.target!==field&&e.key.length===1&&!e.metaKey){type(e.key);e.preventDefault();}});
+addEventListener('keyup',e=>{if(machine&&HELD[e.code])machine.keys&=~HELD[e.code];});
+field.addEventListener('input',()=>{for(const c of field.value)type(c);field.value='';});
+for(const b of pad.children){const k=+b.dataset.h;if(!k){b.onclick=()=>machine.bios.key(1,27);continue;}b.style.touchAction='none';b.onpointerdown=()=>machine.keys|=k;b.onpointerup=b.onpointerleave=b.onpointercancel=()=>machine.keys&=~k;}
+/* a game button: type at the prompt of DOS, the second line when D: answers */
+const prompt_=drive=>{const m=machine.mem,row=m[0x451];let s='';for(let x=0;x<80;x++)s+=String.fromCharCode(m[0xb8000+(row*80+x)*2]);return s.trim()===drive+':\\>';};
+function autotype(){
+ if(!script)return;const need=script.at===0?'A':script.at===3?'D':null;
+ if(need){if(!prompt_(need))return;if(++script.wait<20)return;script.wait=0;}
+ const ch=script.text[script.at++];if(ch==='\r')machine.bios.key(28,13);else type(ch);if(script.at>=script.text.length)script=null;
+}
+function sound(){
+ machine.audio(L,R);if(muted||!audio||audio.state!=='running')return;
+ const b=audio.createBuffer(2,800,48000);b.copyToChannel(L,0);b.copyToChannel(R,1);const s=audio.createBufferSource();s.buffer=b;s.connect(audio.destination);if(when<audio.currentTime||when>audio.currentTime+.2)when=audio.currentTime+.05;s.start(when);when+=800/48000;
+}
+function show(){
+ if(machine.card.running!==playing){playing=!playing;g.canvas.width=playing?640:720;g.canvas.height=playing?360:400;pad.hidden=!playing;machine.keys=0;machine.wantMode=255;}
+ if(playing){pixels.set(machine.card.pixels);g.putImageData(picture,0,0);}
+ return playing;
+}
+function draw(blink){
+ const mem=machine.mem,cur=mem[0x451]*80+mem[0x450];g.font='15px monospace';g.textBaseline='top';
+ for(let i=0;i<2000;i++){const x=i%80*9,y=(i/80|0)*16,c=mem[0xb8000+i*2],a=mem[0xb8000+i*2+1];g.fillStyle=COLOURS[a>>4&7];g.fillRect(x,y,9,16);
+  if(c>32){g.fillStyle=COLOURS[a&15];g.fillText(c<127?String.fromCharCode(c):c>=128?CP437[c-128]:'·',x,y,9);}
+  if(i===cur&&blink){g.fillStyle='#aaa';g.fillRect(x,y+13,9,2);}}
+}
+let last=0,acc=0,n=0,since=0;
+function loop(now){
+ acc+=Math.min(100,(now||0)-(last||now||0));last=now||0;let k=0;
+ while(acc>=1000/60&&k<4){if(!paused){autotype();machine.frame();if(machine.card.running)sound();}acc-=1000/60;k++;n++;}if(k===4)acc=0;
+ if(!show())draw(n>>4&1);
+ if(now-since>500){since=now;info.textContent=paused?'pozastaveno':playing?'běží hra na kartě':'DOS';}
+ requestAnimationFrame(loop);
+}
+(async()=>{await restore();for(const name in disks)shadow[name]=disks[name].slice();boot();setInterval(save,3000);document.addEventListener('visibilitychange',save);requestAnimationFrame(loop);})();
+window.__sx86={get machine(){return machine;},get playing(){return playing;}};
+</script></body></html>

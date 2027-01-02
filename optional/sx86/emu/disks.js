@@ -32,8 +32,16 @@ function format(total,{kind='hdd',fat=16,cluster=4,label='SUPERXT',files={}}={})
  image.copyWithin(table+spf*SECTOR,table,table+spf*SECTOR);
  return image;
 }
+/* an empty 720 KiB floppy with FAT12, as DOS formats it */
+function blankFloppy(){
+ const image=new Uint8Array(1440*SECTOR),v=new DataView(image.buffer),text=(at,s)=>{for(let i=0;i<s.length;i++)image[at+i]=s.charCodeAt(i);};
+ image.set([0xeb,0x3c,0x90]);text(3,'SUPERXT ');v.setUint16(11,SECTOR,true);image[13]=2;v.setUint16(14,1,true);image[16]=2;v.setUint16(17,112,true);v.setUint16(19,1440,true);image[21]=0xf9;v.setUint16(22,3,true);v.setUint16(24,9,true);v.setUint16(26,2,true);
+ image[38]=0x29;text(43,'NO NAME    ');text(54,'FAT12   ');image.set([0xcd,0x18],62);image.set([0x55,0xaa],510);
+ for(const at of [SECTOR,4*SECTOR])image.set([0xf9,0xff,0xff],at);
+ return image;
+}
 const README='SuperXT DREAM Game Disk\r\n8 MiB of storage on the Dream Game Card.\r\n';
 const hardDisk=(files={})=>format(32*16*63,{files});
 const gameDisk=(files={'README.TXT':README})=>format(16384,{kind:'game',fat:12,cluster:8,label:'GAMEDISK',files});
-const api={SECTOR,geometry,format,hardDisk,gameDisk};if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.SX86Disks=api;
+const api={SECTOR,geometry,format,hardDisk,gameDisk,blankFloppy};if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.SX86Disks=api;
 })(typeof globalThis!=='undefined'?globalThis:this);
