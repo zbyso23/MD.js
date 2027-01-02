@@ -14,7 +14,7 @@ function axe(c,h,a){const d=[Math.cos(a),Math.sin(a)],n=[-d[1],d[0]],at=(u,v,z)=
  c.plate([at(26,-2),at(22,-14),at(18,-21),at(30,-23),at(42,-21),at(48,-12),at(40,-7),at(39,-2)].map(p=>[p[0],p[1]]),h[2]+3,M.rust,[-.35,-.3,.9],3);
  c.plate([at(29,2),at(31,12),at(35,2)].map(p=>[p[0],p[1]]),h[2]+3,M.rust,[.3,.2,.9],1.5);c.capsule(at(27,0,h[2]+4),at(39,0,h[2]+4),3.2,3.2,M.rust);}
 function draw(p){
- const c=new Canvas(W,H),{head,chest,hip,sr,er,hr,sl,el,hl,kr,fr,kl,fl}=p;
+ const c=new Canvas(W,H,.8),{head,chest,hip,sr,er,hr,sl,el,hl,kr,fr,kl,fl}=p;
  /* legs */
  for(const [k,f,s] of [[kr,fr,-1],[kl,fl,1]]){const h=[hip[0]+s*9,hip[1]+4,hip[2]];bone(c,h,k,4.6);bone(c,k,f,3.6);c.capsule([f[0],f[1],f[2]+2],[f[0]+s*13,f[1]+6,f[2]+12],4,2.6,M.bone);}
  /* spine, ribs, pelvis behind the cloth */
@@ -27,6 +27,7 @@ function draw(p){
   for(let i=7;i>=0;i--){const x=hip[0]-22+i*6.3;pts.push([x+3,hem-16*hash(i,3,11)],[x,hem+8*hash(i,4,11)-2]);}
   pts.push([chest[0]-19,chest[1]+14]);c.plate(pts,chest[2]+13,M.red,[-.15,-.1,1],5);
   for(const s of [-1,1])c.capsule([chest[0]+s*8,chest[1]+6,chest[2]+6],[hip[0]+s*13,hem-14,hip[2]+9],5,6,M.red);
+  for(let i=0;i<9;i++){const x=chest[0]-16+hash(i,1,21)*32,y=chest[1]+14+hash(i,2,21)*(hem-chest[1]-26);c.ball([x,y,chest[2]+13.5],1+hash(i,3,21)*2.6,1+hash(i,4,21)*3.4,i<3?M.dark:M.leather);}
   /* the sun */
   const sx=chest[0],sy=chest[1]+8;for(let i=0;i<8;i++){const a=i*Math.PI/4;c.capsule([sx+Math.cos(a)*6,sy+Math.sin(a)*6,chest[2]+15],[sx+Math.cos(a)*11,sy+Math.sin(a)*11,chest[2]+15],1.6,.6,M.gold);}
   c.ball([sx,sy,chest[2]+13],5,5,M.gold);}
@@ -43,20 +44,28 @@ function draw(p){
  c.capsule([x-9,y+9+j,z+8],[x,y+17+j,z+16],2.6,3,M.bone);c.capsule([x+9,y+9+j,z+8],[x,y+17+j,z+16],2.6,3,M.bone);
  c.capsule([x-13,y-9,z+6],[x,y-16,z+12],3.5,3.5,M.mail);c.capsule([x+13,y-9,z+6],[x,y-16,z+12],3.5,3.5,M.mail);
  hand(c,hr,p.axe+1.6,false);axe(c,hr,p.axe);hand(c,hl,1.25+(p.claw||0),true);
+ for(let i=0;i<22;i++){const t=hash(i,1,23),[a,e]=i&1?[sr,er]:[sl,el],x=a[0]+(e[0]-a[0])*t+hash(i,2,23)*8-4,y=a[1]+(e[1]-a[1])*t+hash(i,3,23)*8-4;c.ball([x,y,a[2]+(e[2]-a[2])*t+8],1+hash(i,4,23)*1.8,1+hash(i,5,23),M.rust);}
  return c.image();
 }
 const b=(y)=>({head:[0,y],chest:[0,y],hip:[0,y*.5],sr:[0,y],sl:[0,y],er:[0,y],el:[0,y],hr:[0,y],hl:[0,y]});
+/* the cut runs on his right (our left): up and out, over, down across the body; the head is never crossed */
 const ANIM={
  idle:[pose(),pose({...b(2),jaw:4,hl:[0,5]})],
- walk:[pose({fr:[8,-4,14],kr:[5,-4,10],fl:[-6,0,-6],...b(1),axe:-1.68}),pose({...b(-2),fr:[3,0],fl:[-3,-8,4],kl:[-4,-4]}),pose({fl:[-10,-4,14],kl:[-6,-4,10],fr:[6,0,-6],...b(1),axe:-1.82}),pose({...b(-2),fl:[-3,0],fr:[3,-8,4],kr:[4,-4]})],
- windup:[pose({er:[-4,-22],hr:[8,-24,-4],axe:-1.1,head:[-2,0],hl:[-4,4]}),pose({er:[0,-34,-6],hr:[22,-26,-10],axe:-.45,head:[-4,2],chest:[-3,0],jaw:6,hl:[-8,6]})],
- attack:[pose({er:[8,-22,14],hr:[34,-6,26],axe:-.1,jaw:7,chest:[2,3]}),pose({er:[24,14,26],hr:[52,48,46],axe:1.05,jaw:7,...{head:[6,12,8],chest:[6,8,6]}}),pose({er:[26,28,20],hr:[54,70,34],axe:1.75,jaw:5,head:[6,16,8],chest:[6,10,6]})],
- hurt:[pose({head:[12,-4,-8],chest:[7,0,-6],er:[-10,8],hr:[-10,14],axe:-2.4,el:[10,-14],hl:[8,-30,-10],jaw:8,claw:-1.4})],
- death:[pose({head:[16,22,-4],chest:[8,18],hip:[2,14],sr:[6,18],sl:[10,20],er:[-6,30],el:[6,28],hr:[-8,54],hl:[10,40],kr:[-10,4],kl:[10,6],axe:1.9,jaw:8,claw:.4}),
-  pose({head:[-6,84],chest:[-4,60],hip:[-2,44],sr:[-6,62],sl:[0,64],er:[-14,76],el:[10,74],hr:[-14,112],hl:[6,76],kr:[-22,20],kl:[22,22],axe:2.9,jaw:8,eyes:0,claw:.8})],
+ walk:[pose({kr:[-6,-14,12],fr:[-2,-22,16],fl:[4,0,-8],head:[-2,3],chest:[-2,2],hip:[-3,1],hl:[6,-10,6],el:[3,-4],hr:[-2,4],axe:-1.62}),
+  pose({...b(-3),fr:[5,2],fl:[-3,-2],hl:[0,2]}),
+  pose({kl:[6,-14,12],fl:[2,-22,16],fr:[-4,0,-8],head:[2,3],chest:[2,2],hip:[3,1],hl:[-10,6,-8],hr:[3,-4],er:[1,-2],axe:-1.9}),
+  pose({...b(-3),fl:[-5,2],fr:[3,-2],hl:[-2,0]})],
+ windup:[pose({er:[-10,-14],hr:[0,-14,-4],axe:-2.3,head:[2,0],chest:[2,0],hl:[-2,2]}),
+  pose({er:[-8,-30,-6],hr:[6,-24,-10],axe:-2.75,head:[5,1],chest:[4,0],jaw:6,hl:[-10,4],fl:[3,0]})],
+ attack:[pose({er:[-6,-24,12],hr:[10,-18,26],axe:-1.85,jaw:7,head:[-2,4],chest:[0,3]}),
+  pose({er:[4,6,24],hr:[26,20,46],axe:.35,jaw:7,head:[2,12,8],chest:[2,8,6]}),
+  pose({er:[12,26,20],hr:[46,56,34],axe:1.15,jaw:5,head:[4,16,8],chest:[4,10,6],hl:[4,-6]})],
+ hurt:[pose({head:[12,-4,-8],chest:[7,0,-6],er:[-6,8],hr:[-6,14],axe:-2.5,el:[10,-14],hl:[8,-30,-10],jaw:8,claw:-1.4})],
+ death:[pose({head:[16,22,-4],chest:[8,18],hip:[2,14],sr:[6,18],sl:[10,20],er:[-6,30],el:[6,28],hr:[-6,56],hl:[10,40],kr:[-10,4],kl:[10,6],axe:1.9,jaw:8,claw:.4}),
+  pose({head:[-6,84],chest:[-4,60],hip:[-2,44],sr:[-6,62],sl:[0,64],er:[-8,76],el:[10,74],hr:[-6,112],hl:[6,76],kr:[-22,20],kl:[22,22],axe:2.9,jaw:8,eyes:0,claw:.8})],
 };
 /* the last frame of death: a heap on the ground */
-function heap(){const c=new Canvas(W,H),G=188;
+function heap(){const c=new Canvas(W,H,.8),G=188;
  c.plate([[38,G],[52,G-14],[74,G-9],[92,G-18],[122,G-6],[128,G+4],[96,G+9],[60,G+7]],2,M.red,[0,-.5,1],5);
  for(let i=0;i<16;i++){const x=34+hash(i,1,5)*92,y=G-hash(i,2,5)*14+4,a=hash(i,3,5)*3.14;bone(c,[x,y,6+hash(i,4,5)*8],[x+Math.cos(a)*16,y+Math.sin(a)*4,8],2.2);}
  c.ball([66,G-14,18],12,11,M.bone,-.5);for(const s of [-1,1])c.ball([66+s*4.6-1,G-14+s*-1.8,31],3.6,3.2,M.dark);c.ball([100,G-8,14],15,8,M.mail,.2);

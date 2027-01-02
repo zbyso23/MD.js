@@ -20,7 +20,7 @@ const M={
  wrap:mat(['#1a0806','#3c120c','#601e12','#86301c','#a84a2c'],{tex:(x,y)=>((x+y)%6<1.4?-.35:0)}),
 };
 class Canvas{
- constructor(w,h){this.w=w;this.h=h;const n=w*S*h*S;this.z=new Float32Array(n).fill(-1e9);this.c=new Int32Array(n).fill(-1);}
+ constructor(w,h,k=1){this.w=Math.round(w*k);this.h=Math.round(h*k);this.k=S*k;const n=this.w*S*this.h*S;this.z=new Float32Array(n).fill(-1e9);this.c=new Int32Array(n).fill(-1);}
  /* l: light 0..1 */
  set(i,X,Y,z,m,nx,ny,nz){
   if(z<=this.z[i])return;const x=X/S,y=Y/S,d=nx*L[0]+ny*L[1]+nz*L[2];
@@ -28,7 +28,7 @@ class Canvas{
   const n=m.ramp.length-1,v=Math.max(0,Math.min(1,l))*n,k=Math.min(n,Math.floor(v+(BAYER[((y|0)&3)<<2|((x|0)&3)]+.5)/16)),c=m.ramp[k];
   this.z[i]=z;this.c[i]=c[0]<<16|c[1]<<8|c[2];
  }
- each(x0,y0,x1,y1,f){const W=this.w*S;for(let Y=Math.max(0,y0*S|0);Y<Math.min(this.h*S,Math.ceil(y1*S));Y++)for(let X=Math.max(0,x0*S|0);X<Math.min(W,Math.ceil(x1*S));X++)f(Y*W+X,X,Y,(X+.5)/S,(Y+.5)/S);}
+ each(x0,y0,x1,y1,f){const W=this.w*S,k=this.k;for(let Y=Math.max(0,y0*k|0);Y<Math.min(this.h*S,Math.ceil(y1*k));Y++)for(let X=Math.max(0,x0*k|0);X<Math.min(W,Math.ceil(x1*k));X++)f(Y*W+X,X,Y,(X+.5)/k,(Y+.5)/k);}
  /* from a=[x,y,z] to b, radius ra to rb */
  capsule(a,b,ra,rb,m){const r=Math.max(ra,rb),dx=b[0]-a[0],dy=b[1]-a[1],len=dx*dx+dy*dy||1e-6;
   this.each(Math.min(a[0],b[0])-r,Math.min(a[1],b[1])-r,Math.max(a[0],b[0])+r,Math.max(a[1],b[1])+r,(i,X,Y,x,y)=>{
