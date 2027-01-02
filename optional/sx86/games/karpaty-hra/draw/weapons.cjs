@@ -54,3 +54,4 @@ module.exports=()=>({
  'staff-rest':staff([262,214],[290,50],0),'staff-cast-0':staff([266,222],[268,66],1,false,3),'staff-cast-1':staff([262,218],[222,108],2,true,5),'staff-cast-2':staff([262,218],[224,106],2,true,9),
  'torch-0':torch(0),'torch-1':torch(1),'torch-2':torch(2),
 });
+Object.assign(module.exports,{bowRest,bowDrawn,staff});
