@@ -82,10 +82,14 @@ static const struct thing THINGS[]={
  {SURFACE,O_PRIEST,AT(10.5),AT(12.2),AT(.9),70},
  {SURFACE,O_FOLK+1,AT(2.5),AT(8.5),AT(1.05),70},{SURFACE,O_FOLK+2,AT(8.5),AT(8.5),AT(1.05),70},{SURFACE,O_FOLK+3,AT(15.5),AT(13.5),AT(1.05),70},{SURFACE,O_FOLK+4,AT(3.5),AT(13.5),AT(1.05),70},
  {SURFACE,O_FOLK+5,AT(16.5),AT(4.5),AT(1.05),70},{SURFACE,O_FOLK+6,AT(12.5),AT(11.5),AT(1.05),70},{SURFACE,O_FOLK+7,AT(10.5),AT(5.5),AT(1.05),70},
+ {SURFACE,O_FOLK+9,AT(10.8),AT(9.5),AT(1.05),70},{SURFACE,O_FOLK+10,AT(6.5),AT(12.5),AT(1.05),70},{SURFACE,O_FOLK+11,AT(6.5),AT(14.5),AT(1.05),70},
+ {SURFACE,O_FOLK+8,0,0,AT(1.05),70},{SURFACE,O_FOLK+12,0,0,AT(1.35),120},   /* the caravan: where CARAVAN says */
  {CRYPT,O_PILLAR,AT(9.1),AT(4.5),384,96},{CRYPT,O_PILLAR,AT(11.9),AT(4.5),384,96},{CRYPT,O_PILLAR,AT(9.1),AT(6.4),384,96},{CRYPT,O_PILLAR,AT(11.9),AT(6.4),384,96},
  {CRYPT,O_TOMB,AT(11.6),AT(3.4),AT(.65),110},{CRYPT,O_TOMB,AT(8.9),AT(7.4),AT(.65),110},{CRYPT,O_FIRE,AT(8.4),AT(2.4),AT(.55),40},{CRYPT,O_TORCH,AT(18.6),AT(6.4),AT(.4),0},{CRYPT,O_CHEST,AT(18.4),AT(4.6),AT(.3),80},{CRYPT,O_TORCH,AT(11.3),AT(8.3),AT(.4),0},{CRYPT,O_FIRE,AT(11.5),AT(13.5),AT(.55),40},
  {SURFACE,O_TORCH,AT(1.3),AT(10.6),AT(.4),0},{VAULT,O_CHEST,AT(5.7),AT(8.5),AT(.3),80},{VAULT,O_TORCH,AT(5.5),AT(6.5),AT(.4),0},{VAULT,O_TORCH,AT(5.5),AT(10.5),AT(.4),0},{VAULT,O_TORCH,AT(11.6),AT(6.5),AT(.4),0}};
 #define THINGS_N ((s16)(sizeof THINGS/sizeof *THINGS))
+/* the caravan halts at one of four edges of the village: west, south, east, north-east; the merchant, then his cart */
+static const s16 CARAVAN[4][4]={{AT(2.4),AT(4.5),AT(1.7),AT(5.6)},{AT(11.8),AT(15.5),AT(10.4),AT(16.4)},{AT(17.4),AT(11.5),AT(18.2),AT(10.4)},{AT(17.4),AT(3.8),AT(17.5),AT(2.5)}};
 static struct{
  u8 mode,lang,gpu,choice,place,door_open;
  s16 x,y,a,look,bob;
@@ -97,7 +101,7 @@ static struct{
  s16 bag_at,bread,apple,water,band,salve;
  u16 seed;u32 t;
  u8 kind,secret;s16 rx,ry;   /* who the foe is now, the wall, where the skeleton's bones stayed */
- u8 has_axe,axe;struct foe_ keep;
+ u8 has_axe,axe,car;struct foe_ keep;
 }G;
 static u8 grid[MW*MH];
 static s16 rnd(s16 n){G.seed=G.seed*25173u+13849u;return (s16)(((u32)(G.seed>>4)*(u16)n)>>12);}
@@ -106,11 +110,12 @@ static u16 iroot(u32 v){u32 r=0,b=1UL<<28;while(b>v)b>>=2;while(b){u32 t=r+b;r>>
 static s16 dist_(s16 x,s16 y){s16 dx=x-G.x,dy=y-G.y;return iroot(mul(dx,dx)+mul(dy,dy));}
 /* how far ahead and to the right a place is */
 static void seen(s16 x,s16 y,s16 *ahead,s16 *right){s16 dx=x-G.x,dy=y-G.y,c=SIN(G.a+256),s=SIN(G.a);*ahead=(mul(dx,c)+mul(dy,s))>>8;*right=(mul(dy,c)-mul(dx,s))>>8;}
+static void thing_at(const struct thing *t,s16 *x,s16 *y){*x=t->x;*y=t->y;if(t->place==SURFACE&&(t->kind==O_FOLK+8||t->kind==O_FOLK+12)){const s16 *c=CARAVAN[G.car]+(t->kind==O_FOLK+12?2:0);*x=c[0];*y=c[1];}}
 static void load_grid(void){s16 x,y;for(y=0;y<MH;y++)for(x=0;x<MW;x++){char c=MAPS[G.place][y][x];grid[y*MW+x]=c=='#'?C_STONE:c=='F'?C_FRESCO:c=='N'?C_NICHE:c=='T'?C_TIMBER:c=='W'?C_WINDOW:c=='D'?(G.door_open?C_FLOOR:C_DOOR):c=='R'?C_FOREST:c=='A'?C_ARCH:c=='S'?(G.secret?C_FLOOR:C_FRESCO):C_FLOOR;}}
 static u8 solid(s16 x,s16 y){return grid[(y>>8)*MW+(x>>8)];}
 #define RADIUS 36
 static u8 bumps(s16 x,s16 y,s16 r){return solid(x-r,y-r)||solid(x+r,y-r)||solid(x-r,y+r)||solid(x+r,y+r);}
-static u8 on_thing(s16 x,s16 y){s16 i;for(i=0;i<THINGS_N;i++){const struct thing *t=THINGS+i;s16 dx,dy,r;if(t->place!=G.place||!t->wide)continue;r=t->wide/2+RADIUS;dx=x-t->x;dy=y-t->y;if(dx>-r&&dx<r&&dy>-r&&dy<r)return 1;}
+static u8 on_thing(s16 x,s16 y){s16 i;for(i=0;i<THINGS_N;i++){const struct thing *t=THINGS+i;s16 dx,dy,r;if(t->place!=G.place||!t->wide)continue;r=t->wide/2+RADIUS;thing_at(t,&dx,&dy);dx=x-dx;dy=y-dy;if(dx>-r&&dx<r&&dy>-r&&dy<r)return 1;}
  if(G.place!=SURFACE&&G.foe!=FOE_DEAD){s16 dx=x-G.fx,dy=y-G.fy;if(dx>-70&&dx<70&&dy>-70&&dy<70)return 1;}return 0;}
 /* one axis at a time: a wall taken at a slant is slid along; one may always walk away from what one stands in */
 static void walk(s16 dx,s16 dy){u8 in=on_thing(G.x,G.y);if(dx&&!bumps(G.x+dx,G.y,RADIUS)&&(in||!on_thing(G.x+dx,G.y)))G.x+=dx;if(dy&&!bumps(G.x,G.y+dy,RADIUS)&&(in||!on_thing(G.x,G.y+dy)))G.y+=dy;}
@@ -122,7 +127,7 @@ static void go_to(u8 place){u8 was=G.place;if(was==VAULT||place==VAULT)swap_foe(
 static void new_game(void){
  u8 l=G.lang,g=G.gpu;u16 s=G.seed;u8 *p=(u8*)&G;s16 i;for(i=0;i<(s16)sizeof G;i++)p[i]=0;G.lang=l;G.gpu=g;G.seed=s|1;
  G.mode=M_PLAY;G.started=1;G.place=SURFACE;G.x=AT(9.6);G.y=AT(14.4);G.a=768;G.hp=105;G.sta=120;G.res=65;G.coins=12;G.sword=G.shield=G.torch=1;G.arrows=12;G.bread=G.apple=G.band=G.salve=G.water=1;
- G.foe=FOE_IDLE;G.fx=AT(10.5);G.fy=AT(3.5);G.fhp=38;G.bell_t=900;G.keep.foe=FOE_IDLE;G.keep.kind=K_WISP;G.keep.fx=AT(7.5);G.keep.fy=AT(8.5);G.keep.fhp=30;load_grid();say(T_INTRO);
+ G.foe=FOE_IDLE;G.fx=AT(10.5);G.fy=AT(3.5);G.fhp=38;G.bell_t=900;G.car=rnd(4);G.keep.foe=FOE_IDLE;G.keep.kind=K_WISP;G.keep.fx=AT(7.5);G.keep.fy=AT(8.5);G.keep.fhp=30;load_grid();say(T_INTRO);
 }
 static s16 foe_life(void){return G.kind==K_WISP?30:G.kind==K_RISEN?60:38;}
 static void die(void){G.foe=FOE_DEAD;G.ft=0;say(G.kind==K_WISP?T_M_GONE:T_M_DEAD);}
@@ -130,7 +135,7 @@ static void die(void){G.foe=FOE_DEAD;G.ft=0;say(G.kind==K_WISP?T_M_GONE:T_M_DEAD
 static u8 focus(void){
  s16 a,r,i;u8 c;
  for(i=0;i<THINGS_N;i++)if(THINGS[i].kind==O_PRIEST&&THINGS[i].place==G.place){seen(THINGS[i].x,THINGS[i].y,&a,&r);if(a>0&&a<300&&r>-110&&r<110)return 1;}
- for(i=0;i<THINGS_N;i++)if(THINGS[i].kind>O_FOLK&&THINGS[i].place==G.place){seen(THINGS[i].x,THINGS[i].y,&a,&r);if(a>0&&a<300&&r>-110&&r<110)return 10+THINGS[i].kind-O_FOLK;}
+ for(i=0;i<THINGS_N;i++)if(THINGS[i].kind>O_FOLK&&THINGS[i].kind<O_FOLK+12&&THINGS[i].place==G.place){s16 x,y;thing_at(THINGS+i,&x,&y);seen(x,y,&a,&r);if(a>0&&a<300&&r>-110&&r<110)return 10+THINGS[i].kind-O_FOLK;}
  if(G.place==CRYPT&&G.foe==FOE_DEAD&&!G.looted){seen(G.fx,G.fy,&a,&r);if(a>0&&a<850&&r>-200&&r<200)return 4;}
  if(G.place==CRYPT&&G.secret){seen(AT(18.4),AT(4.6),&a,&r);if(a>0&&a<420&&r>-150&&r<150)return 6;}
  if(G.place==VAULT&&!G.has_axe){seen(AT(5.7),AT(8.5),&a,&r);if(a>0&&a<420&&r>-150&&r<150)return 7;}
@@ -139,7 +144,7 @@ static u8 focus(void){
 }
 static void use(void){
  u8 f=focus();
- if(f>10){say(T_F1+f-11);sound(S_CLICK);return;}
+ if(f>10){say(f==20?T_D1+G.car:T_F1+f-11);sound(S_CLICK);return;}
  switch(f){
  case 1:G.mode=M_TALK;G.choice=0;G.asked=0;sound(S_CLICK);break;
  case 2:if(G.door_open&&(G.y>>8)==10&&(G.x>>8)==9)return;G.door_open^=1;load_grid();sound(S_DOOR);break;

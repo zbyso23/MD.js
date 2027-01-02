@@ -216,4 +216,53 @@ Object.assign(PEOPLE,{
   arm(c,[116,152,16],[132,208,30],[122,238,44],14,M.brownw,M.brownw);grip(c,122,240,56,M.flesh,-1);
  },
 });
+Object.assign(PEOPLE,{
+ kupec(c,say){
+  box(c,0,0,W,H,-95,M.foam);c.plate([[0,150],[40,84],[80,112],[120,70],[160,108],[160,240],[0,240]],-75,M.olive,[0,-.3,1],6);c.plate([[104,130],[110,92],[132,82],[154,92],[158,130]],-60,M.shirt,[0,-.3,1],8);box(c,100,126,160,148,-55,M.wood);
+  torso(c,M.olive,62,114);for(const d of [-1,1])c.capsule([80+d*18,122,40],[80+d*26,240,44],4,4,M.gold);for(const d of [-1,1])c.capsule([80+d*46,136,20],[80+d*30,122,30],12,8,M.wine);
+  face(c,80,84,{skin:M.ruddy,brow:[M.greyh,2.6],worry:.6,w:1,jaw:26,old:1,laugh:1},say);
+  locks(c,M.greyh,150,230,(a,b)=>[80+(a-.5)*48,112+b*18-Math.abs(a-.5)*30,(a-.5)*.4,1],2.8,16,62);for(const d of [-1,1]){c.capsule([80,99,72],[80+d*20,102,66],4,1.4,M.whiteh);c.ball([80+d*5,162,66],3,3,M.gold);}
+  c.ball([80,46,40],38,28,M.fur2);c.capsule([46,58,66],[114,58,66],9,9,M.fur2);c.ball([68,50,80],6,6,M.gold);c.ball([68,50,86],2.4,2.4,M.red);for(let i=0;i<14;i++){const t=i/13;c.capsule([66-t*14,46-t*36,70],[60-t*18,40-t*36,70],3.4,.6,M.shirt);}
+  /* the rolled carpet and the open hand */
+  c.capsule([128,152,60],[112,236,60],20,20,M.wine);for(let i=0;i<7;i++)c.capsule([110-i*1.6+4,162+i*11,82],[144-i*2.4,166+i*11,82],2.4,2.4,i&1?M.gold:M.shirt);grip(c,118,212,90,M.flesh,-1);
+  arm(c,[36,146,16],[20,202,34],[46,196,66],15,M.olive,M.wine);grip(c,50,190,74,M.flesh,1);
+ },
+ marusa(c,say){
+  box(c,0,0,W,H,-95,M.sun);box(c,0,150,W,H,-80,M.leaf);box(c,108,96,150,240,-70,M.stonew);for(const x of [112,146])box(c,x-3,40,x+3,96,-65,M.wood);c.plate([[100,44],[129,22],[158,44]],-60,M.vest,[0,-.3,1],3);
+  torso(c,M.shirt,46,126);c.plate([[62,156],[98,156],[106,240],[54,240]],30,M.cassock,[0,0,1],5);for(const d of [-1,1])for(let i=0;i<9;i++)c.ball([80+d*(30+(i%3)*3),146+i*5,38],1.8,1.8,M.red);
+  c.capsule([80,112,6],[80,134,14],10,11,M.flesh);
+  face(c,80,88,{skin:M.flesh,brow:[M.brownh,1.6],young:1,worry:.5,w:.9,jaw:21,nose:.8,cheek:M.ruddy},say);
+  if(!say){c.capsule([71,108,68],[80,113,70],1.6,1.6,M.lip);c.capsule([80,113,70],[89,108,68],1.6,1.6,M.lip);}
+  c.ball([80,64,20],32,28,M.iris);c.plate([[52,84],[54,50],[80,36],[106,50],[108,84],[100,66],[80,56],[60,66]],66,M.iris,[0,-.3,1],6);c.capsule([104,66,40],[122,100,10],9,3,M.iris);locks(c,M.brownh,40,240,(a,b)=>[62+a*36,58+b*4,(a-.5),.5],2,7,64);
+  for(let i=0;i<14;i++){const y=100+i*9,x=50+Math.sin(i/4)*4;c.ball([x+(i&1?3:-3),y,56+i],7-i*.2,7-i*.2,M.brownh);}c.ball([48,228,74],5,4,M.red);
+  /* the full bucket */
+  c.capsule([98,182,66],[118,166,66],1.6,1.6,M.iron);c.capsule([138,182,66],[118,166,66],1.6,1.6,M.iron);c.plate([[94,182],[142,182],[136,238],[100,238]],60,M.wood,[-.2,0,1],8);for(const y of [192,222])c.capsule([97,y,74],[139,y,74],2.4,2.4,M.iron);c.capsule([97,183,72],[139,183,72],3,3,M.foam);
+  arm(c,[118,148,16],[142,190,30],[118,168,66],13,M.shirt,M.flesh);grip(c,118,166,76,M.flesh,-1);
+  arm(c,[42,148,16],[22,196,34],[26,140,56],13,M.shirt,M.flesh);grip(c,26,130,60,M.flesh,1);
+ },
+ ondrej(c,say){
+  box(c,0,0,W,H,-95,M.plank);box(c,96,30,150,100,-80,M.wood);box(c,102,36,144,94,-78,M.sun);c.ball([123,64,-70],10,12,M.jug);
+  torso(c,M.wine,56,118);
+  c.capsule([80,108,6],[80,130,14],11,12,M.flesh);
+  face(c,80,82,{skin:M.flesh,brow:[M.fur2,2.4],young:1,worry:2.6,w:.94,jaw:23,nose:1},1);
+  curls(c,M.fur2,80,66,30,30,180,250,50,4.4);for(const d of [-1,1])curls(c,M.ruddy===M.flesh?M.fur2:M.fur2,80+d*25,78,7,18,24,251+d,40,4);
+  /* more firewood than he can hold, one log going */
+  [[52,214],[90,218],[122,210],[66,190],[104,186],[84,164],[118,162],[60,160]].forEach(([x,y],i)=>{c.capsule([x-24,y+(i%3)*4,50+i],[x+20,y-8,50+i],11,11,M.wood);c.ball([x+22,y-8,58+i],10,10,M.shirt);});
+  arm(c,[36,146,16],[20,214,40],[58,222,70],15,M.wine,M.flesh);grip(c,64,222,84,M.flesh,1);arm(c,[124,146,16],[146,206,40],[112,190,70],15,M.wine,M.flesh);grip(c,106,190,84,M.flesh,-1);
+  c.capsule([130,226,60],[156,236,60],8,8,M.wood);
+  if(say)for(let i=0;i<3;i++)c.ball([36+i*3,60+i*14,60],2,3.4,M.foam);
+ },
+ dorota(c,say){
+  box(c,0,0,W,H,-95,M.sun);box(c,0,150,W,H,-85,M.leaf);box(c,92,64,160,150,-75,M.shirt);c.plate([[84,68],[126,26],[168,68]],-70,M.wheat,[0,-.3,1],6);box(c,108,90,132,114,-68,M.wood);for(let x=4;x<70;x+=16)box(c,x,130,x+7,220,-60,M.wood);
+  c.ball([26,118,-40],13,12,M.ruddy);c.ball([34,102,-36],7,8,M.ruddy);c.ball([36,93,-34],4,3,M.red);c.capsule([42,102,-34],[50,105,-34],2,.6,M.gold);
+  torso(c,M.brownw,54,126);c.capsule([44,154,20],[116,154,20],16,16,M.fur2);
+  face(c,80,94,{skin:M.sallow,brow:[M.greyh,1.8],worry:1,old:1,w:.94,jaw:22,nose:1.15,cheek:M.ruddy},say);
+  if(!say){c.capsule([71,115,68],[80,119,70],1.6,1.6,M.lip);c.capsule([80,119,70],[89,115,68],1.6,1.6,M.lip);}
+  c.ball([80,70,28],32,29,M.shirt);c.plate([[50,90],[54,52],[80,38],[106,52],[110,90],[102,70],[80,60],[58,70]],66,M.shirt,[0,-.3,1],6);c.capsule([52,84,40],[38,120,20],9,3,M.shirt);locks(c,M.greyh,50,260,(a,b)=>[60+a*40,64+b*5,(a-.5)*1.4,.6],2,8,66);
+  /* the basket of eggs */
+  {let q=[48,204];for(let i=1;i<=10;i++){const a=i/10*3.14,n=[84-Math.cos(a)*36,204-Math.sin(a)*40];c.capsule([...q,70],[...n,70],3,3,M.brownw);q=n;}}
+  for(let i=0;i<9;i++)c.ball([58+i*6.4,204-(i%3)*5,74],6,8,i&1?M.white:M.bread);c.plate([[46,208],[122,208],[112,238],[56,238]],78,M.wheat,[-.2,0,1],8);for(let i=0;i<4;i++)c.capsule([50+i,214+i*7,88],[118-i,214+i*7,88],1.4,1.4,M.brownw);
+  arm(c,[40,148,16],[26,204,34],[52,206,70],14,M.brownw,M.brownw);grip(c,54,208,90,M.sallow,1);arm(c,[120,148,16],[138,210,34],[116,222,70],14,M.brownw,M.brownw);grip(c,114,224,90,M.sallow,-1);
+ },
+});
 module.exports=()=>{const out={};for(const [who,f] of Object.entries(PEOPLE))for(const say of [0,1]){const c=new Canvas(W,H,k);f(c,say);out[`portrait-${who}-${say}`]=c.image();}return out;};

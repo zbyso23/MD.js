@@ -14,7 +14,7 @@ const RISEN=['idle-0','idle-1','walk-0','walk-0','walk-2','walk-2','windup-0','w
 /* the will-o'-the-wisp of the small vault, in the same places */
 const WISPS=['idle-0','idle-1','idle-0','idle-0','idle-1','idle-1','windup-0','windup-1','attack-1','attack-1','attack-2','hurt-0','death-0','death-2'];
 /* the people of the valley stand where the foes' pictures are underground: on the surface there is no foe */
-const FOLK=['knez','kovar','hostinsky','mlynar','bylinkarka','lovec','obchodnik','syn'];
+const FOLK=['knez','kovar','hostinsky','mlynar','bylinkarka','lovec','obchodnik','syn','kupec','marusa','ondrej','dorota','wagon'];
 /* the HUD and the pack: the frames of the mock-ups with our own things in them */
 const hud=S('frame-hud');paste(hud,S('portrait'),11,10);
 const SLOT=[202,241,280,318,357,396,435,473];['sword','bow','shield','torch','band','salve','water','picks'].forEach((n,i)=>paste(hud,S('quick-'+n),SLOT[i],26));
@@ -25,10 +25,12 @@ paste(screen,S('hero'),58,42);
 /* a hand: cut to what is painted, its place in the units of the drawing */
 const crop=p=>{let x0=p.w,y0=p.h,x1=0,y1=0;p.p.forEach((c,i)=>{if(c){const x=i%p.w,y=i/p.w|0;x0=Math.min(x0,x);y0=Math.min(y0,y);x1=Math.max(x1,x+1);y1=Math.max(y1,y+1);}});const w=x1-x0,h=y1-y0;return {w,h,x:x0,y:y0,p:Array.from({length:w*h},(_,i)=>p.p[(y0+(i/w|0))*p.w+x0+i%w])};};
 const HANDS=['sword-rest','sword-charge','sword-cut-0','sword-cut-1','sword-cut-2','shield-rest','shield-block','bow-rest','bow-draw-0','bow-draw-1','bow-loose','torch-0','torch-1','torch-2'].map(n=>[n.replace(/-/g,'_'),crop(S(n))]);
+/* the left hand goes to Fast RAM and is packed in the ROM; the right one is still read raw */
+const IN_RAM=n=>/^(shield|torch)/.test(n);
 const ICONS=['ring','bread','keys','apple','water','band','sword','shield','torch'];
 const SWAP=[['sky',S('sky')],['screen',screen]];   /* packed, one of them unpacked at a time: the sky or the pack */
-const ROM=[['hud',hud],['title',S('frame-title')],['compass',S('frame-compass')],...ICONS.map(n=>['icon_'+n,S('item-'+n)]),...HANDS,['quick_axe',S('quick-axe')]];
-const RAM=[...TEX,...PROPS,...skel,['axe',S('axe')]];
+const ROM=[['hud',hud],['title',S('frame-title')],['compass',S('frame-compass')],...ICONS.map(n=>['icon_'+n,S('item-'+n)]),...HANDS.filter(([n])=>!IN_RAM(n)),['quick_axe',S('quick-axe')]];
+const RAM=[...TEX,...PROPS,...skel,['axe',S('axe')],...HANDS.filter(([n])=>IN_RAM(n))];
 /* ---- 255 colours by median cut; 0 is see-through */
 const count=new Map(),key=c=>(c[0]>>2)<<12|(c[1]>>2)<<6|c[2]>>2,see=(c,n)=>{const k=key(c),e=count.get(k);if(e)e.n+=n;else count.set(k,{c,n});};
 const INKS={black:[8,6,8],gold:[240,200,110],wood:[44,26,20],snow:[230,236,246],red:[196,36,30],green:[92,170,48],blue:[44,110,220],sky:[26,32,62],white:[236,232,220],brown:[52,30,16]};
@@ -63,7 +65,7 @@ const swaps=[],buffer=HIGH[0],risen_={};
 for(const [n,p] of SWAP){at[n]={at:buffer,w:p.w,h:p.h};swaps.push([put(pack(index(p))),p.w*p.h]);}
 where[1]=buffer+Math.max(...SWAP.map(([,p])=>p.w*p.h))+1&~1;
 for(const [n,p] of RAM){const len=p.w*p.h,r=where[0]+len<=LOW[1]?0:1;if(r&&where[1]+len>HIGH[1])throw new Error('textures do not fit the Fast RAM at '+n);
- at[n]={at:where[r],w:p.w,h:p.h};where[r]+=len+1&~1;const data=index(p),z=pack(data);packs.push([put(z),at[n].at,len]);}
+ at[n]={at:where[r],w:p.w,h:p.h,x:p.x,y:p.y};where[r]+=len+1&~1;const data=index(p),z=pack(data);packs.push([put(z),at[n].at,len]);}
 for(const [n,p] of ROM)at[n]={at:put(index(p)),w:p.w,h:p.h,x:p.x,y:p.y};
 at.font={at:put(font),w:FW,h:50};at.light={at:put(light),w:4096,h:3};
 const others=(who,list)=>list.map((n,i)=>{const q=S(who+'-'+n),to=at[skel[i][0]].at;if(q.w!==at[skel[i][0]].w||q.h!==at[skel[i][0]].h)throw new Error(who+'-'+n+' does not fit the skeleton');const k=who+n;risen_[k]=risen_[k]||put(pack(index(q)));return [risen_[k],to,q.w*q.h];});

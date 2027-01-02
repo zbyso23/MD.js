@@ -19,4 +19,4 @@ Game ROM karty má 1 MiB a demo ho skoro zaplnilo. Plná hra bude muset nahráva
 
 ## Lidé ve vsi
 
-Osm postav (`draw/villagers.cjs` → `assets/sprites/folk-*.png`) stojí na povrchu jako 2.5D sprity. Na povrchu není nepřítel, takže se jejich obrázky rozbalují do míst kostlivce ve Fast RAM; v podzemí se tam vracejí potvory (`picture()` v `sx86.c`).
+Osm postav a z třetího listu kupec s vozem, Maruša, Ondřej a Dorota; karavana stojí náhodně na jednom ze čtyř krajů vsi, Ondřej poví kde. Levá ruka (štít, louče) je v ROM zabalená a rozbalí se do Fast RAM. Osm postav (`draw/villagers.cjs` → `assets/sprites/folk-*.png`) stojí na povrchu jako 2.5D sprity. Na povrchu není nepřítel, takže se jejich obrázky rozbalují do míst kostlivce ve Fast RAM; v podzemí se tam vracejí potvory (`picture()` v `sx86.c`).
