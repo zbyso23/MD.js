@@ -1,6 +1,6 @@
 'use strict';
 /* Builds the demo disk of the Apple IIe. node build.cjs. GPL-3.0-only. */
-const fs=require('fs'),path=require('path'),zlib=require('zlib'),{assemble}=require('../../m6502/MD-A65.js'),{makeDisk}=require('../Apple2-Disk.js'),M=require('../../a7800/soumrak/music.cjs');
+const fs=require('fs'),path=require('path'),zlib=require('zlib'),{assemble}=require('../../m6502/MD-A65.js'),{makeDisk}=require('../Apple2-Disk.js'),M=require('../../atari8/soumrak/music.cjs');
 const all=zlib.gunzipSync(Buffer.from(require('../Apple2-ROM.js'),'base64')),chars=all.subarray(16640),CLOCK=1020484;
 const bytes=(n,v,per=32)=>{let s=n+':\n';for(let i=0;i<v.length;i+=per)s+='        .byte '+[...v].slice(i,i+per).join(',')+'\n';return s;},hgr=y=>0x2000|(y&7)<<10|(y>>3&7)<<7|(y>>6)*40;
 // the logo: letters three times wider and six times higher

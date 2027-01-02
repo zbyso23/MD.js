@@ -126,7 +126,7 @@ dreamgo: lda #$80
         bne @copy
         inc page
         lda page
-        cmp #40
+        cmp #48
         bne @page
         lda #$81
         sta DREAM+2
@@ -143,19 +143,279 @@ dreamgo: lda #$80
 sky:    lda dli
         cmp #1
         bne sky
-        ldy #96
-@line:  lda $0800-96,y
+        lda $800
         sta WSYNC
         sta BACKGRND
-        iny
-        bne @line
+        sta WSYNC
+        sta WSYNC
+        sta WSYNC
+        sta WSYNC
+        sta WSYNC
+        sta WSYNC
+        sta WSYNC
+        sta WSYNC
+        sta WSYNC
+        sta WSYNC
+        lda $80b
+        sta WSYNC
+        sta BACKGRND
+        lda $80c
+        sta WSYNC
+        sta BACKGRND
+        lda $80d
+        sta WSYNC
+        sta BACKGRND
+        lda $80e
+        sta WSYNC
+        sta BACKGRND
+        lda $80f
+        sta WSYNC
+        sta BACKGRND
+        sta WSYNC
+        lda $811
+        sta WSYNC
+        sta BACKGRND
+        lda $812
+        sta WSYNC
+        sta BACKGRND
+        lda $813
+        sta WSYNC
+        sta BACKGRND
+        sta WSYNC
+        sta WSYNC
+        sta WSYNC
+        sta WSYNC
+        sta WSYNC
+        lda $819
+        sta WSYNC
+        sta BACKGRND
+        lda $81a
+        sta WSYNC
+        sta BACKGRND
+        lda $81b
+        sta WSYNC
+        sta BACKGRND
+        sta WSYNC
+        lda $81d
+        sta WSYNC
+        sta BACKGRND
+        lda $81e
+        sta WSYNC
+        sta BACKGRND
+        lda $81f
+        sta WSYNC
+        sta BACKGRND
+        sta WSYNC
+        sta WSYNC
+        sta WSYNC
+        sta WSYNC
+        sta WSYNC
+        lda $825
+        sta WSYNC
+        sta BACKGRND
+        lda $826
+        sta WSYNC
+        sta BACKGRND
+        lda $827
+        sta WSYNC
+        sta BACKGRND
+        sta WSYNC
+        lda $829
+        sta WSYNC
+        sta BACKGRND
+        lda $82a
+        sta WSYNC
+        sta BACKGRND
+        lda $82b
+        sta WSYNC
+        sta BACKGRND
+        sta WSYNC
+        lda $82d
+        sta WSYNC
+        sta BACKGRND
+        lda $82e
+        sta WSYNC
+        sta BACKGRND
+        lda $82f
+        sta WSYNC
+        sta BACKGRND
+        sta WSYNC
+        sta WSYNC
+        sta WSYNC
+        sta WSYNC
+        sta WSYNC
+        sta WSYNC
+        sta WSYNC
+        lda $837
+        sta WSYNC
+        sta BACKGRND
+        lda $838
+        sta WSYNC
+        sta BACKGRND
+        lda $839
+        sta WSYNC
+        sta BACKGRND
+        lda $83a
+        sta WSYNC
+        sta BACKGRND
+        lda $83b
+        sta WSYNC
+        sta BACKGRND
+        lda $83c
+        sta WSYNC
+        sta BACKGRND
+        lda $83d
+        sta WSYNC
+        sta BACKGRND
+        lda $83e
+        sta WSYNC
+        sta BACKGRND
+        lda $83f
+        sta WSYNC
+        sta BACKGRND
+        sta WSYNC
+        sta WSYNC
+        sta WSYNC
+        sta WSYNC
+        sta WSYNC
+        sta WSYNC
+        sta WSYNC
+        sta WSYNC
+        sta WSYNC
+        lda $849
+        sta WSYNC
+        sta BACKGRND
+        lda $84a
+        sta WSYNC
+        sta BACKGRND
+        lda $84b
+        sta WSYNC
+        sta BACKGRND
+        lda $84c
+        sta WSYNC
+        sta BACKGRND
+        lda $84d
+        sta WSYNC
+        sta BACKGRND
+        sta WSYNC
+        sta WSYNC
+        sta WSYNC
+        sta WSYNC
+        sta WSYNC
+        sta WSYNC
+        sta WSYNC
+        sta WSYNC
+        sta WSYNC
+        lda $857
+        sta WSYNC
+        sta BACKGRND
+        lda $858
+        sta WSYNC
+        sta BACKGRND
+        lda $859
+        sta WSYNC
+        sta BACKGRND
+        sta WSYNC
+        sta WSYNC
+        sta WSYNC
+        sta WSYNC
+        sta WSYNC
+        sta WSYNC
+        lda $860
+        sta WSYNC
+        sta BACKGRND
+        sta WSYNC
+        sta WSYNC
+        sta WSYNC
+        sta WSYNC
+        sta WSYNC
+        sta WSYNC
+        lda $867
+        sta WSYNC
+        sta BACKGRND
+        lda $868
+        sta WSYNC
+        sta BACKGRND
+        lda $869
+        sta WSYNC
+        sta BACKGRND
+        lda $86a
+        sta WSYNC
+        sta BACKGRND
+        lda $86b
+        sta WSYNC
+        sta BACKGRND
+        sta WSYNC
+        sta WSYNC
+        sta WSYNC
+        sta WSYNC
+        sta WSYNC
+        sta WSYNC
+        sta WSYNC
+        lda $873
+        sta WSYNC
+        sta BACKGRND
+        lda $874
+        sta WSYNC
+        sta BACKGRND
+        lda $875
+        sta WSYNC
+        sta BACKGRND
+        sta WSYNC
+        sta WSYNC
+        sta WSYNC
+        sta WSYNC
+        sta WSYNC
+        sta WSYNC
+        sta WSYNC
+        sta WSYNC
+        sta WSYNC
+        sta WSYNC
+        sta WSYNC
+        sta WSYNC
+        sta WSYNC
+        lda $883
+        sta WSYNC
+        sta BACKGRND
+        lda $884
+        sta WSYNC
+        sta BACKGRND
+        lda $885
+        sta WSYNC
+        sta BACKGRND
+        sta WSYNC
+        sta WSYNC
+        sta WSYNC
+        sta WSYNC
+        sta WSYNC
+        sta WSYNC
+        sta WSYNC
+        sta WSYNC
+        sta WSYNC
+        sta WSYNC
+        sta WSYNC
+        sta WSYNC
+        sta WSYNC
+        sta WSYNC
+        sta WSYNC
+        sta WSYNC
+        sta WSYNC
+        sta WSYNC
+        sta WSYNC
+        sta WSYNC
+        sta WSYNC
+        sta WSYNC
+        sta WSYNC
+        sta WSYNC
+        sta WSYNC
+        sta WSYNC
 @next:  lda dli
         cmp #1
         beq @next
         lda #0
         sta BACKGRND
         jmp sky
-source: .byte PROGBANK,PROGBANK+1,GFXBANK,GFXBANK+1,GFXBANK+2
+source: .byte PROGBANK,PROGBANK+1,PROGBANK+2,GFXBANK+1,GFXBANK+2,GFXBANK
 modes:  .byte $40,$40,$43
 ; zacatek sceny, panel, konec panelu
 switch: pha
@@ -1144,13 +1404,13 @@ listlo:
 listhi:
         .byte 25,25,25,25,26,26,26,26,27,27,27,27,28
 moonlist:
-        .byte 248,250,128,112,137,250,160,112,143,250,160,112
+        .byte 137,250,160,112,143,250,160,112,149,250,160,112
 logolist:
-        .byte 0,228,128,24,28,228,128,24
+        .byte 0,226,128,20,30,226,128,20
 bgzone:
         .byte 3,4,5,6,7,8,9,10,10,11,12
 bglo:
-        .byte 0,128,0,128,0,128,0,128,56,120,184
+        .byte 0,128,0,128,0,128,0,128,60,124,188
 bghi:
         .byte 64,64,80,80,96,96,112,112,128,128,128
 bgpal:
@@ -1178,50 +1438,50 @@ fxc:
 fxf:
         .byte 8,9,12
 titletxt:
-        .byte 165,150,161,151,150,149,198,149,168,169,150,167,169,149,149,149,149,149,149,149
-        .byte 149,149,149,149,149,149,149,149,149,149,167,154,160,164,167,153,149,176,176,176
+        .byte 161,164,173,160,155,204,155,174,175,156,173,175,155,155,155,155,155,155,155,155
+        .byte 155,155,155,155,155,155,155,155,155,155,155,155,157,160,174,175,155,182,182,182
 runtxt:
-        .byte 168,171,154,169,161,170,168,160,174,149,176,176,176,149,149,149,149,175,158,171
-        .byte 164,169,174,149,186,186,186,149,149,149,152,154,168,169,150,149,176,176,176,176
+        .byte 161,164,173,160,161,167,180,155,155,155,182,182,182,155,155,155,155,155,167,164
+        .byte 177,160,174,155,192,192,192,155,155,155,155,171,156,175,163,155,182,182,182,182
 overtext:
-        .byte 160,164,163,154,152,186,149,168,171,154,169,161,170,168,160,174,149,176,176,176
-        .byte 149,149,149,149,149,149,149,149,149,149,152,154,168,169,150,149,176,176,176,176
+        .byte 175,163,160,155,160,169,159,192,155,161,164,173,160,161,167,180,155,182,182,182
+        .byte 155,155,155,155,155,155,155,155,155,155,155,171,156,175,163,155,182,182,182,182
         .align 256
 bassc:
-        .byte 6,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,6,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
-        .byte 12,0,0,12,0,0,12,0,12,0,12,0,0,12,12,0,6,0,0,6,0,0,6,0,6,0,6,0,0,6,6,0
-        .byte 6,0,0,6,0,0,6,0,6,0,6,0,0,6,6,0,6,0,0,6,0,0,6,0,6,0,6,0,0,6,6,0
-        .byte 12,0,0,12,0,0,12,0,12,0,12,0,0,12,12,0,12,0,0,12,0,0,12,0,12,0,12,0,0,12,12,0
-        .byte 12,0,0,12,0,0,12,0,12,0,12,0,0,12,12,0,6,0,0,6,0,0,6,0,6,0,6,0,0,6,6,0
-        .byte 6,0,0,6,0,0,6,0,6,0,6,0,0,6,6,0,12,0,0,12,0,0,12,0,12,0,12,0,0,12,12,0
-        .byte 12,0,0,12,0,0,12,0,12,0,12,0,0,12,12,0,6,0,0,6,0,0,6,0,6,0,6,0,0,6,6,0
-        .byte 12,0,0,12,0,0,12,0,12,0,12,0,0,12,12,0,12,0,0,12,0,0,12,0,12,0,12,0,0,12,12,0
+        .byte 6,0,0,0,0,0,0,0,0,0,6,0,0,0,0,0,6,0,0,0,0,0,0,0,0,0,6,0,0,0,0,0
+        .byte 6,0,0,0,0,0,0,0,0,0,6,0,0,0,0,0,6,0,0,0,0,0,0,0,0,0,6,0,0,0,0,0
+        .byte 6,0,0,0,0,0,0,0,0,0,6,0,0,0,0,0,6,0,0,0,0,0,0,0,0,0,12,0,0,0,0,0
+        .byte 6,0,0,0,0,0,0,0,0,0,6,0,0,0,0,0,6,0,0,0,0,0,0,0,0,0,6,0,0,0,0,0
+        .byte 6,0,0,0,0,0,0,0,0,0,12,0,0,0,0,0,6,0,0,0,0,0,0,0,0,0,6,0,0,0,0,0
+        .byte 6,0,0,0,0,0,0,0,0,0,6,0,0,0,0,0,6,0,0,0,0,0,0,0,0,0,6,0,0,0,0,0
+        .byte 6,0,0,0,0,0,0,0,0,0,6,0,0,0,0,0,6,0,0,0,0,0,0,0,0,0,6,0,0,0,0,0
+        .byte 6,0,0,0,0,0,0,0,0,0,6,0,0,0,0,0,6,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
 bassf:
-        .byte 13,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,13,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
-        .byte 22,0,0,22,0,0,22,0,22,0,22,0,0,22,22,0,15,0,0,15,0,0,7,0,15,0,15,0,0,7,15,0
-        .byte 13,0,0,13,0,0,6,0,13,0,13,0,0,6,13,0,11,0,0,11,0,0,5,0,11,0,11,0,0,5,11,0
-        .byte 26,0,0,26,0,0,26,0,26,0,26,0,0,26,26,0,23,0,0,23,0,0,11,0,23,0,23,0,0,11,23,0
-        .byte 22,0,0,22,0,0,22,0,22,0,22,0,0,22,22,0,15,0,0,15,0,0,7,0,15,0,15,0,0,7,15,0
-        .byte 13,0,0,13,0,0,6,0,13,0,13,0,0,6,13,0,23,0,0,23,0,0,11,0,23,0,23,0,0,11,23,0
-        .byte 22,0,0,22,0,0,22,0,22,0,22,0,0,22,22,0,11,0,0,11,0,0,5,0,11,0,11,0,0,5,11,0
-        .byte 26,0,0,26,0,0,26,0,26,0,26,0,0,26,26,0,23,0,0,23,0,0,11,0,23,0,23,0,0,11,23,0
+        .byte 13,0,0,0,0,0,0,0,0,0,8,0,0,0,0,0,13,0,0,0,0,0,0,0,0,0,8,0,0,0,0,0
+        .byte 9,0,0,0,0,0,0,0,0,0,6,0,0,0,0,0,17,0,0,0,0,0,0,0,0,0,11,0,0,0,0,0
+        .byte 13,0,0,0,0,0,0,0,0,0,8,0,0,0,0,0,8,0,0,0,0,0,0,0,0,0,29,0,0,0,0,0
+        .byte 9,0,0,0,0,0,0,0,0,0,6,0,0,0,0,0,17,0,0,0,0,0,0,0,0,0,11,0,0,0,0,0
+        .byte 8,0,0,0,0,0,0,0,0,0,29,0,0,0,0,0,9,0,0,0,0,0,0,0,0,0,6,0,0,0,0,0
+        .byte 13,0,0,0,0,0,0,0,0,0,8,0,0,0,0,0,11,0,0,0,0,0,0,0,0,0,7,0,0,0,0,0
+        .byte 9,0,0,0,0,0,0,0,0,0,6,0,0,0,0,0,12,0,0,0,0,0,0,0,0,0,8,0,0,0,0,0
+        .byte 17,0,0,0,0,0,0,0,0,0,11,0,0,0,0,0,13,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
 melc:
-        .byte 12,0,0,0,12,0,0,0,12,0,0,0,4,0,0,0,12,0,0,0,12,0,0,0,12,0,0,0,4,0,0,0
-        .byte 12,0,0,0,12,0,0,0,12,0,0,0,12,0,0,0,12,0,0,0,12,0,0,0,4,0,0,0,12,0,0,0
-        .byte 12,0,0,0,0,0,12,0,4,0,0,0,12,0,0,0,4,0,0,0,0,0,12,0,4,0,0,0,0,0,0,0
-        .byte 12,0,0,0,0,0,4,0,12,0,0,0,4,0,0,0,12,0,0,0,0,0,0,0,4,0,0,0,12,0,0,0
-        .byte 4,0,0,0,0,0,12,0,12,0,0,0,4,0,0,0,4,0,0,0,0,0,4,0,12,0,0,0,4,0,0,0
-        .byte 12,0,0,0,4,0,0,0,12,0,0,0,0,0,0,0,4,0,0,0,12,0,0,0,4,0,0,0,12,0,0,0
-        .byte 12,0,0,0,0,0,4,0,4,0,0,0,0,0,0,0,12,0,0,0,0,0,4,0,4,0,0,0,4,0,0,0
-        .byte 12,0,0,0,4,0,0,0,4,0,12,0,12,0,0,0,12,0,0,0,0,0,12,0,4,0,0,0,0,0,0,0
+        .byte 12,0,0,0,12,0,0,0,12,0,0,0,12,0,0,0,0,0,0,0,0,0,0,0,0,0,12,0,12,0,0,0
+        .byte 12,0,0,0,0,0,0,0,12,0,12,0,0,0,0,0,0,0,12,0,0,0,0,0,0,0,0,0,0,0,0,0
+        .byte 12,0,0,0,0,0,12,0,12,0,0,0,0,0,0,0,12,0,12,0,0,0,12,0,0,0,0,0,0,0,0,0
+        .byte 0,0,12,0,12,0,0,0,0,0,12,0,12,0,0,0,12,0,0,0,12,0,0,0,12,0,0,0,12,0,0,0
+        .byte 12,0,0,0,0,0,0,0,12,0,0,0,12,0,0,0,12,0,12,0,0,0,0,0,12,0,0,0,0,0,0,0
+        .byte 0,0,12,0,0,0,0,0,12,0,12,0,0,0,0,0,0,0,0,0,0,0,12,0,12,0,0,0,12,0,0,0
+        .byte 12,0,0,0,0,0,12,0,0,0,0,0,0,0,0,0,12,0,12,0,12,0,0,0,0,0,0,0,0,0,0,0
+        .byte 12,0,0,0,0,0,12,0,12,0,0,0,0,0,12,0,12,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
 melf:
-        .byte 17,0,0,0,11,0,0,0,8,0,0,0,22,0,0,0,17,0,0,0,11,0,0,0,8,0,0,0,22,0,0,0
-        .byte 22,0,0,0,30,0,0,0,22,0,0,0,8,0,0,0,19,0,0,0,26,0,0,0,30,0,0,0,7,0,0,0
-        .byte 8,0,0,0,0,0,7,0,22,0,0,0,7,0,0,0,30,0,0,0,0,0,11,0,30,0,0,0,0,0,0,0
-        .byte 22,0,0,0,0,0,30,0,8,0,0,0,19,0,0,0,7,0,0,0,0,0,0,0,28,0,0,0,11,0,0,0
-        .byte 22,0,0,0,0,0,7,0,8,0,0,0,22,0,0,0,19,0,0,0,0,0,22,0,7,0,0,0,30,0,0,0
-        .byte 8,0,0,0,22,0,0,0,5,0,0,0,0,0,0,0,19,0,0,0,7,0,0,0,30,0,0,0,7,0,0,0
-        .byte 8,0,0,0,0,0,22,0,16,0,0,0,0,0,0,0,5,0,0,0,0,0,19,0,22,0,0,0,30,0,0,0
-        .byte 8,0,0,0,19,0,0,0,22,0,7,0,8,0,0,0,7,0,0,0,0,0,8,0,28,0,0,0,0,0,0,0
+        .byte 17,0,0,0,11,0,0,0,8,0,0,0,5,0,0,0,0,0,0,0,0,0,0,0,0,0,11,0,10,0,0,0
+        .byte 8,0,0,0,0,0,0,0,11,0,26,0,0,0,0,0,0,0,16,0,0,0,0,0,0,0,0,0,0,0,0,0
+        .byte 17,0,0,0,0,0,26,0,11,0,0,0,0,0,0,0,10,0,11,0,0,0,14,0,0,0,0,0,0,0,0,0
+        .byte 0,0,17,0,26,0,0,0,0,0,11,0,16,0,0,0,23,0,0,0,15,0,0,0,11,0,0,0,7,0,0,0
+        .byte 14,0,0,0,0,0,0,0,8,0,0,0,10,0,0,0,11,0,26,0,0,0,0,0,8,0,0,0,0,0,0,0
+        .byte 0,0,11,0,0,0,0,0,16,0,17,0,0,0,0,0,0,0,0,0,0,0,14,0,26,0,0,0,11,0,0,0
+        .byte 10,0,0,0,0,0,26,0,0,0,0,0,0,0,0,0,16,0,26,0,10,0,0,0,0,0,0,0,0,0,0,0
+        .byte 11,0,0,0,0,0,26,0,16,0,0,0,0,0,17,0,17,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
 *= $fffa
         .word switch,start,none

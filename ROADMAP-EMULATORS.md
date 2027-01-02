@@ -21,7 +21,7 @@
 
 ## Atari 7800 Dream
 
-Vlastní rozšíření na dvířkách v boku konzole: 68000, 128 KB, dva POKEY, DAC s dekodérem ADPCM. Specifikace: `optional/a7800/DREAM.md`. Hotovo: stroj, Dream, demo pro oba, hra TUNEL a hra SOUMRAK (i pro samotnou konzoli). Dál: cizí volné hry k vyzkoušení emulátoru, export `.a78` ze studia.
+Vlastní rozšíření na dvířkách v boku konzole: 68000, 128 KB, dva POKEY, DAC s dekodérem ADPCM. Specifikace: `optional/a7800/DREAM.md`. Hotovo: stroj, Dream, demo pro oba, hra TUNEL a hra THE DUSK (i pro samotnou konzoli), směšovač ENH a SID. Dál: cizí volné hry k vyzkoušení emulátoru, export `.a78` ze studia. THE DUSK na PC/XT s kartou G3P V2 Lite (CGA, HGC, EGA, VGA v 16 barvách), první scéna je cedrový les; plán v `optional/a7800/soumrak/DUSK09.md`.
 
 ## Společné studio
 

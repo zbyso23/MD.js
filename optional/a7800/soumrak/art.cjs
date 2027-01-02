@@ -17,7 +17,7 @@ function clouds(w,h,s,thick){const m=make(w,h),step=w/16;for(let y=0;y<h;y++)for
  m.p[y*w+x]=v<0.05?(dither(x,y,v*14)?1:0):up<0.02?3:between(x,y,1+Math.max(0,Math.min(1,1.1-up*5)));}return m;}
 
 /* peaks: overlapping mountains, each with a lit and a dark flank and snow */
-function peaks(w,h){const m=make(w,h);rs(41);const list=[];for(let i=0;i<15;i++){const big=i%3===0;list.push({x:(i*w/15+R()*18)%w,top:big?2+R()*8:16+R()*18,k:big?0.62+R()*0.16:0.72+R()*0.3,s:i*7+3,snow:big?17+R()*7:7+R()*5,o:big?0:1});}list.sort((a,b)=>a.o-b.o||b.top*0-a.top*0);
+function peaks(w,h){const m=make(w,h);rs(41);const list=[];for(const [x,top,k,snow] of [[6,29,.92,3],[40,13,.82,8],[64,4,.86,13],[89,22,.95,6],[114,31,1,2],[140,27,1,3],[180,23,1.3,4],[214,16,.91,9],[227,19,.78,6],[250,31,.99,3],[269,33,1,2],[319,1,1.19,17],[357,26,.76,4],[380,31,.9,1],[407,21,.78,6],[424,14,.62,8],[446,10,.64,10],[458,16,.85,9],[485,28,1,3],[507,31,.95,1]])list.push({x,top,k,s:x*7+3,snow,o:top>18?1:0});list.sort((a,b)=>a.o-b.o||a.top-b.top);
  for(const q of list)for(let y=0;y<h;y++){const d=y-q.top;if(d<0)continue;for(let dx=-90;dx<=90;dx++){
   const rough=(noise(dx/5+50,q.s,q.s)-0.5)*5+(noise(dx/2+50,q.s+9,q.s)-0.5)*2;if(Math.abs(dx)>d*q.k+rough*0.5)continue;const x=Math.floor(q.x+dx);
   const crest=(noise(d/6,1,q.s+20)-0.5)*d*0.35+(noise(d/2.3,2,q.s+21)-0.5)*4,rib=noise((dx-crest)/3.4+d*0.16+40,d/9,q.s+30),lit=dx<crest,line=q.snow+(noise(dx/2.5+60,3,q.s)-0.5)*15;
@@ -27,16 +27,29 @@ function peaks(w,h){const m=make(w,h);rs(41);const list=[];for(let i=0;i<15;i++)
 /* a pine: tiers with a lit left side */
 function pine(m,cx,base,height,width,s,dark){for(let i=0;i<height;i++){const y=base-height+i,t=i/height,tier=(i%5)/5,half=Math.max(0.4,(t*0.86+0.06)*width*(0.62+tier*0.55));for(let dx=-Math.ceil(half);dx<=Math.ceil(half);dx++){const e=half+(hash(dx,i,s)-0.5)*1.1;if(Math.abs(dx)>e)continue;let c=1;if(!dark){if(dx<-half*0.25&&tier<0.55&&hash(dx,i,s+5)>0.35)c=2;if(dx<-half*0.5&&tier<0.25&&hash(dx,i,s+6)>0.45)c=3;}m.set(cx+dx,y,c);}}}
 /* forest: two rows of pines rising from the mist */
-function forest(w,h){const m=make(w,h);rs(77);for(let i=0;i<46;i++)pine(m,i*w/46+R()*4,h-8,18+R()*13,4.2+R()*1.5,i,true);
+function forest(w,h){const m=make(w,h);rs(77);for(let x=3;x<w;x+=5+R()*9){
+  let swell=.5+.5*Math.sin(x*.036+Math.sin(x*.057)*1.8);
+  if((x%128)>8&&(x%128)<120)pine(m,x,h-7,9+swell*19+R()*7,4+R()*4,x|0,true);
+ }
  for(let y=h-24;y<h;y++)for(let x=0;x<w;x++)if(m.get(x,y)&&dither(x,y,0.12+(y-h+24)/60))m.set(x,y,2);
- for(let i=0;i<26;i++){const big=R();pine(m,i*w/26+R()*5,h+2,24+big*21,5+big*2.6,i+100,false);}
+ for(const [cx,count,size] of [[25,4,34],[71,2,23],[102,3,41],[166,2,19],[215,5,39],[280,1,30],[344,3,24],[416,4,43],[466,2,31]]){
+  for(let i=0;i<count;i++){const height=size*(1-Math.abs(i-(count-1)*.5)*.16)+R()*4;
+   pine(m,cx+(i-(count-1)*.5)*(9+R()*4),h+2,height,4+height*.09,100+cx+i,false);}
+ }
  for(let y=0;y<h;y++)for(let x=0;x<w;x++){const v=(y-h+15+noise(x/8,1,5,w/8)*9-4)/15;if(v>0&&dither(x,y,v*1.05))m.set(x,y,v>0.72&&dither(x+2,y+1,(v-0.6)*1.1)?3:2);}
  return m;}
 
 /* meadow with old standing stones */
-function meadow(w,h){const m=make(w,h),top=x=>27+Math.sin(x/w*2*Math.PI)*4+Math.sin(x/w*6*Math.PI+1)*2.5+noise(x/3,1,9,Math.round(w/3))*2;
+function meadow(w,h){const m=make(w,h),top=x=>28+Math.sin(Math.PI*(x%64)/64)*(5*Math.sin(x*.062)+3*Math.cos(x*.113)+noise(x/3,1,9)*2);
  const stone=(cx,wd,ht,lean,s)=>{const b=top(cx)+5;for(let y=Math.floor(b-ht);y<b;y++)for(let dx=-wd;dx<=wd;dx++){const t=(b-y)/ht,half=wd*(1-0.22*t*t)-(t>0.93?1.2:0)+(noise(y/3,dx>0?1:2,s)-0.5)*1;if(Math.abs(dx)>half)continue;const x=cx+dx+lean*t*5,l=-dx/wd+noise(dx/1.7+9,y/2.6,s+3)*1.1;m.set(x,y,l>0.95?3:l>0.05?2:1);}};
- stone(26,3,17,0.3,1);stone(36,3.4,21,-0.1,2);for(let x=24;x<40;x++)for(let y=0;y<4;y++)m.set(x,top(30)+5-22+y+(noise(x/3,2,4)-0.5)*1.5,y===0?3:y<2?2:1);stone(47,2.6,12,0.6,3);stone(171,3.2,19,-0.5,4);stone(182,2.4,11,0.2,5);
+ stone(26,3,17,0.3,1);stone(36,3.4,21,-0.1,2);for(let x=24;x<40;x++)for(let y=0;y<4;y++)m.set(x,top(30)+5-22+y+(noise(x/3,2,4)-0.5)*1.5,y===0?3:y<2?2:1);stone(47,2.6,12,0.6,3);// A little wayside shrine, curved tiled roof and a single lit window.
+ for(let x=-13;x<=13;x++){
+  const u=Math.abs(x),e=14+Math.floor(u*.48-u*u*.027);
+  if(u<8)for(let y=e;y<=34;y++)m.set(94+x,y,u===6?2:u<3&&y>=20&&y<=23?3:1);
+  for(let y=e;y<=e+3;y++)m.set(94+x,y,y===e?3:y===e+1?2:1);
+ }
+ for(let y=8;y<16;y++)m.set(94,y,y===8?3:1);
+ stone(171,3.2,19,-0.5,4);stone(182,2.4,11,0.2,5);
  for(let x=0;x<w;x++){const t=top(x);for(let y=Math.floor(t);y<h;y++){const d=y-t,v=2.35-d/13+(noise(x/4,y/2.2,12,Math.round(w/4))-0.5)*1.3;m.set(x,y,Math.max(1,Math.min(3,between(x,y,v))));}if(hash(x,3,8)>0.45){const n=1+Math.floor(hash(x,4,8)*3);for(let k=1;k<=n;k++)m.set(x,t-k,k===n?3:2);}}
  return m;}
 
@@ -48,8 +61,8 @@ function ground(w,h){const m=make(w,h),top=x=>15+Math.sin(x/w*4*Math.PI)*0.8;for
 
 /* a big old tree, 176 lines: crown, trunk with bark, roots */
 function tree(w,h,s){const m=make(w,h),c=w/2;const leaf=(cx,cy,r)=>{for(let y=-r*1.3;y<=r*1.3;y++)for(let x=-r;x<=r;x++){const q=(x/r)**2+(y/r/1.25)**2+(hash(x+99,y+99,s)-0.5)*0.55;if(q>1)continue;const X=Math.floor(cx+x),Y=Math.floor(cy+y);if(X<0||X>=w)continue;const l=-x/r*0.6-y/r*0.8+(hash(X,Y,s+2)-0.5)*1.2;m.set(X,Y,l>0.72?3:l>-0.1?2:1);}};
- for(let y=26;y<h;y++){const flare=y>h-22?((y-h+22)/22)**2*7:0,up=y<48?(48-y)/22*2:0,half=5.2+flare+up+(noise(y/9,1,s)-0.5)*1.6,bend=Math.sin(y/38+s)*1.6;for(let dx=-Math.ceil(half);dx<=half;dx++){const x=Math.floor(c+bend+dx);if(x<0||x>=w)continue;const bark=noise(dx/1.15+40+Math.sin(y/13)*0.6,y/11,s+4),l=2.15-(dx/half+0.35)*1.25+(bark-0.5)*2.1;m.set(x,y,Math.max(1,Math.min(3,Math.round(l))));}}
- for(const [x,y,r] of [[0.24,20,7],[0.74,18,7],[0.5,12,9],[0.16,33,5],[0.85,32,5],[0.36,32,6],[0.64,31,6],[0.3,8,6],[0.7,7,6]])leaf(x*w,y,Math.min(r,w*0.24));return m;}
+ for(let y=26;y<h;y++){const flare=y>h-22?((y-h+22)/22)**2*7:0,up=y<48?(48-y)/22*2:0,half=(s===8?3.5:5.7)+flare+up+(noise(y/9,1,s)-0.5)*1.6,bend=s===8?Math.sin(y/28)*3.9-1:Math.sin(y/38+s)*1.6;for(let dx=-Math.ceil(half);dx<=half;dx++){const x=Math.floor(c+bend+dx);if(x<0||x>=w)continue;const bark=noise(dx/1.15+40+Math.sin(y/13)*0.6,y/11,s+4),l=2.15-(dx/half+0.35)*1.25+(bark-0.5)*2.1;m.set(x,y,Math.max(1,Math.min(3,Math.round(l))));}}
+ for(const [x,y,r] of s===8?[[.55,9,10],[.8,24,7],[.3,32,8],[.72,38,7],[.17,44,5],[.55,49,6],[.76,59,5]]:[[0.24,20,7],[0.74,18,7],[0.5,12,9],[0.16,33,5],[0.85,32,5],[0.36,32,6],[0.64,31,6],[0.3,8,6],[0.7,7,6]])leaf(x*w,y,Math.min(r,w*0.24));return m;}
 
 const moon=()=>make(24,48,(x,y)=>{const dx=(x-11.5)/11.6,dy=(y-23.5)/23.2,q=dx*dx+dy*dy;if(q>1)return 0;const spot=noise(x/3.4,y/6.6,3)*0.75+noise(x/1.6,y/3.1,4)*0.25,l=2.75-Math.max(0,dx*0.75+dy*0.55+q*0.35)*1.1-(spot>0.56?1:0);return Math.max(1,Math.min(3,between(x,y,l)));});
 

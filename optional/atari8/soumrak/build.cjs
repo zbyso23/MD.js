@@ -1,6 +1,6 @@
 'use strict';
 /* Builds SOUMRAK for the Atari 130XE as a program file. node build.cjs. GPL-3.0-only. */
-const fs=require('fs'),path=require('path'),zlib=require('zlib'),G='../../a7800/soumrak/',{assemble}=require('../../m6502/MD-A65.js'),Art=require(G+'art.cjs'),M=require(G+'music.cjs'),{DAYS,sky}=require(G+'days.cjs');
+const fs=require('fs'),path=require('path'),zlib=require('zlib'),G='../../a7800/soumrak/',{assemble}=require('../../m6502/MD-A65.js'),Art=require('./art.cjs'),M=require('./music.cjs'),{DAYS,sky}=require(G+'days.cjs');
 const A=Art.all(),CLOCK=1773447;
 /* --- landscape: 200 lines, five bands; every line has a page: 128 bytes and the first 48 once more */
 /* the moon goes where the fewest clouds are */

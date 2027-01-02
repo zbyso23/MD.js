@@ -1,13 +1,13 @@
-| Vectors, interrupts and the fast clear of the Dream demo. GPL-3.0-only.
+| Vectors, interrupts and start of THE DUSK. The program is longer than 32 KB: the stack lies between its variables and the pictures at $C000. GPL-3.0-only.
         .section .vectors,"ax"
-        .long   0x8000,_start
+        .long   0xc000,_start
         .rept   26
         .long   stop
         .endr
         .long   stop, stop, vbl, stop           | levels 4 to 7
         .org    0x100
 stop:   bra.s   stop
-_start: lea     0x8000,%sp
+_start: lea     0xc000,%sp
         lea     __bss_start,%a0
 1:      clr.w   (%a0)+
         cmp.l   #_end,%a0

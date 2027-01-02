@@ -1,6 +1,6 @@
 # Atari 7800 Dream
 
-**Specifikace 0.5 (návrh).** Smyšlené rozšíření pro Atari 7800, které vzniklo pro MD.js Ultra. Připojuje se dvířky na levém boku konzole. Cartridge zůstává volná pro hru.
+**Specifikace 0.6 (návrh), zvuk ENH 1.1.** Smyšlené rozšíření pro Atari 7800, které vzniklo pro MD.js Ultra. Připojuje se dvířky na levém boku konzole. Cartridge zůstává volná pro hru.
 
 Nejstarší kusy 7800 měly na levém boku rozšiřující port. Vedly na něj hlavně obrazové a zvukové signály a hodiny, ne adresy a data, a nic pro něj nevyšlo. Dream předpokládá port doplněný o celou sběrnici.
 
@@ -48,6 +48,8 @@ Rozpočet na snímek NTSC (262 řádků po 454 taktech): 237 896 taktů 68k (118
 | $080000–$080FFF | 4 KB RAM dekodéru ADPCM, trvale jen pro zvuk |
 | $100000–$10FFFF | **celý prostor konzole** $0000–$FFFF: 4 KB hlavní RAM, MARIA, TIA, RIOT, cartridge |
 | $200000–$20001F | registry Dream |
+| $200080–$2000FF | směšovač ENH, na lichých adresách (kapitola 7a) |
+| $200140–$20017F | SID 6581, na lichých adresách (registr n = $200141 + 2n) |
 | $200100–$20011F | POKEY vlevo, na lichých adresách |
 | $200120–$20013F | POKEY vpravo, na lichých adresách |
 
@@ -88,6 +90,7 @@ POKEY na $0450 a $0460 odpovídají zvyklostem existujících rozšíření, tak
 | 18, 19 | DACLEN | délka v bajtech ADPCM, 1 až 4096 | vyšší, nižší bajt |
 | 20, 21 | DACPOS | kde dekodér čte | nic |
 | 22 | DACVOL | hlasitost 0–63 | totéž |
+| 23 | AUDIOID | $E1 = je tu směšovač ENH | nic |
 | 24–31 | G3P | registry karty, je-li zasunutá | totéž |
 
 Po zapnutí je Dream **vypnutý a neviditelný**, 68k stojí v resetu a konzole se chová jako obyčejná 7800. Odpovídají jen registry ID a CONTROL. Zapne ho až zápis $80 do CONTROL.
@@ -118,6 +121,22 @@ Mono, ovládá ho jen 68k. Cesta zvuku: **4 KB RAM → hardwarový dekodér ADPC
 Buffer je trvale vyhrazený a nesahá na sdílenou RAM ani na sběrnici konzole. Hraje dokola po půlkách: dohraná půlka vyvolá přerušení úrovně 5 a 68k ji doplní, zatímco hraje druhá. I při 16 kHz stačí zkopírovat 2 KB jednou za 256 ms.
 
 Dekodér má jeden kanál. Míchat víc vzorků naráz by znamenalo, že je 68k za běhu sečte a znovu zakóduje. Běžně proto DAC hraje bicí, efekty a hlas a melodii obstarají oba POKEY s TIA. Krátký zvuk se pustí bez smyčky s vlastní délkou.
+
+## 7a. Směšovač ENH a SID
+
+Přidal ho THE DUSK. Ovládá ho jen 68k. **Po resetu je vypnutý** a starší hry hrají přesně jako dřív. Hra ho pozná podle registru 23 (`$E1`) a podle dvou registrů směšovače: `$200081` = `$11` (verze 1.1), `$200083` = 5 (co umí).
+
+| Adresa | Název | Význam |
+|---|---|---|
+| $200085 | CTRL | bit 0 zapne směšovač, bit 1 podrží změny |
+| $200087 | COMMIT | zápis 1 provede podržené změny naráz |
+| $200089 | MASTER | celková hlasitost 0–255 |
+| $200091 + 4i | PAN i | 0 vlevo, 128 střed, 255 vpravo |
+| $200093 + 4i | VOL i | hlasitost 0–255 |
+
+Zdroje i: 0–3 hlasy levého POKEY, 4–7 pravého, 8 ADPCM, 11 celý SID (posouvá a násobí 12–14), 12–14 hlasy SID.
+
+Změna hlasitosti nebo pozice přejede za 2 ms a zapnutí za 5 ms, takže nic nelupne. SID běží na 985 248 Hz. Jeho tři hlasy se rozdělí až za společným filtrem, který je lineární, takže jejich součet je týž zvuk jako z jednoho čipu. Emulace: [`Mixer.js`](Mixer.js), [`SID.js`](../c64/SID.js), [`POKEY.js`](../m6502/POKEY.js).
 
 ## 8. Start
 

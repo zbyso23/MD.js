@@ -1,9 +1,109 @@
 <!doctype html>
 <html lang="cs"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>MD.js Ultra · Atari 7800 + Dream</title>
 <link rel="stylesheet" href="../m68k/Machine.css"><link rel="stylesheet" href="../../MD-Encyclopedia.css"></head>
-<body class="m68"><main class="m68-page"><a href="../../index.html">← MD.js Ultra</a><h1>Atari 7800 + Dream</h1><p>6502, MARIA a TIA (NTSC, 60 obrazů za sekundu). Za dvířky na boku čeká <b>Dream</b>, naše smyšlené rozšíření: 68000 na 14 MHz, 128 KB RAM, dva POKEY ve stereu a hlas z ADPCM.</p><div id="machine"></div>
+<body class="m68"><main class="m68-page"><a href="../../index.html">← MD.js Ultra</a><h1>Atari 7800 + Dream</h1><p>6502, MARIA a TIA (NTSC, 60 obrazů za sekundu). Za dvířky na boku čeká <b>Dream</b>, naše smyšlené rozšíření: 68000 na 14 MHz, 128 KB RAM, dva POKEY ve stereu, SID, hlas z ADPCM a směšovač.</p><style>
+#recLaunch,#deck button{border:1px solid #865875;background:#29162a;color:#fff4bb;border-radius:6px;padding:.7em 1.2em;cursor:pointer;font:bold 16px system-ui}
+#deck{position:fixed;inset:0;background:#100e1c;z-index:2147483647;color:#efdfd2;display:grid;place-content:center;font:17px system-ui;text-align:center;padding:1em;overflow:auto}
+#deck[hidden]{display:none}
+#deck button{margin:5px}
+#deck button:focus,#deck button:hover{background:#ffbb70;color:#251321}
+#deck h2{color:#ffd473;letter-spacing:4px}
+#deck.armed{cursor:none;background:black}
+#deck.armed>*{display:none}
+html.recording body *{visibility:hidden!important}
+html.recording canvas.movieCanvas{visibility:visible!important;position:fixed!important;inset:0!important;margin:auto!important;width:min(100vw,133.333vh)!important;height:min(75vw,100vh)!important;max-width:none!important;max-height:none!important;z-index:2147483647!important;image-rendering:pixelated;background:black;cursor:none}
+html.recording,html.recording body{background:black!important;overflow:hidden!important;cursor:none}
+</style>
+<button id="recLaunch">● MOVIE · Fullscreen</button>
+<section id="deck" hidden><div><h2>ATARI 7800 · MOVIE</h2>
+<p>Vyber hru. Na černé obrazovce zapni nahrávání.<br>Kliknutí nebo klávesa spustí hru. Esc ukončí režim.</p>
+<div id="choices"></div><p id="msg"></p><button id="leave">Zpět</button></div></section>
+<script>
+(()=>{
+ const $=id=>document.getElementById(id),root=document.documentElement,deck=$('deck'),ctxs=new Set();
+ let frozen=false;
+ const raf=window.requestAnimationFrame.bind(window),caf=window.cancelAnimationFrame.bind(window),held=new Map();
+ window.requestAnimationFrame=fn=>{
+  const id=raf(t=>{if(frozen)held.set(id,fn);else fn(t)});return id;
+ };
+ window.cancelAnimationFrame=id=>{held.delete(id);caf(id)};
+ function thaw(){frozen=false;for(const fn of held.values())raf(fn);held.clear()}
+ let movieObserver;let machine,mode='',launch,auto=false,canvas,oldId,suppress='',pending=0;
+ const native=window.AudioContext;
+ if(native)window.AudioContext=new Proxy(native,{construct(C,args){
+  const c=new C(...args);ctxs.add(c);return c;
+ }});
+ const mute=()=>{for(const c of ctxs)if(c.state==='running'){pendingContexts.add(c);c.suspend().catch(()=>{});}};
+ const pendingContexts=new Set();
+ function unmute(){for(const c of pendingContexts)c.resume().catch(()=>{});pendingContexts.clear()}
+ window.movieMachine=m=>{
+  machine=m;
+  if(m.dream){
+   const d=m.dream,old=d.onLine;
+   d.onLine=function(y){
+    if(mode==='playing'&&auto&&y===0&&d.ram[0xd8ec]===0x91){d.ram[0xd8eb]=0x91;auto=false;}
+    return old.call(this,y);
+   };
+  }
+ };
+ function quit(){
+  movieObserver?.disconnect();mode='';thaw();auto=false;launch=null;clearTimeout(pending);deck.hidden=true;deck.className='';root.classList.remove('recording');
+  if(canvas){canvas.classList.remove("movieCanvas");canvas=null}
+  unmute();
+ }
+ function exit(){quit();if(document.fullscreenElement)document.exitFullscreen().catch(()=>{});}
+ $('leave').onclick=exit;
+ document.addEventListener('fullscreenchange',()=>{if(!document.fullscreenElement&&mode)quit()});
+ function controls(){
+  const nodes=[...$('machine').querySelectorAll('button,a,input[type=button],option,[role=button]')];
+  return nodes.filter(n=>/DUSK|SERPENTINE|BOXER|STINY|TUNEL|SUB-87/i.test(n.textContent||n.value));
+ }
+ function arm(btn,movie){
+  if(mode!=='choose')return;
+  auto=movie;mode='armed';launch=btn;deck.className='armed';mute();frozen=true;if(machine)machine.reset();
+  if(document.activeElement)document.activeElement.blur();
+ }
+ function start(){
+  if(mode!=='armed')return;
+  mode='playing';deck.hidden=true;unmute();thaw();
+  const btn=launch;
+  if(btn.tagName==='OPTION'){const s=btn.closest('select');s.value=btn.value;s.dispatchEvent(new Event('change',{bubbles:true}))}
+  else btn.click();
+  const show=()=>{
+   if(mode!=='playing')return;
+   const c=[...$('machine').querySelectorAll('canvas')].sort((a,b)=>b.width*b.height-a.width*a.height)[0];
+   if(!c){pending=setTimeout(show,50);return}
+   canvas=c;c.classList.add('movieCanvas');root.classList.add('recording');
+  };if(window.MutationObserver){movieObserver=new window.MutationObserver(show);movieObserver.observe($('machine'),{childList:true,subtree:true})}show();
+ }
+ function choices(){
+  $('choices').replaceChildren();const buttons=controls();
+  for(const b of buttons){
+   const txt=(b.textContent||b.value).trim();
+   for(const demo of /DUSK/i.test(txt)?[false,true]:[false]){
+    const choice=document.createElement('button');choice.textContent=demo?'THE DUSK · MOVIE GAME':txt;
+    choice.onclick=()=>arm(b,demo);$('choices').append(choice);
+   }
+  }
+  $('msg').textContent=buttons.length?'':'Herní nabídka zatím není dostupná.';
+ }
+ $('recLaunch').onclick=()=>{
+  mode='choose';deck.hidden=false;choices();
+  if(!document.fullscreenElement&&root.requestFullscreen)root.requestFullscreen().catch(()=>{});
+ };
+ deck.addEventListener('click',e=>{if(e.target===deck)start()});
+ window.addEventListener('keydown',e=>{
+  if(mode&&e.key==='Escape'){exit();return}
+  if(mode!=='armed'&&(!suppress||suppress!==e.code))return;
+  e.stopImmediatePropagation();e.preventDefault();
+  if(mode==='armed'&&!e.repeat&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&!['Shift','Control','Alt','Meta'].includes(e.key)){suppress=e.code;start()}
+ },true);
+ window.addEventListener('keyup',e=>{if(suppress&&suppress===e.code){e.stopImmediatePropagation();suppress=''}},true);
+})();
+</script>
+<div id="machine"></div>
 <p>🛠️ Chceš pro něj psát? <a href="../studio/index.html">Otevři studio pro osmibity</a>.</p>
-<details open><summary>Hra SOUMRAK</summary><p>Liška běží krajinou, <b>mezerníkem</b> skáče (drž pro delší skok), <b>šipkami</b> zrychluje a zpomaluje. Chytej světlušky, přeskakuj ježky a trní, pozor na vrány. S Dreamem dostaneš za každých 50 světlušek život. Hraje na obou strojích: Dream má sedm vrstev krajiny, ptáky, listí, střídání dne a noci a orchestr z cartridge, samotná konzole jedno pozadí a hudbu z TIA. Stroj vybereš v nabídce nahoře.</p></details>
+<details open><summary>Hra THE DUSK (dříve SOUMRAK)</summary><p>Liška hledá v krajině soumraku střepy perly a devět ocasů. Hra je celá v angličtině. <b>Mezerníkem</b> skáče (drž pro delší skok), <b>šipkami</b> zrychluje a zpomaluje. Chytej světlušky, přeskakuj ježky, trní a kameny, pozor na vrány. <b>Dolů</b> osloví lišku Kin.</p><p><b>Cesta:</b> cedrový les s Omukade, mokřady (světlo, nebo stín), hory (vítr, nebo sníh), chrám (pagoda, nebo ruiny), podsvětí Yomi, schody se zvonky a Inari. Konce jsou čtyři a po nich nová hra s tím, co už máš. Dolů před lampou nebo jiskrou je poklona a změní zbytek výstupu. Na křižovatkách vybíráš <b>nahoru</b> a <b>dolů</b>, nápověda je vždycky v dolním řádku.</p><p><b>Masky:</b> Zenko je dvojskok, Jako držením dolů zmizí, Tengu doprava ve vzduchu vyrazí. Nahoru masky přepíná. <b>F3</b> je pauza a ukáže osmimístný <b>kód</b>, kterým se dá pokračovat v ENTER CODE.</p><p>Dream k tomu hraje SID, dva POKEYe a bicí z ADPCM. Na samotné konzoli běží původní nekonečný běh s jedním pozadím a hudbou z TIA. Stroj vybereš v nabídce nahoře.</p><p><b>● MOVIE</b> nahoře připraví hru na celou obrazovku k nahrávání: na černé zapni záznam, klik nebo klávesa spustí hru, Esc skončí.</p></details>
 <details><summary>Hra TUNEL</summary><p>Naše 3D střílečka, potřebuje stroj s Dreamem. Joystickem řídíš loď, palbou střílíš, křížek ukazuje, kam rány poletí. Krystaly a drony ničíš, kostky energie sbíráš a každou úroveň uzavírá hvězda, která střílí zpátky. <b>F3</b> je pauza, <b>Enter</b> návrat na začátek.</p></details>
 <details><summary>Hra RACE SUB-87 (pět misí)</summary><p>Závodní ponorka přestavěná na střílečku. Pět misí: HARBOUR 87 s bossem THE PEARL, TITAN GRAVEYARD s válečnou lodí, PIPEWORKS s drakem, BLACK SMOKERS s ďasem a ABYSS FINISH LINE, kde tě soupeř SUB-86 vyzve na závod.</p><p><b>Ťuknutí palby</b> střílí, <b>držení</b> nabíjí pulsní raketu a puštění ji vypálí. <b>Držet palbu + dolů a pustit</b> udělá looping a hodí bombu dopředu na věž. Druhé tlačítko krátce přepíná zbraně, držené střílí samo. Kapsle s písmenem: P pulsy, S rozptyl, L laser, B odrazový laser, R dozadu, T rakety, D pomocník, H štít, V rychlost, N nova. Kapsle padne i za celou sestřelenou letku. Nové zbraně se otevírají s dalšími misemi, B od druhé, L od třetí, N v páté. První boss jde zranit, jen když má otevřené oko. <b>Každý boss má speciální útok.</b> Ohlásí ho nápisem a vždycky se mu dá uhnout: hledej mezeru ve zdi, pluj proti proudu, uhni z blikající čáry nebo najdi bezpečnou dráhu. Lodi nejdřív zastav obě turbíny, pak se otevře příď. Drakovi střílej do svítícího článku, a když jich pět praskne, do hlavy. Ďas si drží odstup: nalákej ho nad komín, který bublá, oheň mu rozbije krunýř. V závodě proplouvej kruhy, vyhýbej se krystalům a palbou zapínej turbo. Vítěz dostane novu: plně nabitá rána pošle vlnu přes celou obrazovku. Poslední boss má tři životy: SUB-86 střílej, když mu spadne štít, jádro, když se mezery v kruzích otočí k tobě, a nakonec holé jádro s otevřeným okem.</p></details>
 <details><summary>Hra SERPENTINE DELUXE</summary><p>Závod na parádní trati nebo na vlastní: looping, hrby, skok přes mezeru, klopené zatáčky, vývrtka a skok přes startovní rovinku. Tři kola proti šesti soupeřům. Na 7800 potřebuje stroj s Dreamem. Motor a pneumatiky hraje původní TIA, hudbu dva POKEYe.</p><p><b>Palba nebo nahoru je plyn</b>, dolů brzda, do stran zatáčení. Do loopingu a na skoky potřebuješ rozjezd, do zatáček naopak ubrat. Kdo spadne, začíná kousek zpátky.</p><p>Šest soupeřů jezdí každý jinak rychle, od slabých po silné. Po havárii si vybereš, jestli jedeš <b>znovu</b>, nebo do <b>menu</b>. V <b>garáži</b> měníš do stran barvu a nahoru a dolů model: sportovní vůz nebo formuli. <b>Náhodná trať</b> postaví novou trať a <b>editor</b> ukáže mapku, kde vybereš tvar a šest prvků: smyčku, vývrtku, skok, hrby, most nebo nic. Tvar a prvky se pak ukážou v menu, stejné nastavení dá vždy stejnou trať.</p></details>
@@ -11,14 +111,38 @@
 <details><summary>Hra STINY (Dream s kartou G3P V2 Lite)</summary><p>Souboj vyšetřovatele s příšerou v knihovně a ve sklepě, stejný jako na Amize 500. 3D počítá a kreslí smyšlená karta <b>G3P V2 Lite</b>, MARIA čte hotový obraz rovnou z ní. Tlačítko kartu zasune samo, stroj musí být ten s Dreamem.</p><p><b>Šipky</b> chodí po obraze, <b>mezerník</b> je palba. Samotná palba je úder, palba se směrem k soupeři těžký úder, do strany kop a <b>od soupeře se drží kryt</b>. V menu se doleva a doprava vybírá jeden nebo dva hráči, druhý potřebuje gamepad. Kdo dřív vyhraje dvě kola, vyhrál. <b>F3</b> je pauza, <b>Enter</b> návrat na začátek.</p></details>
 <details><summary>Naše demo</summary><p>Jedna cartridge pro oba stroje. Začne samotnou konzolí: velká duha, míčky a text zvládne 6502 se 4 KB RAM. Asi po deseti sekundách se otevřou dvířka a obraz převezme 68000. V nabídce nahoře si vyber stroj bez Dreamu a demo zůstane u první části.</p></details>
 <details><summary>Jak na to</summary><ul><li><b>💾 Uložit stav</b> stáhne celý stroj i s vloženým programem jako JSON. <b>📂 Načíst stav</b> pokračuje přesně od toho místa, klidně na jiném počítači. ROM v souboru není, jen její otisk.</li><li>Hry (A78, BIN) vlož tlačítkem nebo přetažením, i zabalené v ZIP nebo GZ. Žádnou ROM konzole nepotřebuješ.</li><li><b>Šipky</b> jsou joystick, <b>pravý Ctrl</b>, <b>mezerník</b> nebo <b>X</b> palba, <b>Z</b> druhé tlačítko. Gamepad se připojí sám.</li><li>Tlačítka konzole: <b>Enter</b> nebo <b>F1</b> RESET, <b>F2</b> SELECT, <b>F3</b> PAUSE.</li><li>Neumí hry pro Atari 2600.</li><li>Jak je Dream zapojený a co který procesor vidí, popisuje <code>optional/a7800/DREAM.md</code> v repozitáři.</li></ul></details></main>
-<script src="../m6502/M6502-Core.js"></script><script src="../m6502/POKEY.js"></script><script src="../m68k/M68K-Core.js"></script><script src="A7800-Machine.js"></script><script src="../g3p/G3P-Hosts.js"></script><script src="../g3p/G3P-Core.js"></script><script src="Dream.js"></script><script src="../m68k/Machine-IO.js"></script><script src="../m68k/Machine-State.js"></script><script src="../m68k/Machine-Page.js"></script><script src="A7800-Demo.js"></script><script src="A7800-Game.js"></script><script src="A7800-Soumrak.js"></script><script src="../g3p/G3P-Demo-Dream.js"></script><script src="../g3p/G3P-Deluxe-Dream.js"></script><script src="../g3p/G3P-Boxer-Dream.js"></script><script src="../g3p/G3P-Boxer-Dream-Demo.js"></script><script src="../g3p/G3P-Sub87-Dream.js"></script>
+<script src="../m6502/M6502-Core.js"></script><script src="../m6502/POKEY.js"></script><script src="../m68k/M68K-Core.js"></script><script src="A7800-Machine.js"></script><script src="../g3p/G3P-Hosts.js"></script><script src="../g3p/G3P-Core.js"></script><script src="../c64/SID.js"></script><script src="Mixer.js"></script><script src="Dream.js"></script><script src="../m68k/Machine-IO.js"></script><script src="../m68k/Machine-State.js"></script><script src="../m68k/Machine-Page.js"></script><script src="A7800-Demo.js"></script><script src="A7800-Game.js"></script><script src="A7800-Soumrak.js"></script><script src="../g3p/G3P-Demo-Dream.js"></script><script src="../g3p/G3P-Deluxe-Dream.js"></script><script src="../g3p/G3P-Boxer-Dream.js"></script><script src="../g3p/G3P-Boxer-Dream-Demo.js"></script><script src="../g3p/G3P-Sub87-Dream.js"></script>
+<!-- Dohled nad 68000: ukáže se sám, když hra přestane tikat. Trvale ho zapne ?dream v adrese. -->
+<script>
+(function(){
+ let machine,beat=-1,changed=0;
+ const box=document.createElement('output');
+ box.style.cssText='position:fixed;bottom:4px;left:4px;z-index:99999;background:#190f25;color:#ffe9b0;font:13px monospace;padding:6px;max-width:95vw;white-space:pre-wrap';
+ document.body.appendChild(box);
+ const always=/[?&]dream\b/.test(window.__pageSearch||location.search);
+ window.watchDream=function(m){machine=m;beat=-1;changed=performance.now();box.hidden=true;};
+ box.hidden=true;
+ const hex=x=>typeof x==='number'?'$'+(x>>>0).toString(16):'?';
+ setInterval(()=>{
+  const d=machine&&machine.dream;if(!d){box.hidden=true;return;}
+  const c=d.cpu,r=d.ram,p=0xd8e3,tag=r[p]===0xdc,t=performance.now();
+  if(beat!==r[p+2]){beat=r[p+2];changed=t;} /* přerušení obrazu běží i v pauze hry */
+  const stall=tag&&window.__a7800&&window.__a7800.running&&!document.hidden&&t-changed>1100;
+  box.hidden=!(always||stall||d.crash);
+  box.style.color=stall||d.crash?'#ff957c':'#ffe9b0';
+  box.textContent='DREAM '+(d.crash||(c.halted?'HALT':d.running?'RUN':'OFF'))+
+   ' PC '+hex(c.pc)+' IRQ '+c.irq+' SR mask '+c.mask+
+   (tag?' | game '+r[p+4]+' stage '+r[p+1]+' VBL '+r[p+2]+' audio '+r[p+3]+(stall?' | 68000 stojí':''):' | no ROM trace');
+ },250);
+})();
+</script>
 <script>
 window.__a7800=MDMachinePage(document.getElementById('machine'),{
  id:'a7800',title:'Atari 7800',keys:{Enter:'reset',F1:'reset',F2:'select',F3:'pause',KeyZ:'second'},models:[{id:'dream',label:'Atari 7800 + Dream'},{id:'legacy',label:'Atari 7800 bez Dreamu'}],
  cards:[{id:'g3p',label:'G3P V2 Lite'}],ram:[{value:4,label:'4 KB'}],defaultRam:'4',noRom:true,noSave:true,quiet:true,fps:60,joystickFirst:true,joyLabel:'🕹 Šipky + mezerník = joystick',joyKeys:{Space:128,KeyX:128},
- create:o=>{const m=new MDA7800.Atari7800({sampleRate:o.rate});if(o.model!=='legacy')new MDDream.Dream(m,{g3p:o.card==='g3p'});m.reset();return m;},
+ create:o=>{const m=new MDA7800.Atari7800({sampleRate:o.rate});if(o.model!=='legacy')new MDDream.Dream(m,{g3p:o.card==='g3p'});m.reset();window.watchDream(m);window.movieMachine(m);return m;},
  accept:'.a78,.bin,.zip,.gz',wanted:/\.(a78|bin)$/i,driveNames:['Cartridge:'],portNames:['2','1'],insertHint:'',
- demo:MDA7800Demo,demoName:'MDJS-ULTRA.A78',programs:[{label:'🚀 RACE SUB-87',title:'Zasune kartu G3P a spustí střílečku pod mořem',data:MDG3PSub87Dream,name:'SUB87.A78',card:'g3p'},{label:'🚀 Hra TUNEL',title:'Spustí naši hru pro Dream',data:MDA7800Game,name:'TUNEL.A78'},{label:'🦊 Hra SOUMRAK',title:'Spustí běh lišky, s Dreamem i bez něj',data:MDA7800Soumrak,name:'SOUMRAK.A78'},{label:'🏎 Hra SERPENTINE DELUXE',title:'Zasune kartu G3P a spustí závod s loopingem a skoky.',data:MDG3PDeluxeDream,name:'DELUXE.A78',card:'g3p'},{label:'🥊 BOXER LEAGUE',title:'Zasune kartu G3P a spustí boxerskou ligu s tělocvičnou a replayem.',data:MDG3PBoxerDream,name:'BOXER.A78',card:'g3p'},{label:'🥊 BOXER DEMO',title:'Zasune kartu G3P a spustí demoverzi boxerské ligy: dva boxeři a posledních pět míst',data:MDG3PBoxerDreamDemo,name:'BOXDEMO.A78',card:'g3p'},{label:'👻 Hra STINY',title:'Zasune kartu G3P V2 Lite a spustí souboj ve dvou místnostech',data:MDG3PDemoDream,name:'STINY.A78',card:'g3p'}],midi:false,romSizes:[],
+ demo:MDA7800Demo,demoName:'MDJS-ULTRA.A78',programs:[{label:'🚀 RACE SUB-87',title:'Zasune kartu G3P a spustí střílečku pod mořem',data:MDG3PSub87Dream,name:'SUB87.A78',card:'g3p'},{label:'🚀 Hra TUNEL',title:'Spustí naši hru pro Dream',data:MDA7800Game,name:'TUNEL.A78'},{label:'🦊 Hra THE DUSK',title:'Spustí příběh lišky, s Dreamem i bez něj',data:MDA7800Soumrak,name:'DUSK.A78'},{label:'🏎 Hra SERPENTINE DELUXE',title:'Zasune kartu G3P a spustí závod s loopingem a skoky.',data:MDG3PDeluxeDream,name:'DELUXE.A78',card:'g3p'},{label:'🥊 BOXER LEAGUE',title:'Zasune kartu G3P a spustí boxerskou ligu s tělocvičnou a replayem.',data:MDG3PBoxerDream,name:'BOXER.A78',card:'g3p'},{label:'🥊 BOXER DEMO',title:'Zasune kartu G3P a spustí demoverzi boxerské ligy: dva boxeři a posledních pět míst',data:MDG3PBoxerDreamDemo,name:'BOXDEMO.A78',card:'g3p'},{label:'👻 Hra STINY',title:'Zasune kartu G3P V2 Lite a spustí souboj ve dvou místnostech',data:MDG3PDemoDream,name:'STINY.A78',card:'g3p'}],midi:false,romSizes:[],
  light:m=>m.dream&&m.dream.running?'🚪 68000 běží':m.dream?'🚪 dvířka zavřená':''
 });
 </script>

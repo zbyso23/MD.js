@@ -126,7 +126,7 @@ dreamgo: lda #$80
         bne @copy
         inc page
         lda page
-        cmp #40
+        cmp #48
         bne @page
         lda #$81
         sta DREAM+2
@@ -143,19 +143,14 @@ dreamgo: lda #$80
 sky:    lda dli
         cmp #1
         bne sky
-        ldy #96
-@line:  lda $0800-96,y
-        sta WSYNC
-        sta BACKGRND
-        iny
-        bne @line
+; @DREAM_SKY
 @next:  lda dli
         cmp #1
         beq @next
         lda #0
         sta BACKGRND
         jmp sky
-source: .byte PROGBANK,PROGBANK+1,GFXBANK,GFXBANK+1,GFXBANK+2
+source: .byte PROGBANK,PROGBANK+1,PROGBANK+2,GFXBANK+1,GFXBANK+2,GFXBANK
 modes:  .byte $40,$40,$43
 ; zacatek sceny, panel, konec panelu
 switch: pha

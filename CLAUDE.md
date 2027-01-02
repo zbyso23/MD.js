@@ -23,5 +23,6 @@
 
 ## Ostatní
 
+- Postupy a triky z her (kresba kódem, rozpočet MARIE, paměť, zvuk, testy) jsou v `docs/POSTUPY-A-TRIKY.md`. Nové tam připisovat.
 - Texty ve hrách anglicky, popisy na stránkách kolem nich česky.
 - Emulace čipsetu Amigy se nemění.

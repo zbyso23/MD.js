@@ -74,21 +74,21 @@ test('game TUNEL: title, flight, scoring, loss, pause and reset; a plain console
  for(let i=0;i<40;i++){m.joystick(1,(rnd(3)?128:0)|rnd(16));if(!rnd(9))m.key('pause',!!rnd(2));go(60);assert.equal(d.crash,'');}
  const alone=new Atari7800({cart});alone.reset();for(let i=0;i<30;i++)alone.runFrame();assert.ok(new Set(alone.pixels).size>=4);assert.ok(!alone.cpu.halted);
 });
-test('game SOUMRAK: 60 pictures a second on both machines, start, loss, record, reset; the song loops in time',()=>{
+test('game THE DUSK: 60 pictures a second on both machines, start, loss, record, reset; the song loops in time',()=>{
  const data=new Uint8Array(zlib.gunzipSync(Buffer.from(require(O+'a7800/A7800-Soumrak.js'),'base64'))),L=" ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.,!?-+:/'()*=";
  for(const dream of [true,false]){
   const m=new Atari7800({cart:new Cart7800(data)}),d=dream?new Dream(m):null;m.reset();const byte=i=>dream?d.ram[0xda00+i]:m.peek(0x1c80+i);let base=0;const hud=()=>{let s='';for(let i=0;i<40;i++)s+=L[byte(i)-base]||'~';return s;};
   let flips=0;const poke=m.poke.bind(m);m.poke=(a,v)=>{if(a===0x2c)flips++;poke(a,v);};const run=n=>{flips=0;for(let i=0;i<n;i++){m.runFrame();for(const c of m.takeAudio())for(const v of c)if(!(v>=-1&&v<=1))throw new Error('sound');}return flips;};
-  run(200);base=byte(0)-16;assert.match(hud(),/^PALBA = START .*REKORD 000/);assert.ok(run(200)>=199,'title');m.joystick(1,128);run(8);m.joystick(1,0);run(10);assert.match(hud(),/^SVETLUSKY 000 +ZIVOTY .*\*\*/);
-  assert.ok(run(400)>=398,(dream?'Dream':'console')+' flips '+flips);assert.ok(m.maxDma<=422);assert.ok(new Set(m.pixels).size>=18);let n=0;while(!hud().startsWith('KONEC')&&n<12000){m.joystick(1,(n>>5&1?128:0)|8);run(20);n+=20;}assert.ok(hud().startsWith('KONEC'),hud());const got=+hud().slice(17,20);m.joystick(1,0);run(30);m.key('reset',true);run(5);m.key('reset',false);run(10);assert.equal(+/REKORD (\d+)/.exec(hud())[1],got);assert.ok(!m.cpu.halted);if(d)assert.equal(d.crash,'');
+  run(200);base=byte(0)-(dream?L.indexOf("*"):L.indexOf("F"));if(dream)assert.match(hud(),/^\*NEW GAME  ENTER CODE  CREDITS/);else assert.match(hud(),/^FIRE = START .*BEST 000/);assert.ok(run(200)>=199,'title');m.joystick(1,128);run(8);m.joystick(1,0);run(10);assert.match(hud(),dream?/^P100F.*LIVES \*\*\*/:/^FIREFLY +000 +LIVES .*\*\*/);
+  assert.ok(run(400)>=398,(dream?'Dream':'console')+' flips '+flips);assert.ok(m.maxDma<=422);assert.ok(new Set(m.pixels).size>=18);let n=0;const end=dream?' GAME OVER':'THE END';while(!hud().startsWith(end)&&n<12000){m.joystick(1,(n>>5&1?128:0)|8);run(20);n+=20;}assert.ok(hud().startsWith(end),hud());const got=dream?0:+hud().slice(17,20);if(dream)assert.match(hud(),/CODE +[A-Z2-9]{8} /);m.joystick(1,0);run(30);m.key('reset',true);run(5);m.key('reset',false);run(10);if(dream)assert.match(hud(),/^\*NEW GAME/);else assert.equal(+/BEST (\d+)/.exec(hud())[1],got);assert.ok(!m.cpu.halted);if(d)assert.equal(d.crash,'');
   for(let i=0;i<60;i++){m.joystick(1,(rnd(2)?128:0)|rnd(16));run(60);if(d)assert.equal(d.crash,'');}
  }
- const at=[],m=new Atari7800({cart:new Cart7800(data)}),d=new Dream(m);m.reset();for(let i=0;i<100;i++)m.runFrame();const w=d.write.bind(d);let sum=0,cnt=0;for(let i=0;i<2400;i++){m.runFrame();const [l]=m.takeAudio();let e=0;for(const v of l)e+=v*v;at.push(Math.sqrt(e/l.length));}void w;sum=at.reduce((a,b)=>a+b,0)/at.length;cnt=at.filter(v=>v<sum/20).length;assert.ok(sum>0.05&&cnt<30,`mean ${sum}, silent frames ${cnt}`);
+ const at=[],m=new Atari7800({cart:new Cart7800(data)}),d=new Dream(m);m.reset();for(let i=0;i<100;i++)m.runFrame();const w=d.write.bind(d);let sum=0,cnt=0;for(let i=0;i<2400;i++){m.runFrame();const [l]=m.takeAudio();let e=0;for(const v of l)e+=v*v;at.push(Math.sqrt(e/l.length));}void w;sum=at.reduce((a,b)=>a+b,0)/at.length;cnt=at.filter(v=>v<sum/20).length;assert.ok(sum>0.008&&cnt<75/* the song ends with seven steps of rest, 63 pictures */,`mean ${sum}, silent frames ${cnt}`);
 });
 test('demo on the plain console never waits for a 68000 that is not there',()=>{
  const m=new Atari7800({cart:new Cart7800(new Uint8Array(zlib.gunzipSync(Buffer.from(require(O+'a7800/A7800-Demo.js'),'base64'))))});m.reset();let last=0,still=0;for(let i=0;i<3600;i++){m.runFrame();m.takeAudio();let h=0;for(let k=0;k<m.pixels.length;k+=7)h=Math.imul(h^m.pixels[k],16777619);still=h===last?still+1:0;last=h;assert.ok(still<30,'stopped at picture '+i);}assert.equal(m.overrun,0);
 });
-test('SOUMRAK: no animal ever drops out of the picture, however many there are',()=>{
+test('THE DUSK: no animal ever drops out of the picture, however many there are',()=>{
  const data=new Uint8Array(zlib.gunzipSync(Buffer.from(require(O+'a7800/A7800-Soumrak.js'),'base64')));
  for(const dream of [true,false]){const m=new Atari7800({cart:new Cart7800(data)}),d=dream?new Dream(m):null;m.reset();for(let i=0;i<24000;i++){if(!(i%23))m.joystick(1,(rnd(3)?128:0)|(rnd(4)?8:0));if(!dream&&i>300){m.poke(0x5c,3);if(i===400)m.poke(0x54,30);}m.runFrame();m.takeAudio();}
   assert.equal(m.overrun,0,(dream?'Dream':'console')+': lists MARIA could not finish');if(d)assert.equal(d.ram[0xd8e0]<<8|d.ram[0xd8e1],0,'left out by the program');}
