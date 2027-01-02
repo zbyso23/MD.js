@@ -1,0 +1,15 @@
+# KARPATY 1476: zdrojové obrázky
+
+Návrhy od autora hry (zbyso23), poslané 2. 1. 2027 jako předloha. Slouží jen pro tento projekt.
+
+Do hry se z nich bere **jen rámeček** (ozdobné lemy, rámy panelů, titulní štítek, kompas). Všechno ostatní se kreslí znovu, i s animacemi.
+
+| soubor | co ukazuje |
+|---|---|
+| `mock-view.png` | herní pohled v kryptě: meč, štít, kostlivec, HUD |
+| `mock-inventory.png` | výbava hrdiny, batoh a detail předmětu |
+| `mock-bestiary.png` | šest potvor pro Demo: vlk, loupežník, kostlivec, neklidný mrtvý, bludička, strážce svatyně |
+| `mock-forest-bow.png` | lesní cesta, luk v klidu, vlk |
+| `mock-forest-bow-attack.png` | natažený luk se šípem |
+| `mock-shrine-staff.png` | zatopená svatyně, magická hůl v klidu |
+| `mock-shrine-staff-attack.png` | útok holí (blesk) |
