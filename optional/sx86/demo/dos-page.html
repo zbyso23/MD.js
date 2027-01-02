@@ -37,7 +37,7 @@ const type=ch=>{if(!machine)return;const a=ch.charCodeAt(0);if(a<127)machine.bio
 field.addEventListener('keydown',e=>{if(!machine)return;const n=NAMED[e.key];if(n){machine.bios.key(n[0],n[1]);e.preventDefault();return;}if(e.ctrlKey&&e.key.length===1){const a=e.key.toLowerCase().charCodeAt(0)-96;if(a>0&&a<27){machine.bios.key(SCAN[e.key.toLowerCase()],a);e.preventDefault();}}});
 field.addEventListener('input',()=>{for(const c of field.value)type(c);field.value='';});
 /* while a game runs on the card the screen shows its picture; keys are held bits on port 60h */
-const HELD={Space:1,KeyM:2,KeyO:4,ArrowLeft:8,ArrowRight:16,ArrowUp:32,ArrowDown:4,KeyX:2,Digit4:8,Digit5:16,Digit6:32,Digit7:64,Digit8:128};
+const HELD={Space:1,KeyM:2,KeyO:4,ArrowLeft:8,ArrowRight:16,ArrowUp:32,ArrowDown:4,KeyX:2,Digit4:8,Digit5:16,Digit6:32,Digit7:64,Digit8:128,KeyW:64};
 const picture=g.createImageData(640,360),pixels=new Uint32Array(picture.data.buffer),pad=document.getElementById('pad');
 let playing=false,audio=null,when=0;const L=new Float32Array(800),R=new Float32Array(800);
 const unlock=()=>{if(!audio){audio=new AudioContext({sampleRate:48000});}audio.resume();};addEventListener('keydown',unlock);addEventListener('pointerdown',unlock);
@@ -61,7 +61,7 @@ function draw(blink){
 }
 let last=0,acc=0,n=0;
 (function loop(now){acc+=Math.min(100,(now||0)-(last||now||0));last=now||0;let k=0;while(acc>=1000/60&&k<4){machine.frame();if(machine.card.running)sound();acc-=1000/60;k++;n++;}if(k===4)acc=0;if(!show())draw(n>>4&1);requestAnimationFrame(loop);})();
-info.textContent='SX86 33 MHz, FreeDOS z diskety 720K, C: pevný disk, D: Game Disk, 4 MiB EMS. Hry: D: a pak SUB87, DUNGEON, ROAD, SOUND nebo DEMO; Esc zpět, Ctrl+1 2 3 takt';
+info.textContent='SX86 33 MHz, FreeDOS z diskety 720K, C: pevný disk, D: Game Disk, 4 MiB EMS. Hry: D: a pak BOXER, SUB87, DUNGEON, ROAD, SOUND nebo DEMO; Esc zpět, Ctrl+1 2 3 takt';
 document.addEventListener('visibilitychange',save);
 })();
 </script></body></html>

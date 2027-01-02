@@ -1653,6 +1653,27 @@ class G3P{
   const f=this.frame(),[a,b,d,e]=this.rect(f,x,y,w,h),bx=(x+f.ox)*f.s,by=(y+f.oy)*f.s,du=sw/(w*f.s),dv=sh/(h*f.s),card=this.card;
   for(let Y=b;Y<e;Y++){const row=at+(sy+((Y+.5-by)*dv|0))*stride+sx;for(let X=a;X<d;X++){const c=card.read8(row+((X+.5-bx)*du|0));if(c||!key)f.buf[Y*W+X]=c;}}
  }
+ /* MESH: the geometry is done by the card. A run of records [op][length][3 corners x,y,z as 8.8, low byte first][material], op 28h with a normal
+  * of three signed bytes behind it (such a face is culled and lit: 8 shades from the material on). Parameters: L address, bytes, centre x, y,
+  * focal x, y, near, light x, y, z, ambient 0-7, L table of material -> colour, flags (1 = smooth shading by screen height, bits 8-11 the LightCLUT bank of it), 12 words of matrix 8.8. */
+ mesh(p){
+  const card=this.card,m=card.ram,s=i=>signed(p[i]),long=i=>p[i]*65536+p[i+1],at=long(0),len=p[2],cx=s(3),cy=s(4),fx=p[5],fy=p[6],near=p[7]||1,L=[s(8),s(9),s(10)],amb=p[11],table=long(12),smooth=p[14]&1,M=Array.from({length:12},(_,i)=>s(15+i));
+  const byte=a=>m[a&0xfffff],word=a=>(byte(a)|byte(a+1)<<8)<<16>>16,char=a=>byte(a)<<24>>24,clamp=v=>v<-12000?-12000:v>12000?12000:v;let faces=0;
+  for(let a=at;a<at+len;){
+   const op=byte(a),n=byte(a+1),d=a+2;a=d+n;if(op!==0x22&&op!==0x28)continue;faces++;
+   const cam=[0,6,12].map(o=>{const x=word(d+o),y=word(d+o+2),z=word(d+o+4);return [0,4,8].map(r=>Math.floor((M[r]*x+M[r+1]*y+M[r+2]*z)/256)+M[r+3]);});
+   const q=[];for(let i=0;i<3;i++){const u=cam[i],v=cam[(i+1)%3],iu=u[2]>=near,iv=v[2]>=near;if(iu)q.push(u);if(iu!==iv){const [i0,o0]=iu?[u,v]:[v,u],t=(near-i0[2])/(o0[2]-i0[2]);q.push([i0[0]+(o0[0]-i0[0])*t,i0[1]+(o0[1]-i0[1])*t,near]);}}
+   if(q.length<3)continue;const pt=q.map(([x,y,z])=>[clamp(cx+Math.floor(x*fx/z)),clamp(cy+Math.floor(y*fy/z))]);
+   if(pt.every(v=>v[0]<0)||pt.every(v=>v[0]>=W)||pt.every(v=>v[1]<0)||pt.every(v=>v[1]>=H))continue;
+   let mat=byte(d+18);
+   if(op===0x28){let area=0;for(let i=0;i<pt.length;i++){const u=pt[i],v=pt[(i+1)%pt.length];area+=u[0]*v[1]-v[0]*u[1];}if(area<=0)continue;
+    const nx=char(d+19),ny=char(d+20),nz=char(d+21);let lit=0;for(let r=0;r<3;r++)lit+=((M[r*4]*nx+M[r*4+1]*ny+M[r*4+2]*nz)>>8)*L[r];mat+=Math.min(7,(lit>0?lit>>11:0)+amb);}
+   const colour=m[(table+mat)&0xfffff],mid=(pt[0][1]+pt[1][1]+pt[2][1])/3,shaded=smooth&&op===0x28,bank=this.bank;if(shaded)this.bank=p[14]>>8&15;
+   for(let i=1;i+1<pt.length;i++){const v=[pt[0],pt[i],pt[i+1]].map(([x,y])=>({x,y,z:0,u:0,v:0,l:shaded?Math.max(80,Math.min(255,200+(mid-y)*5)):this.level}));this.triangle(v,colour);}
+   this.bank=bank;
+  }
+  card.cpu.cycles+=16+faces*24;card.tris+=faces;
+ }
  /* one command with its parameter words; true ends a list */
  exec(op,p){
   const s=i=>signed(p[i]),long=i=>p[i]*65536+p[i+1],s32=i=>long(i)|0,card=this.card;
@@ -1682,6 +1703,7 @@ class G3P{
    case 0x27:this.column(s(0),s(1),s(2),p[3],s32(4),s32(6),Math.min(255,p[8]),p[9],p[10]);break;
    case 0x28:this.warp(s(0),s(1),p[2],p[3],s(4),p[5],p[6]);break;
    case 0x29:this.copy(s(0),s(1),s(2),s(3),p[4],p[5]);break;
+   case 0x30:this.mesh(p);break;
    case 0x2f:this.blit(s(0),s(1),p[2],p[3],long(4),p[6],p[7],p[8],p[9],p[10],p[11]&1);break;
    case 0x2a:{const v=p[1],r=(v>>11)*255/31|0,g=(v>>5&63)*255/63|0,b=(v&31)*255/31|0;card.pal[p[0]&255]=(0xff000000|b<<16|g<<8|r)>>>0;card.lutKey=null;break;}
    case 0x2b:card.fade={colour:p[0],amount:Math.min(256,p[1])};card.lutKey=null;break;

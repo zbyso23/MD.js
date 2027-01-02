@@ -8,7 +8,7 @@ const prompt=(m,re)=>until(m,()=>re.test(screen(m)),1800,re);
 test('games start from FreeDOS by their name, Esc comes back, another one follows',()=>{
  const m=Machine.boot(new Uint8Array(fs.readFileSync(path.join(__dirname,'../disks/freedos-720k.img'))),{game:gameDisk(games())});
  prompt(m,/A:\\>\s*$/);type(m,'d:\r');prompt(m,/D:\\>\s*$/);
- for(const name of ['sub87','dungeon','road','sound','demo']){
+ for(const name of ['boxer','sub87','dungeon','road','sound','demo']){
   type(m,name+'\r');until(m,()=>m.card.running&&m.card.flips>20,1800,name);assert.ok(new Set(m.card.pixels).size>4,name+' draws');
   m.bios.key(1,27);until(m,()=>!m.card.running,300,'návrat');prompt(m,/D:\\>\s*$/);
  }

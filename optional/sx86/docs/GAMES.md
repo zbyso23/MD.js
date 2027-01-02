@@ -21,6 +21,15 @@ adresa v kartě), `CARD_START`, potom jednou za snímek klávesy (`CARD_SUBMIT`)
 Nová hra: přidat ji do `games()` v `demo/build.cjs`.
 
 
+## Boxer League, demo (`games/boxer/`)
+
+Rozsah jako demo na ostatních strojích: muž a žena, posledních pět soupeřů, bez kódů. Pravidla, pohyby, kamery a menu jsou ze hry
+(`games/G3P-Boxer-XT-Demo`), `sx86.c` je vrstva pro sx86: 640×360, 256 barev, geometrie v kartě příkazem `MESH` (G3P 30h), matice
+přes `D.MATMUL`, písmo přes `BLIT`. Sestavení: `node games/boxer/build.cjs`, potom `node demo/build.cjs`.
+
+Šipky pohyb, mezerník úder (s šipkami různé údery), `M` kryt, `W` nebo `O` kamera. V menu GPU: LOW ploché trojúhelníky, MED navíc reflektory
+(míchání přes BlendCLUT), HIGH navíc plynulé stínování těl přes LightCLUT. Rozlišení se nemění.
+
 ## Race Sub-87 (`games/sub87/`)
 
 Demo se dvěma misemi. Pravidla (`game.h`, `race.h`, `maps.h` z `maps.cjs`) jsou hra z ostatních strojů, `view.h` je její obraz,
