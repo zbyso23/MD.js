@@ -5,6 +5,7 @@
 const node=typeof module!=='undefined'&&module.exports;
 const {M68000}=node?require('./m68k-core.js'):root.MDM68K,{POKEY}=node?require('./pokey.js'):root.MDPOKEY,{SID}=node?require('./sid.js'):root.MDSID;
 const P=node?require('./packed.js'):root.SX86Packed;
+const {Video,BASE,END}=node?require('./video.js'):root.SX86Video;
 const {ALINE}=node?require('../development/isa.js'):root.SX86ISA;
 const W=640,H=360,RATE=48000,IO=0xf00000;
 const MODES=[{name:'COMPAT',mhz:16,w:320,h:180,every:2},{name:'STANDARD',mhz:33,w:640,h:360,every:2},{name:'TURBO',mhz:50,w:640,h:360,every:1}];
@@ -27,21 +28,24 @@ class Card{
   this.mode=1;this.nextMode=1;this.frames=0;this.flips=0;this.flip=false;this.mono=0;this.tint=2;this.overlayOn=1;this.keys=0;this.port=new Uint16Array(64);this.tris=0;
   this.dac=[0,1].map(()=>({on:false,adpcm:false,loop:false,addr:0,len:0,rate:11025,vol:0,pan:128,pos:0,phase:0,sample:0,pred:0,index:0}));
   this.pokey=new POKEY({sampleRate:RATE});this.sid=new SID({sampleRate:RATE,model:8580});this.frac=[0,0];
-  this.cpu=new M68000(this);this.budget=0;this.running=false;if(program){this.ram.set(program,0);this.start();}
+  this.video=new Video(this);this.cpu=new M68000(this);this.budget=0;this.running=false;if(program){this.ram.set(program,0);this.start();}
  }
  start(){this.cpu.reset();this.running=true;this.budget=0;}
  /* ---- bus */
- read8(a){if(a<0x100000)return this.ram[a];if(a>=0x200000&&a<0x300000)return this.rom[a-0x200000];if(a>=IO){const v=this.read16(a&~1);return a&1?v&255:v>>8;}return 0xff;}
+ read8(a){if(a<0x100000)return this.ram[a];if(a>=0x200000&&a<0x300000)return this.rom[a-0x200000];if(a>=0x1d0000&&a<0x1d2000)return this.video.oam[a-0x1d0000];if(a>=IO){const v=this.read16(a&~1);return a&1?v&255:v>>8;}return 0xff;}
  read16(a){
   if(a<0x100000)return this.ram[a]<<8|this.ram[a+1];
   if(a>=0x200000&&a<0x300000)return this.rom[a-0x200000]<<8|this.rom[a-0x1fffff];
+  if(a>=0x1d0000&&a<0x1d2000)return this.video.oam[a-0x1d0000]<<8|this.video.oam[a-0x1cffff];
+  if(a>=IO+BASE&&a<IO+END)return this.video.get(a-IO);
   if(a>=IO){const m=MODES[this.mode];switch(a-IO){case 0:return this.mode;case 2:return m.w;case 4:return m.h;case 6:return this.frames&0xffff;case 8:return this.keys;case 10:return this.dac[0].on|this.dac[1].on<<1;}}
   return 0xffff;
  }
- write8(a,v){if(a<0x100000)this.ram[a]=v;else if(a>=IO)this.out(a-IO&~1,v);}
- write16(a,v){if(a<0x100000){this.ram[a]=v>>8;this.ram[a+1]=v;}else if(a>=IO)this.out(a-IO,v);}
+ write8(a,v){if(a<0x100000)this.ram[a]=v;else if(a>=0x1d0000&&a<0x1d2000)this.video.oam[a-0x1d0000]=v;else if(a>=IO)this.out(a-IO&~1,v);}
+ write16(a,v){if(a<0x100000){this.ram[a]=v>>8;this.ram[a+1]=v;}else if(a>=0x1d0000&&a<0x1d2000){this.video.oam[a-0x1d0000]=v>>8;this.video.oam[a-0x1cffff]=v;}else if(a>=IO)this.out(a-IO,v);}
  out(r,v){
-  if(r<0x80){this.port[r>>1]=v;
+  if(r>=BASE&&r<END)this.video.set(r,v);
+  else if(r<0x80){this.port[r>>1]=v;
    if(r===0x10)this.command(v);
    else if(r===0x12){this.mono=v&1;this.tint=v>>8&15;}
    else if(r===0x14)this.overlayOn=v&1;
@@ -132,11 +136,13 @@ class Card{
     else fb[i]=colour(Math.max(0,Math.min(63,a*A.u+b*B.u+c*C.u|0)),Math.max(0,Math.min(63,a*A.v+b*B.v+c*C.v|0)));}}
  }
  /* ---- one 1/60 s: the processor, the picture, the sound */
+ tintColour(){return [[255,176,0],[64,255,96],[96,224,255],[255,255,255]][this.tint&3];}
  compose(){
   const m=MODES[this.mode],fb=this.fb[this.back^1],over=this.over,out=this.pixels,half=m.w!==W,key=this.mono?this.tint&3:4;
-  if(key!==this.lutKey){this.lutKey=key;const tint=[[255,176,0],[64,255,96],[96,224,255],[255,255,255]][key&3];
+  if(key!==this.lutKey){this.lutKey=key;const tint=this.tintColour();
    this.lut=key===4?this.pal:this.pal.map(c=>{const l=((c&255)*3+(c>>8&255)*6+(c>>16&255))/10/255;return (0xff000000|(tint[2]*l)<<16|(tint[1]*l)<<8|(tint[0]*l))>>>0;});}
   const lut=this.lut,show=this.overlayOn;
+  if(this.video.active()){this.video.compose(m,fb,lut,show?over:null,out);return;}
   for(let y=0,i=0;y<H;y++){const row=(half?y>>1:y)*W;for(let x=0;x<W;x++,i++){const o=show?over[i]:0;out[i]=lut[o||fb[row+(half?x>>1:x)]];}}
  }
  adpcm(c,n){
@@ -154,7 +160,7 @@ class Card{
  }
  frame(){
   if(this.nextMode!==this.mode){this.mode=this.nextMode;for(const f of this.fb)f.fill(0);this.over.fill(0);}
-  const m=MODES[this.mode];this.frames++;
+  const m=MODES[this.mode];this.frames++;this.video.tick();
   if(this.frames%m.every===0){this.cpu.irq=6;}
   if(!this.running)return false;
   this.budget+=m.mhz*1e6/60;
