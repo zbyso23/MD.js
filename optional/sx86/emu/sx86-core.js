@@ -6,6 +6,8 @@
 const P=typeof module!=='undefined'&&module.exports?require('./packed.js'):root.SX86Packed;
 const CF=1,PF=4,AF=16,ZF=64,SF=128,TF=256,IF=512,DF=1024,OF=2048;
 const PARITY=new Uint8Array(256);for(let i=0;i<256;i++){let p=i;p^=p>>4;p^=p>>2;p^=p>>1;PARITY[i]=p&1?0:PF;}
+/* CPU clocks of n bytes in one direction: bursts of 16 words, the first word 3 bus clocks, every other 1; bus = clock/2 */
+const burst=n=>{const words=(n+1)>>1;return 2*(words+2*Math.ceil(words/16));};
 class SX86{
  constructor(memory,bus={},{device=0xa0000,chip8086=false}={}){this.mem=memory;this.bus=bus;this.device=device;this.chip8086=chip8086;
   this.r=new Uint16Array(8);this.rh=new Uint16Array(8);this.s=new Uint16Array(4);this.base=new Int32Array(4);this.reset();}
@@ -80,6 +82,11 @@ class SX86{
  string(op){
   const w=op&1,step=(this.flags&DF?-1:1)*(w+1),r=this.r,src=this.base[this.over<0?3:this.over],es=this.base[0],kind=op&0xfe;
   if(this.rep&&!r[1])return;
+  if(this.rep&&(kind===0xa4||kind===0xaa)){const n=r[1]*(w+1),t=this.cycles;this.strings(w,kind,step,src,es);this.cycles=t+burst(n)*(kind===0xa4?2:1);return;}
+  this.strings(w,kind,step,src,es);
+ }
+ strings(w,kind,step,src,es){
+  const r=this.r;
   do{
    switch(kind){
     case 0xa4:this.wr(w,es,r[7],this.rd(w,src,r[6]));r[6]+=step;r[7]+=step;break;
@@ -292,6 +299,7 @@ class SX86{
  string32(op){
   const step=this.flags&DF?-4:4,r=this.r,src=this.base[this.over<0?3:this.over],es=this.base[0],get=(b,o)=>(this.rw(b,o)+this.rw(b,o+2)*65536)>>>0,put=(b,o,v)=>{this.ww(b,o,v&0xffff);this.ww(b,o+2,v>>>16);};
   if(this.rep&&!r[1])return;
+  const t=this.cycles,n=r[1]*4,fast=this.rep&&(op===0xa5||op===0xab);
   do{
    if(op===0xa5){put(es,r[7],get(src,r[6]));r[6]+=step;r[7]+=step;}
    else if(op===0xab){put(es,r[7],this.g32(0));r[7]+=step;}
@@ -301,12 +309,18 @@ class SX86{
    if(!this.rep)return;r[1]--;
    if((op===0xa7||op===0xaf)&&!!(this.flags&ZF)!==(this.rep===0xf3))return;
   }while(r[1]);
+  if(fast)this.cycles=t+burst(n)*(op===0xa5?2:1);
  }
  /* ---- 0Fh: the instructions of the 80386 that are here, then the own ones */
  two(code){
   const o32=this.o32,get=()=>o32?this.rd32():this.load(1),put=v=>o32?this.wr32(v):this.save(1,v),reg=()=>o32?this.g32(this.reg):this.r[this.reg],set=v=>{if(o32)this.s32r(this.reg,v);else this.r[this.reg]=v;},bits=o32?32:16;
   if(code>=0x80&&code<0x90){const d=o32?this.fetch32():this.fetch16();if(this.condition(code&15))this.ip=(this.ip+d)&0xffff;return;}
   switch(code){
+   /* block instructions: DS:SI to ES:DI, CX bytes (AL for xfill), forward; xmovr may overlap either way */
+   case 0x00:case 0x01:case 0x02:case 0x03:{const src=this.base[this.over<0?3:this.over],es=this.base[0],n=this.r[1],si=this.r[6],di=this.r[7],t=this.cycles;
+    const back=code===1&&((es+di-src-si)&0xfffff)<n;
+    for(let k=0;k<n;k++){const i=back?n-1-k:k;this.wb(es,di+i,code<2?this.rb(src,si+i):code===2?this.r[0]&255:0);}
+    if(code<2)this.r[6]+=n;this.r[7]+=n;this.r[1]=0;this.cycles=t+burst(n)*(code<2?2:1);return;}
    case 0xa3:case 0xab:case 0xb3:case 0xbb:{this.modrm();this.bit(code===0xa3?0:code===0xab?1:code===0xb3?2:3,reg()|0,bits,true);return;}
    case 0xba:{this.modrm();const g=this.group,n=this.fetch();if(g<4)return this.interrupt(6);this.bit(g-4,n&(bits-1),bits,false);return;}
    case 0xa4:case 0xa5:case 0xac:case 0xad:{this.modrm();const n=(code&1?this.r[1]&255:this.fetch())&31;let d=get(),s=reg(),c=0;if(!n)return;

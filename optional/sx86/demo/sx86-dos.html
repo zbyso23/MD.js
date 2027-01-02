@@ -545,6 +545,8 @@ const api={M68000,flags:{C,V,Z,N,X}};if(typeof module!=='undefined'&&module.expo
 const P=typeof module!=='undefined'&&module.exports?require('./packed.js'):root.SX86Packed;
 const CF=1,PF=4,AF=16,ZF=64,SF=128,TF=256,IF=512,DF=1024,OF=2048;
 const PARITY=new Uint8Array(256);for(let i=0;i<256;i++){let p=i;p^=p>>4;p^=p>>2;p^=p>>1;PARITY[i]=p&1?0:PF;}
+/* CPU clocks of n bytes in one direction: bursts of 16 words, the first word 3 bus clocks, every other 1; bus = clock/2 */
+const burst=n=>{const words=(n+1)>>1;return 2*(words+2*Math.ceil(words/16));};
 class SX86{
  constructor(memory,bus={},{device=0xa0000,chip8086=false}={}){this.mem=memory;this.bus=bus;this.device=device;this.chip8086=chip8086;
   this.r=new Uint16Array(8);this.rh=new Uint16Array(8);this.s=new Uint16Array(4);this.base=new Int32Array(4);this.reset();}
@@ -619,6 +621,11 @@ class SX86{
  string(op){
   const w=op&1,step=(this.flags&DF?-1:1)*(w+1),r=this.r,src=this.base[this.over<0?3:this.over],es=this.base[0],kind=op&0xfe;
   if(this.rep&&!r[1])return;
+  if(this.rep&&(kind===0xa4||kind===0xaa)){const n=r[1]*(w+1),t=this.cycles;this.strings(w,kind,step,src,es);this.cycles=t+burst(n)*(kind===0xa4?2:1);return;}
+  this.strings(w,kind,step,src,es);
+ }
+ strings(w,kind,step,src,es){
+  const r=this.r;
   do{
    switch(kind){
     case 0xa4:this.wr(w,es,r[7],this.rd(w,src,r[6]));r[6]+=step;r[7]+=step;break;
@@ -831,6 +838,7 @@ class SX86{
  string32(op){
   const step=this.flags&DF?-4:4,r=this.r,src=this.base[this.over<0?3:this.over],es=this.base[0],get=(b,o)=>(this.rw(b,o)+this.rw(b,o+2)*65536)>>>0,put=(b,o,v)=>{this.ww(b,o,v&0xffff);this.ww(b,o+2,v>>>16);};
   if(this.rep&&!r[1])return;
+  const t=this.cycles,n=r[1]*4,fast=this.rep&&(op===0xa5||op===0xab);
   do{
    if(op===0xa5){put(es,r[7],get(src,r[6]));r[6]+=step;r[7]+=step;}
    else if(op===0xab){put(es,r[7],this.g32(0));r[7]+=step;}
@@ -840,12 +848,18 @@ class SX86{
    if(!this.rep)return;r[1]--;
    if((op===0xa7||op===0xaf)&&!!(this.flags&ZF)!==(this.rep===0xf3))return;
   }while(r[1]);
+  if(fast)this.cycles=t+burst(n)*(op===0xa5?2:1);
  }
  /* ---- 0Fh: the instructions of the 80386 that are here, then the own ones */
  two(code){
   const o32=this.o32,get=()=>o32?this.rd32():this.load(1),put=v=>o32?this.wr32(v):this.save(1,v),reg=()=>o32?this.g32(this.reg):this.r[this.reg],set=v=>{if(o32)this.s32r(this.reg,v);else this.r[this.reg]=v;},bits=o32?32:16;
   if(code>=0x80&&code<0x90){const d=o32?this.fetch32():this.fetch16();if(this.condition(code&15))this.ip=(this.ip+d)&0xffff;return;}
   switch(code){
+   /* block instructions: DS:SI to ES:DI, CX bytes (AL for xfill), forward; xmovr may overlap either way */
+   case 0x00:case 0x01:case 0x02:case 0x03:{const src=this.base[this.over<0?3:this.over],es=this.base[0],n=this.r[1],si=this.r[6],di=this.r[7],t=this.cycles;
+    const back=code===1&&((es+di-src-si)&0xfffff)<n;
+    for(let k=0;k<n;k++){const i=back?n-1-k:k;this.wb(es,di+i,code<2?this.rb(src,si+i):code===2?this.r[0]&255:0);}
+    if(code<2)this.r[6]+=n;this.r[7]+=n;this.r[1]=0;this.cycles=t+burst(n)*(code<2?2:1);return;}
    case 0xa3:case 0xab:case 0xb3:case 0xbb:{this.modrm();this.bit(code===0xa3?0:code===0xab?1:code===0xb3?2:3,reg()|0,bits,true);return;}
    case 0xba:{this.modrm();const g=this.group,n=this.fetch();if(g<4)return this.interrupt(6);this.bit(g-4,n&(bits-1),bits,false);return;}
    case 0xa4:case 0xa5:case 0xac:case 0xad:{this.modrm();const n=(code&1?this.r[1]&255:this.fetch())&31;let d=get(),s=reg(),c=0;if(!n)return;
@@ -1022,6 +1036,63 @@ if(typeof module!=='undefined'&&module.exports)module.exports={SID};root.MDSID={
 })(typeof window!=='undefined'?window:globalThis);
 
 ;
+/* SuperXT DREAM: SuperDMA (SPEC 14), eight channels, burst transfers. Registers: docs/DMA.md. GPL-3.0-only. */
+(function(root){'use strict';
+const CHANNELS=8,BURST=32,ORDER=[6,7,4,5,2,3,0,1],FAIR=8;
+const SPACE={HOST:0,FAST:2,VRAM:3,ROM:7,FDD:9,OAM:12},OP={COPY:0,MOVE:1,FILL:2,ZERO:3,COPY2D:4,SWAP16:5,SWAP32:6};
+/* bus clocks of one burst: the first word 3, every other 1 */
+const cost=bytes=>2+((bytes+1)>>1);
+class DMA{
+ constructor(card){this.card=card;this.reg=new Uint8Array(CHANNELS*32);this.job=new Array(CHANNELS).fill(null);this.credit=0;this.last=-1;this.row=0;}
+ in8(a){return this.reg[a&255];}
+ out8(a,v){a&=255;const at=a&31;if(at===2||at===3||at===28||at===29)return;this.reg[a]=v;if(at===1&&v&128)this.start(a>>5);}
+ w(c,i){return this.reg[c*32+i]|this.reg[c*32+i+1]<<8;}
+ long(c,i){return this.w(c,i)+this.w(c,i+2)*65536;}
+ set(c,i,v){this.reg[c*32+i]=v;this.reg[c*32+i+1]=v>>8;}
+ /* the bytes of a space, or null */
+ space(id){
+  const c=this.card,h=c.host;
+  switch(id){case SPACE.HOST:return h?h.mem:null;case SPACE.FAST:return c.ram;case SPACE.VRAM:return c.fb[c.back];case SPACE.ROM:return c.rom;case SPACE.FDD:return h?h.disk:null;case SPACE.OAM:return c.video.oam;}
+  return null;
+ }
+ start(n){
+  this.reg[n*32+1]&=127;
+  const op=this.reg[n*32],from=this.reg[n*32+4],to=this.reg[n*32+5],fills=op===OP.FILL||op===OP.ZERO,src=fills?null:this.space(from),dst=this.space(to);
+  const length=this.long(n,14),rows=op===OP.COPY2D?this.w(n,18):1,sa=this.long(n,6),da=this.long(n,10),ss=op===OP.COPY2D?this.w(n,20):0,ds=op===OP.COPY2D?this.w(n,22):0;
+  const fits=(m,a,stride)=>m&&a+stride*(rows-1)+length<=m.length,unit=op===OP.SWAP32?4:op===OP.SWAP16?2:1;
+  this.job[n]=null;
+  /* nothing writes the ROM or the host firmware */
+  if(op>6||!fits(dst,da,ds)||(!fills&&!fits(src,sa,ss))||to===SPACE.ROM||(to===SPACE.HOST&&da+ds*(rows-1)+length>0xf0000)||length%unit)return this.set(n,2,2);
+  if(!length||!rows)return this.finish(n);
+  this.job[n]={op,src,dst,sa,da,ss,ds,length,rows,row:0,done:0,value:op===OP.ZERO?0:this.reg[n*32+24],back:op===OP.MOVE&&src===dst&&da>sa};
+  this.set(n,2,1);
+ }
+ finish(n){this.job[n]=null;this.set(n,2,0);this.set(n,28,this.w(n,26));}
+ /* the channel of the next burst: by priority, but after FAIR bursts in a row another waiting one gets a turn */
+ pick(){
+  let first=-1;
+  for(const n of ORDER){if(!this.job[n])continue;if(first<0)first=n;if(n!==this.last||this.row<FAIR)return n;}
+  return first;
+ }
+ burst(n){
+  const j=this.job[n],size=Math.min(BURST,j.length-j.done),at=j.back?j.length-j.done-size:j.done,d=j.da+j.row*j.ds+at;
+  if(!j.src)j.dst.fill(j.value,d,d+size);
+  else{const s=j.sa+j.row*j.ss+at,part=j.src.slice(s,s+size),k=j.op===OP.SWAP16?1:j.op===OP.SWAP32?3:0;
+   if(k)for(let i=0;i<size;i++)j.dst[d+i]=part[i^k];else j.dst.set(part,d);}
+  j.done+=size;if(j.done>=j.length){j.done=0;if(++j.row>=j.rows)this.finish(n);}
+  return cost(size);
+ }
+ busy(){return this.job.some(Boolean);}
+ /* clocks of the bus; an idle controller saves nothing */
+ run(clocks){
+  this.credit+=clocks;
+  while(this.credit>0){const n=this.pick();if(n<0){this.credit=0;return;}if(n===this.last&&this.row<FAIR)this.row++;else{this.last=n;this.row=1;}this.credit-=this.burst(n);}
+ }
+}
+const api={DMA,SPACE,OP,cost};if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.SX86DMA=api;
+})(typeof globalThis!=='undefined'?globalThis:this);
+
+;
 /* SuperXT DREAM: scanout unit of the card (SPEC 10-12): eight layers, 256 sprites, Copper. Registers: docs/VIDEO.md.
  * All coordinates are in the 640×360 space, in every clock mode; COMPAT samples every second pixel. GPL-3.0-only. */
 (function(root){'use strict';
@@ -1131,9 +1202,10 @@ const node=typeof module!=='undefined'&&module.exports;
 const {M68000}=node?require('./m68k-core.js'):root.MDM68K,{POKEY}=node?require('./pokey.js'):root.MDPOKEY,{SID}=node?require('./sid.js'):root.MDSID;
 const P=node?require('./packed.js'):root.SX86Packed;
 const {Video,BASE,END}=node?require('./video.js'):root.SX86Video;
+const {DMA}=node?require('./dma.js'):root.SX86DMA;
 const {ALINE}=node?require('../development/isa.js'):root.SX86ISA;
 const W=640,H=360,RATE=48000,IO=0xf00000;
-const MODES=[{name:'COMPAT',mhz:16,w:320,h:180,every:2},{name:'STANDARD',mhz:33,w:640,h:360,every:2},{name:'TURBO',mhz:50,w:640,h:360,every:1}];
+const MODES=[{name:'COMPAT',mhz:16,bus:8,w:320,h:180,every:2},{name:'STANDARD',mhz:33,bus:16,w:640,h:360,every:2},{name:'TURBO',mhz:50,bus:25,w:640,h:360,every:1}];
 const SIN=new Int32Array(1024);for(let i=0;i<1024;i++)SIN[i]=Math.round(Math.sin(i*Math.PI/512)*65536);
 const STEP=[7,8,9,10,11,12,13,14,16,17,19,21,23,25,28,31,34,37,41,45,50,55,60,66,73,80,88,97,107,118,130,143,157,173,190,209,230,253,279,307,337,371,408,449,494,544,598,658,724,796,876,963,1060,1166,1282,1411,1552,1707,1878,2066,2272,2499,2749,3024,3327,3660,4026,4428,4871,5358,5894,6484,7132,7845,8630,9493,10442,11487,12635,13899,15289,16818,18500,20350,22385,24623,27086,29794,32767];
 const ADJUST=[-1,-1,-1,-1,2,4,6,8];
@@ -1153,7 +1225,7 @@ class Card{
   this.mode=1;this.nextMode=1;this.frames=0;this.flips=0;this.flip=false;this.mono=0;this.tint=2;this.overlayOn=1;this.keys=0;this.port=new Uint16Array(64);this.tris=0;
   this.dac=[0,1].map(()=>({on:false,adpcm:false,loop:false,addr:0,len:0,rate:11025,vol:0,pan:128,pos:0,phase:0,sample:0,pred:0,index:0}));
   this.pokey=new POKEY({sampleRate:RATE});this.sid=new SID({sampleRate:RATE,model:8580});this.frac=[0,0];
-  this.video=new Video(this);this.cpu=new M68000(this);this.budget=0;this.running=false;if(program){this.ram.set(program,0);this.start();}
+  this.host=null;this.dma=new DMA(this);this.video=new Video(this);this.cpu=new M68000(this);this.budget=0;this.running=false;if(program){this.ram.set(program,0);this.start();}
  }
  start(){this.cpu.reset();this.running=true;this.budget=0;}
  /* ---- bus */
@@ -1163,13 +1235,15 @@ class Card{
   if(a>=0x200000&&a<0x300000)return this.rom[a-0x200000]<<8|this.rom[a-0x1fffff];
   if(a>=0x1d0000&&a<0x1d2000)return this.video.oam[a-0x1d0000]<<8|this.video.oam[a-0x1cffff];
   if(a>=IO+BASE&&a<IO+END)return this.video.get(a-IO);
+  if(a>=IO+0x500&&a<IO+0x600)return this.dma.in8(a-IO)<<8|this.dma.in8(a-IO+1);
   if(a>=IO){const m=MODES[this.mode];switch(a-IO){case 0:return this.mode;case 2:return m.w;case 4:return m.h;case 6:return this.frames&0xffff;case 8:return this.keys;case 10:return this.dac[0].on|this.dac[1].on<<1;}}
   return 0xffff;
  }
  write8(a,v){if(a<0x100000)this.ram[a]=v;else if(a>=0x1d0000&&a<0x1d2000)this.video.oam[a-0x1d0000]=v;else if(a>=IO)this.out(a-IO&~1,v);}
  write16(a,v){if(a<0x100000){this.ram[a]=v>>8;this.ram[a+1]=v;}else if(a>=0x1d0000&&a<0x1d2000){this.video.oam[a-0x1d0000]=v>>8;this.video.oam[a-0x1cffff]=v;}else if(a>=IO)this.out(a-IO,v);}
  out(r,v){
-  if(r>=BASE&&r<END)this.video.set(r,v);
+  if(r>=0x500&&r<0x600){this.dma.out8(r,v&255);this.dma.out8(r+1,v>>8);} /* registers are little-endian words on both sides */
+  else if(r>=BASE&&r<END)this.video.set(r,v);
   else if(r<0x80){this.port[r>>1]=v;
    if(r===0x10)this.command(v);
    else if(r===0x12){this.mono=v&1;this.tint=v>>8&15;}
@@ -1287,9 +1361,10 @@ class Card{
   if(this.nextMode!==this.mode){this.mode=this.nextMode;for(const f of this.fb)f.fill(0);this.over.fill(0);}
   const m=MODES[this.mode];this.frames++;this.video.tick();
   if(this.frames%m.every===0){this.cpu.irq=6;}
-  if(!this.running)return false;
-  this.budget+=m.mhz*1e6/60;
-  while(this.budget>0){this.budget-=this.cpu.step();if(this.cpu.irq&&this.cpu.mask>=6)this.cpu.irq=0;if(this.cpu.halted)throw new Error('M68000-D halted');if(this.cpu.stopped&&!this.cpu.irq){this.budget=0;}}
+  if(!this.running){this.dma.run(m.bus*1e6/60);return false;}
+  /* sixteen slices, so that a program waiting for a transfer sees it end within a picture */
+  for(let s=0;s<16;s++){this.dma.run(m.bus*1e6/960);this.budget+=m.mhz*1e6/960;
+   while(this.budget>0){this.budget-=this.cpu.step();if(this.cpu.irq&&this.cpu.mask>=6)this.cpu.irq=0;if(this.cpu.halted)throw new Error('M68000-D halted');if(this.cpu.stopped&&!this.cpu.irq){this.budget=0;}}}
   if(this.flip){this.flip=false;this.back^=1;this.flips++;this.compose();return true;}
   return false;
  }
@@ -1403,18 +1478,18 @@ class Machine{
  /* host: a .COM program, loaded at 1000:0100; cardImage: the program of M68000-D, put at 2000:0000 behind its length */
  constructor(host,cardImage,rom){
   this.mem=new Uint8Array(1<<20);this.card=new Card(null,rom);this.keys=0;this.wantMode=255;this.budget=0;this.bios=null;
-  const cpu=this.cpu=new SX86(this.mem,this);
+  const cpu=this.cpu=new SX86(this.mem,this);this.card.host={mem:this.mem,disk:null};
   /* firmware: INT n is "out port,al; iret" in the ROM area */
   [[8,[0xcf]],[0x60,[0xe6,0xe0,0xcf]],[0x61,[0xe6,0xe1,0xcf]]].forEach(([n,code],i)=>{this.mem.set(code,0xf0000+i*8);this.mem.set([i*8,0,0,0xf0],n*4);});
   this.mem.set(host,0x10100);const n=cardImage.length;this.mem.set([n&255,n>>8&255,n>>16&255,n>>24&255],0x20000);this.mem.set(cardImage,0x20004);
   for(let s=0;s<4;s++)cpu.setSeg(s,0x1000);cpu.ip=0x100;cpu.r[4]=0xfffe;
  }
  /* a machine that boots a floppy instead of running a program */
- static boot(disk){const m=new Machine(new Uint8Array(0),new Uint8Array(0),new Uint8Array(0));m.mem.fill(0);m.bios=new BIOS(m,disk);m.bios.boot();return m;}
+ static boot(disk){const m=new Machine(new Uint8Array(0),new Uint8Array(0),new Uint8Array(0));m.mem.fill(0);m.bios=new BIOS(m,disk);m.card.host.disk=disk;m.bios.boot();return m;}
  read8(a){return this.mem[a];}
  write8(a,v){if(a<0xf0000)this.mem[a]=v;}
- in8(port){return port===0x60?this.keys&255:port===0x64?this.wantMode:255;}
- out8(port){if(this.bios){if(this.cpu.s[1]!==0xf000)return;if(port<0xe0){this.bios.call(port);return;}}if(port===0xe0)this.video();else if(port===0xe1)this.cardService();}
+ in8(port){if(port>=0x400&&port<0x500)return this.card.dma.in8(port);return port===0x60?this.keys&255:port===0x64?this.wantMode:255;}
+ out8(port,v){if(port>=0x400&&port<0x500)return this.card.dma.out8(port,v);if(this.bios){if(this.cpu.s[1]!==0xf000)return;if(port<0xe0){this.bios.call(port);return;}}if(port===0xe0)this.video();else if(port===0xe1)this.cardService();}
  video(){const r=this.cpu.r;if(r[0]===0xd001&&r[3]<MODES.length){this.card.nextMode=r[3];if(this.wantMode===r[3])this.wantMode=255;}}
  cardService(){
   const r=this.cpu.r,card=this.card,done=ax=>{r[0]=ax;};

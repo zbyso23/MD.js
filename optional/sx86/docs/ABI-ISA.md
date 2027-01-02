@@ -5,6 +5,8 @@ s pevně danými registry. Registry hotových instrukcí jsou níže; u ostatní
 
 ## SX86: 0Fh + bajt
 
+Hotové blokové instrukce (XMOV, XMOVR, XFILL, XZERO) a jejich časování: [DMA.md](DMA.md).
+
 Na 8086 je 0Fh `POP CS`, SX86 ji nemá.
 
 | Bajty | Instrukce |

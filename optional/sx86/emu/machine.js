@@ -8,18 +8,18 @@ class Machine{
  /* host: a .COM program, loaded at 1000:0100; cardImage: the program of M68000-D, put at 2000:0000 behind its length */
  constructor(host,cardImage,rom){
   this.mem=new Uint8Array(1<<20);this.card=new Card(null,rom);this.keys=0;this.wantMode=255;this.budget=0;this.bios=null;
-  const cpu=this.cpu=new SX86(this.mem,this);
+  const cpu=this.cpu=new SX86(this.mem,this);this.card.host={mem:this.mem,disk:null};
   /* firmware: INT n is "out port,al; iret" in the ROM area */
   [[8,[0xcf]],[0x60,[0xe6,0xe0,0xcf]],[0x61,[0xe6,0xe1,0xcf]]].forEach(([n,code],i)=>{this.mem.set(code,0xf0000+i*8);this.mem.set([i*8,0,0,0xf0],n*4);});
   this.mem.set(host,0x10100);const n=cardImage.length;this.mem.set([n&255,n>>8&255,n>>16&255,n>>24&255],0x20000);this.mem.set(cardImage,0x20004);
   for(let s=0;s<4;s++)cpu.setSeg(s,0x1000);cpu.ip=0x100;cpu.r[4]=0xfffe;
  }
  /* a machine that boots a floppy instead of running a program */
- static boot(disk){const m=new Machine(new Uint8Array(0),new Uint8Array(0),new Uint8Array(0));m.mem.fill(0);m.bios=new BIOS(m,disk);m.bios.boot();return m;}
+ static boot(disk){const m=new Machine(new Uint8Array(0),new Uint8Array(0),new Uint8Array(0));m.mem.fill(0);m.bios=new BIOS(m,disk);m.card.host.disk=disk;m.bios.boot();return m;}
  read8(a){return this.mem[a];}
  write8(a,v){if(a<0xf0000)this.mem[a]=v;}
- in8(port){return port===0x60?this.keys&255:port===0x64?this.wantMode:255;}
- out8(port){if(this.bios){if(this.cpu.s[1]!==0xf000)return;if(port<0xe0){this.bios.call(port);return;}}if(port===0xe0)this.video();else if(port===0xe1)this.cardService();}
+ in8(port){if(port>=0x400&&port<0x500)return this.card.dma.in8(port);return port===0x60?this.keys&255:port===0x64?this.wantMode:255;}
+ out8(port,v){if(port>=0x400&&port<0x500)return this.card.dma.out8(port,v);if(this.bios){if(this.cpu.s[1]!==0xf000)return;if(port<0xe0){this.bios.call(port);return;}}if(port===0xe0)this.video();else if(port===0xe1)this.cardService();}
  video(){const r=this.cpu.r;if(r[0]===0xd001&&r[3]<MODES.length){this.card.nextMode=r[3];if(this.wantMode===r[3])this.wantMode=255;}}
  cardService(){
   const r=this.cpu.r,card=this.card,done=ax=>{r[0]=ax;};
