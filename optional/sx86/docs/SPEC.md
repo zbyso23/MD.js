@@ -2514,6 +2514,7 @@ Potvrzení jednoho zdroje nesmí zrušit ostatní
 | INT 21h   | DOS API                 |
 | INT 33h   | Ovladač myši            |
 | INT 60h   | Dream BIOS              |
+| INT 61h   | Dream Game Card         |
 | INT 67h   | EMS                     |
 
 INT 21h poskytuje operační systém.
@@ -2603,6 +2604,26 @@ Registry mimo definované návratové hodnoty zůstávají zachovány.
 | 4Dh | DTC_GET_STATISTICS     |
 | 4Eh | DTC_RESET              |
 | 4Fh | DTC_SELF_TEST          |
+
+## 36.5A Dream Game Card — INT 61h
+
+Karta má vlastní přerušení. DreamCodec a ostatní služby Dream BIOS zůstávají na INT 60h.
+Volací konvence je stejná jako v 36.3.
+
+| AH  | Funkce          | Popis                                  |
+|-----|-----------------|----------------------------------------|
+| 00h | CARD_DETECT     | Je karta přítomná, verze               |
+| 01h | CARD_GET_CAPS   | Jednotky a velikosti pamětí            |
+| 02h | CARD_RESET      | Reset celé karty                       |
+| 03h | CARD_GET_STATUS | Stav a čekající přerušení              |
+| 04h | CARD_MAP        | Banka a prostor UMA okna (BX)          |
+| 05h | CARD_LOAD       | Nahrání programu M68000-D do Fast RAM  |
+| 06h | CARD_START      | Spuštění M68000-D                      |
+| 07h | CARD_STOP       | Zastavení M68000-D                     |
+| 08h | CARD_SUBMIT     | Předání Command Listu (doorbell)       |
+| 09h | CARD_WAIT       | Čekání na fence                        |
+
+U CARD_MAP nese BX číslo banky a prostoru, ne identifikátor požadavku.
 
 ## 36.6 Vybrané chybové kódy
 
