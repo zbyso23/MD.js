@@ -9,9 +9,14 @@ Spuštění: v `optional/sx86/demo/sx86-dos.html` tlačítko KARPATY.
 Šipky nebo W/S chůze a otáčení, A/D úkroky, Shift běh, mezerník útok (podržet = silný sek / nátah luku), M/X kryt,
 E/Enter akce, I batoh, 1–8 rychlé předměty, PgUp/PgDn pohled, Backspace nabídka.
 
-## Co je v prototypu
-Ves s knězem, sestup do krypty, dveře, souboj s kostlivcem, meč, štít, louč, luk, batoh.
-Nakreslené, ale zatím nezapojené: hůl, vlk, lupič, mrtvý, bludička, strážce.
+## Demo (uzavřené)
+Ves s knězem (domy se střechami, studna), sestup do krypty se sloupy a sarkofágy, dveře a kostlivec. V jeho kostech je
+rezavý klíč, ten otevře uvolněnou fresku ve východním výklenku. Za ní čeká neklidný mrtvý a uzlík po kovářově synovi,
+tím demo končí. Meč, štít, louč, luk, batoh.
+
+Nakreslené, ale v demu nezapojené: hůl, vlk, lupič, bludička, strážce.
+
+Bestiář II (`assets/mock-bestiary-2.png`) čeká na plnou hru.
 
 ## Soubory
 - `sx86.c`, `game.h`, `start.s`, `l.ld`: program (obraz a pravidla).

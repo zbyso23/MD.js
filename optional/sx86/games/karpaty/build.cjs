@@ -7,8 +7,10 @@ const S=name=>load(here('assets/sprites/'+name+'.png'));
 /* ---- pictures of the card's textures (Fast RAM) and of BLIT (Game ROM) */
 const paste=(d,s,X,Y)=>s.p.forEach((c,i)=>{const x=X+i%s.w,y=Y+(i/s.w|0);if(c&&x>=0&&y>=0&&x<d.w&&y<d.h)d.p[y*d.w+x]=c;});
 const TEX=['stone','flag','vault','snow','fresco','niche','timber','window','door','forest','arch'].map(n=>[n,S('tex-'+n)]);
-const PROPS=['tree','well','tomb','torch','brazier'].map(n=>[n,S('prop-'+n)]);
+const PROPS=['tree','tomb','torch','brazier'].map(n=>[n,S('prop-'+n)]);
 const PHASES={idle:2,walk:4,windup:2,attack:3,hurt:1,death:3},skel=Object.entries(PHASES).flatMap(([k,n])=>Array.from({length:n},(_,i)=>[`skel_${k}${i}`,S(`skeleton-${k}-${i}`)]));
+/* the restless dead goes into the skeleton's places in Fast RAM when the wall opens; its two falls leave the last one, the bones, alone */
+const RISEN=['idle-0','idle-1','walk-0','walk-0','walk-2','walk-2','windup-0','windup-1','attack-0','attack-1','attack-2','hurt-0','death-0','death-2'];
 const priests=[0,1,2,3].map(i=>['priest'+i,S('priest-'+i)]);
 /* the HUD and the pack: the frames of the mock-ups with our own things in them */
 const hud=S('frame-hud');paste(hud,S('portrait'),11,10);
@@ -22,12 +24,12 @@ const crop=p=>{let x0=p.w,y0=p.h,x1=0,y1=0;p.p.forEach((c,i)=>{if(c){const x=i%p
 const HANDS=['sword-rest','sword-charge','sword-cut-0','sword-cut-1','sword-cut-2','shield-rest','shield-block','bow-rest','bow-draw-0','bow-draw-1','bow-loose','torch-0','torch-1','torch-2'].map(n=>[n.replace(/-/g,'_'),crop(S(n))]);
 const ICONS=['ring','bread','keys','apple','water','band','sword','shield','torch'];
 const SWAP=[['sky',S('sky')],['screen',screen]];   /* packed, one of them unpacked at a time: the sky or the pack */
-const ROM=[['hud',hud],['title',S('frame-title')],['compass',S('frame-compass')],['bigRing',S('big-ring')],...ICONS.map(n=>['icon_'+n,S('item-'+n)]),...HANDS];
+const ROM=[['hud',hud],['title',S('frame-title')],['compass',S('frame-compass')],...ICONS.map(n=>['icon_'+n,S('item-'+n)]),...HANDS];
 const RAM=[...TEX,...PROPS,...priests,...skel];
 /* ---- 255 colours by median cut; 0 is see-through */
 const count=new Map(),key=c=>(c[0]>>2)<<12|(c[1]>>2)<<6|c[2]>>2,see=(c,n)=>{const k=key(c),e=count.get(k);if(e)e.n+=n;else count.set(k,{c,n});};
 const INKS={black:[8,6,8],gold:[240,200,110],wood:[44,26,20],snow:[230,236,246],red:[196,36,30],green:[92,170,48],blue:[44,110,220],sky:[26,32,62],white:[236,232,220],brown:[52,30,16]};
-for(const [,p] of [...RAM,...ROM,...SWAP])for(const c of p.p)if(c)see(c,1);for(const c of Object.values(INKS))see(c,4000);
+for(const [,p] of [...RAM,...ROM,...SWAP,...RISEN.map(n=>[n,S('dead-'+n)])])for(const c of p.p)if(c)see(c,1);for(const c of Object.values(INKS))see(c,4000);
 const boxes=[[...count.values()]],spread=b=>{let best=[0,0];for(let k=0;k<3;k++){let lo=255,hi=0;for(const e of b){lo=Math.min(lo,e.c[k]);hi=Math.max(hi,e.c[k]);}const s=(hi-lo)*[2,3,1][k];if(s>best[0])best=[s,k];}return best;};
 while(boxes.length<255){let at=-1,top=0,axis=0;boxes.forEach((b,i)=>{if(b.length<2)return;const [s,k]=b.s||(b.s=spread(b)),w=s*Math.sqrt(b.w||(b.w=b.reduce((a,e)=>a+e.n,0)));if(w>top){top=w;at=i;axis=k;}});if(at<0)break;
  const b=boxes[at].sort((x,y)=>x.c[axis]-y.c[axis]),half=b.reduce((a,e)=>a+e.n,0)/2;let n=0,cut=0;while(cut<b.length-1&&n<half)n+=b[cut++].n;boxes.splice(at,1,b.slice(0,cut||1),b.slice(cut||1));}
@@ -54,13 +56,15 @@ function pack(d){const out=[],head=new Map();let i=0,flags=0,bit=8,mark=0;
 const parts=[],at={};let size=0;const put=(bytes)=>{const a=0x200000+size;parts.push(bytes);size+=bytes.length;if(size&1){parts.push(new Uint8Array(1));size++;}return a;};
 const index=p=>Uint8Array.from(p.p,c=>c?nearest(c):0);
 const LOW=[0x20000,0x7c000],HIGH=[0x80000,0x100000],where=[LOW[0],HIGH[0]],packs=[];
-const swaps=[],buffer=HIGH[0];
+const swaps=[],buffer=HIGH[0],risen_={};
 for(const [n,p] of SWAP){at[n]={at:buffer,w:p.w,h:p.h};swaps.push([put(pack(index(p))),p.w*p.h]);}
 where[1]=buffer+Math.max(...SWAP.map(([,p])=>p.w*p.h))+1&~1;
 for(const [n,p] of RAM){const len=p.w*p.h,r=where[0]+len<=LOW[1]?0:1;if(r&&where[1]+len>HIGH[1])throw new Error('textures do not fit the Fast RAM at '+n);
  at[n]={at:where[r],w:p.w,h:p.h};where[r]+=len+1&~1;const data=index(p),z=pack(data);packs.push([put(z),at[n].at,len]);}
 for(const [n,p] of ROM)at[n]={at:put(index(p)),w:p.w,h:p.h,x:p.x,y:p.y};
 at.font={at:put(font),w:FW,h:50};at.light={at:put(light),w:4096,h:3};
+const risen=RISEN.map((n,i)=>{const q=S('dead-'+n),to=at[skel[i][0]].at;if(q.w!==at[skel[i][0]].w||q.h!==at[skel[i][0]].h)throw new Error('dead-'+n+' does not fit the skeleton');risen_[n]=risen_[n]||put(pack(index(q)));return [risen_[n],to,q.w*q.h];});
+const bones=skel.slice(0,14).map(([n])=>packs[RAM.findIndex(r=>r[0]===n)]);
 const rom=Buffer.concat(parts.map(p=>Buffer.from(p)));if(rom.length>1<<20)throw new Error('Game ROM is full: '+rom.length);
 /* ---- assets.h */
 const ref=n=>`{${at[n].at}UL,${at[n].w},${at[n].h}}`;
@@ -74,6 +78,7 @@ h+=`#define SWAP_AT ${buffer}UL\n`+swaps.map(([a,l],i)=>`#define SWAP_${SWAP[i][
 h+=[...SWAP,...ROM].filter(([n])=>!HANDS.some(([m])=>m===n)).map(([n])=>`static const struct pic P_${n}=${ref(n)};\n`).join('');
 h+=HANDS.map(([n])=>`static const struct hand H_${n}={${ref(n)},${at[n].x},${at[n].y}};\n`).join('');
 h+=`static const struct{u32 from,to,len;}PACKS[]={${packs.map(([a,b,c])=>`{${a}UL,${b}UL,${c}UL}`)}};\n#define PACKS_N ${packs.length}\n`;
+h+=`static const struct{u32 from,to,len;}FOES[2][${risen.length}]={${[bones,risen].map(l=>`{${l.map(([a,b,c])=>`{${a}UL,${b}UL,${c}UL}`)}}`)}};\n#define FOES_N ${risen.length}\n`;
 h+=`static const struct pic P_font=${ref('font')},P_light=${ref('light')};\n`;
 h+=`static const struct pic *const P_icon[]={${ICONS.map(n=>'&P_icon_'+n).join(',')}};\n`;
 h+=Object.entries(INKS).map(([n,c])=>`#define ink_${n} ${nearest(c)}\n`).join('');

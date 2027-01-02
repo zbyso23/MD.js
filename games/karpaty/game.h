@@ -4,13 +4,14 @@
 enum{K_FIRE=1,K_BLOCK=2,K_DOWN=4,K_LEFT=8,K_RIGHT=16,K_UP=32,K_FWD=64,K_LOOKDN=128,K_SL=0x100,K_SR=0x200,K_BACK_=0x400,K_USE=0x800,K_PACK=0x1000,K_CANCEL=0x2000,K_RUN=0x4000,K_LOOKUP=0x8000};
 enum{C_FLOOR,C_STONE,C_FRESCO,C_NICHE,C_TIMBER,C_WINDOW,C_DOOR,C_FOREST,C_ARCH};
 enum{SURFACE,CRYPT};
-enum{M_LANG,M_MENU,M_HELP,M_PLAY,M_TALK,M_BAG,M_DEAD};
+enum{M_LANG,M_MENU,M_HELP,M_PLAY,M_TALK,M_BAG,M_DEAD,M_END};
 enum{S_SWING,S_HIT,S_HURT,S_BLOCK,S_DOOR,S_STEP,S_BELL,S_CLICK};
 enum{FOE_IDLE,FOE_CHASE,FOE_WINDUP,FOE_STRIKE,FOE_REST,FOE_DEAD};
 #define MW 20
 #define MH 18
 static void sound(u8 n);
-/* # stone, F fresco, N niches of bones, T timber, W lit window, D door, R forest, A archway (the way between the two places) */
+/* # stone, F fresco, N niches of bones, T timber, W lit window, D door, R forest, A archway (the way between the two places),
+ * S the fresco with a keyhole that gives way */
 static const char *const MAPS[2][MH]={{
  "RRRRRRRRRRRRRRRRRRRR",
  "RR.....R###A###..RRR",
@@ -34,9 +35,9 @@ static const char *const MAPS[2][MH]={{
  "########FNFNF#######",
  "########.....#######",
  "########.....#######",
- "####NNN#.....#NNN###",
- "####...........F####",
- "####N..#.....#.N####",
+ "####NNN#.....#NN...#",
+ "####...........S...#",
+ "####N..#.....#.N...#",
  "####NNN#.....#NNN###",
  "########.....#######",
  "#########.#F########",
@@ -49,7 +50,9 @@ static const char *const MAPS[2][MH]={{
  "####################",
  "####################"}};
 /* things that stand in the way and are drawn as pictures: kind, cell.x8, cell.y8, height in cells 8.8 */
-enum{O_TREE,O_WELL,O_FIRE,O_TOMB,O_TORCH,O_PRIEST,O_PILLAR};
+enum{O_TREE,O_WELL,O_FIRE,O_TOMB,O_TORCH,O_PRIEST,O_PILLAR,O_CHEST};
+/* who walks in the crypt: the skeleton first, behind the secret wall the restless dead */
+enum{K_SKELETON,K_RISEN};
 struct thing{u8 place,kind;s16 x,y,high,wide;};
 #define AT(x) ((s16)((x)*256))
 static const struct thing THINGS[]={
@@ -57,7 +60,7 @@ static const struct thing THINGS[]={
  {SURFACE,O_TREE,AT(11),AT(14.5),AT(2.6),50},{SURFACE,O_TREE,AT(16.5),AT(12.5),AT(2.3),50},{SURFACE,O_TREE,AT(2.5),AT(10),AT(2.5),50},{SURFACE,O_FIRE,AT(10.3),AT(3.5),AT(.55),40},{SURFACE,O_FIRE,AT(12.7),AT(3.5),AT(.55),40},
  {SURFACE,O_PRIEST,AT(10.5),AT(12.2),AT(.9),70},
  {CRYPT,O_PILLAR,AT(9.1),AT(4.5),384,96},{CRYPT,O_PILLAR,AT(11.9),AT(4.5),384,96},{CRYPT,O_PILLAR,AT(9.1),AT(6.4),384,96},{CRYPT,O_PILLAR,AT(11.9),AT(6.4),384,96},
- {CRYPT,O_TOMB,AT(11.6),AT(3.4),AT(.65),110},{CRYPT,O_TOMB,AT(8.9),AT(7.4),AT(.65),110},{CRYPT,O_FIRE,AT(8.4),AT(2.4),AT(.55),40},{CRYPT,O_TORCH,AT(11.3),AT(8.3),AT(.4),0},{CRYPT,O_FIRE,AT(11.5),AT(13.5),AT(.55),40}};
+ {CRYPT,O_TOMB,AT(11.6),AT(3.4),AT(.65),110},{CRYPT,O_TOMB,AT(8.9),AT(7.4),AT(.65),110},{CRYPT,O_FIRE,AT(8.4),AT(2.4),AT(.55),40},{CRYPT,O_TORCH,AT(18.6),AT(6.4),AT(.4),0},{CRYPT,O_CHEST,AT(18.4),AT(4.6),AT(.3),80},{CRYPT,O_TORCH,AT(11.3),AT(8.3),AT(.4),0},{CRYPT,O_FIRE,AT(11.5),AT(13.5),AT(.55),40}};
 #define THINGS_N ((s16)(sizeof THINGS/sizeof *THINGS))
 static struct{
  u8 mode,lang,gpu,choice,place,door_open;
@@ -69,6 +72,7 @@ static struct{
  s16 msg,msg_t,fade,bell_t;u8 asked,blessed,started;
  s16 bag_at,bread,apple,water,band,salve;
  u16 seed;u32 t;
+ u8 kind,secret;s16 rx,ry;   /* who the foe is now, the wall, where the skeleton's bones stayed */
 }G;
 static u8 grid[MW*MH];
 static s16 rnd(s16 n){G.seed=G.seed*25173u+13849u;return (s16)(((u32)(G.seed>>4)*(u16)n)>>12);}
@@ -77,7 +81,7 @@ static u16 iroot(u32 v){u32 r=0,b=1UL<<28;while(b>v)b>>=2;while(b){u32 t=r+b;r>>
 static s16 dist_(s16 x,s16 y){s16 dx=x-G.x,dy=y-G.y;return iroot(mul(dx,dx)+mul(dy,dy));}
 /* how far ahead and to the right a place is */
 static void seen(s16 x,s16 y,s16 *ahead,s16 *right){s16 dx=x-G.x,dy=y-G.y,c=SIN(G.a+256),s=SIN(G.a);*ahead=(mul(dx,c)+mul(dy,s))>>8;*right=(mul(dy,c)-mul(dx,s))>>8;}
-static void load_grid(void){s16 x,y;for(y=0;y<MH;y++)for(x=0;x<MW;x++){char c=MAPS[G.place][y][x];grid[y*MW+x]=c=='#'?C_STONE:c=='F'?C_FRESCO:c=='N'?C_NICHE:c=='T'?C_TIMBER:c=='W'?C_WINDOW:c=='D'?(G.door_open?C_FLOOR:C_DOOR):c=='R'?C_FOREST:c=='A'?C_ARCH:C_FLOOR;}}
+static void load_grid(void){s16 x,y;for(y=0;y<MH;y++)for(x=0;x<MW;x++){char c=MAPS[G.place][y][x];grid[y*MW+x]=c=='#'?C_STONE:c=='F'?C_FRESCO:c=='N'?C_NICHE:c=='T'?C_TIMBER:c=='W'?C_WINDOW:c=='D'?(G.door_open?C_FLOOR:C_DOOR):c=='R'?C_FOREST:c=='A'?C_ARCH:c=='S'?(G.secret?C_FLOOR:C_FRESCO):C_FLOOR;}}
 static u8 solid(s16 x,s16 y){return grid[(y>>8)*MW+(x>>8)];}
 #define RADIUS 36
 static u8 bumps(s16 x,s16 y,s16 r){return solid(x-r,y-r)||solid(x+r,y-r)||solid(x-r,y+r)||solid(x+r,y+r);}
@@ -91,12 +95,14 @@ static void new_game(void){
  G.mode=M_PLAY;G.started=1;G.place=SURFACE;G.x=AT(9.6);G.y=AT(14.4);G.a=768;G.hp=105;G.sta=120;G.res=65;G.coins=12;G.sword=G.shield=G.torch=1;G.arrows=12;G.bread=G.apple=G.band=G.salve=G.water=1;
  G.foe=FOE_IDLE;G.fx=AT(10.5);G.fy=AT(3.5);G.fhp=38;G.bell_t=900;load_grid();say(T_INTRO);
 }
+static s16 foe_life(void){return G.kind?60:38;}
 /* ---- what is in front: 1 priest, 2 door, 3 way down or up, 4 remains */
 static u8 focus(void){
  s16 a,r,i;u8 c;
  for(i=0;i<THINGS_N;i++)if(THINGS[i].kind==O_PRIEST&&THINGS[i].place==G.place){seen(THINGS[i].x,THINGS[i].y,&a,&r);if(a>0&&a<300&&r>-110&&r<110)return 1;}
  if(G.place==CRYPT&&G.foe==FOE_DEAD&&!G.looted){seen(G.fx,G.fy,&a,&r);if(a>0&&a<850&&r>-200&&r<200)return 4;}
- for(i=96;i<=256;i+=80){s16 x=G.x+((mul(SIN(G.a+256),i))>>8),y=G.y+((mul(SIN(G.a),i))>>8);c=MAPS[G.place][y>>8][x>>8];if(c=='D')return 2;if(c=='A')return 3;if(solid(x,y))break;}
+ if(G.place==CRYPT&&G.secret){seen(AT(18.4),AT(4.6),&a,&r);if(a>0&&a<420&&r>-150&&r<150)return 6;}
+ for(i=96;i<=256;i+=80){s16 x=G.x+((mul(SIN(G.a+256),i))>>8),y=G.y+((mul(SIN(G.a),i))>>8);c=MAPS[G.place][y>>8][x>>8];if(c=='D')return 2;if(c=='A')return 3;if(c=='S'&&!G.secret)return 5;if(solid(x,y))break;}
  return 0;
 }
 static void use(void){
@@ -105,6 +111,10 @@ static void use(void){
  case 2:if(G.door_open&&(G.y>>8)==10&&(G.x>>8)==9)return;G.door_open^=1;load_grid();sound(S_DOOR);break;
  case 3:go_to(G.place==SURFACE?CRYPT:SURFACE);break;
  case 4:G.looted=1;G.coins+=7;G.key=1;say(T_M_LOOT);sound(S_CLICK);break;
+ case 5:if(!G.key){say(T_M_KEYHOLE);sound(S_CLICK);break;}
+  /* the wall opens: what waited behind it becomes the foe, the skeleton's bones stay where they fell */
+  G.secret=1;load_grid();say(T_M_SECRET);sound(S_DOOR);G.rx=G.fx;G.ry=G.fy;G.kind=K_RISEN;G.foe=FOE_IDLE;G.fx=AT(17.5);G.fy=AT(5.5);G.fhp=foe_life();G.fhurt=G.ft=0;break;
+ case 6:if(G.foe!=FOE_DEAD){say(T_M_GUARD);break;}G.mode=M_END;sound(S_BELL);break;
  }
 }
 /* ---- the fight */
@@ -120,7 +130,7 @@ static void strike(u8 strong){
 }
 static u8 sees_foe(void);
 /* the dead man goes round what is built of stone */
-static u8 stone_at(s16 x,s16 y){s16 i;for(i=0;i<THINGS_N;i++){const struct thing *t=THINGS+i;s16 dx=x-t->x,dy=y-t->y,r=t->wide/2+40;if(t->place==G.place&&(t->kind==O_PILLAR||t->kind==O_TOMB)&&dx>-r&&dx<r&&dy>-r&&dy<r)return 1;}return 0;}
+static u8 stone_at(s16 x,s16 y){s16 i;for(i=0;i<THINGS_N;i++){const struct thing *t=THINGS+i;s16 dx=x-t->x,dy=y-t->y,r=t->wide/2+40;if(t->place==G.place&&(t->kind==O_PILLAR||t->kind==O_TOMB||t->kind==O_CHEST)&&dx>-r&&dx<r&&dy>-r&&dy<r)return 1;}return 0;}
 /* an arrow flies straight: what stands in the middle of the view and is not behind a wall is hit */
 static void loose(void){
  s16 a,r,d;if(G.cool)return;if(!G.arrows){say(T_M_LATER);return;}G.arrows--;G.loose=14;G.cool=30;sound(S_SWING);
@@ -135,11 +145,11 @@ static void foe_tick(u8 blocking){
  case FOE_IDLE:if(d<AT(4.5)&&sees_foe()){G.foe=FOE_CHASE;G.ft=0;sound(S_BELL);if(G.res>8)G.res-=8;}break;
  case FOE_CHASE:if(d<210){G.foe=FOE_WINDUP;G.ft=0;break;}
   if(d>AT(9)){G.foe=FOE_IDLE;break;}
-  if(!G.fhurt&&(G.t&1)){s16 dx=G.x-G.fx,dy=G.y-G.fy,sx=dx>20?4:dx<-20?-4:0,sy=dy>20?4:dy<-20?-4:0;G.fanim++;if(sx&&!bumps(G.fx+sx,G.fy,56)&&!stone_at(G.fx+sx,G.fy))G.fx+=sx;if(sy&&!bumps(G.fx,G.fy+sy,56)&&!stone_at(G.fx,G.fy+sy))G.fy+=sy;}break;
- case FOE_WINDUP:if(G.ft>=44){G.foe=FOE_STRIKE;G.ft=0;sound(S_SWING);
+  if(!G.fhurt&&(G.kind?G.t%3==0:G.t&1)){s16 dx=G.x-G.fx,dy=G.y-G.fy,sx=dx>20?4:dx<-20?-4:0,sy=dy>20?4:dy<-20?-4:0;G.fanim++;if(sx&&!bumps(G.fx+sx,G.fy,56)&&!stone_at(G.fx+sx,G.fy))G.fx+=sx;if(sy&&!bumps(G.fx,G.fy+sy,56)&&!stone_at(G.fx,G.fy+sy))G.fy+=sy;}break;
+ case FOE_WINDUP:if(G.ft>=(G.kind?56:44)){G.foe=FOE_STRIKE;G.ft=0;sound(S_SWING);
    if(d<250){seen(G.fx,G.fy,&a,&r);r=r<0?-r:r;
     if(blocking&&a>0&&r<a&&G.sta>=8){G.sta-=8;G.hp-=2+rnd(3);say(T_M_BLOCK);sound(S_BLOCK);G.shake=8;}
-    else{G.hp-=6+rnd(7);say(T_M_HURT);sound(S_HURT);G.flash=12;G.shake=16;}
+    else{G.hp-=G.kind?10+rnd(8):6+rnd(7);say(G.kind?T_M_CLAW:T_M_HURT);sound(S_HURT);G.flash=12;G.shake=16;}
     if(G.hp<=0){G.hp=0;G.mode=M_DEAD;}}}break;
  case FOE_STRIKE:if(G.ft>=16){G.foe=FOE_REST;G.ft=0;}break;
  case FOE_REST:if(G.ft>=46){G.foe=FOE_CHASE;G.ft=0;}break;
@@ -177,7 +187,7 @@ static void quick(u8 n){
 }
 /* ---- talking with the priest: the topics in the order shown */
 static const s16 QUESTION[5]={T_Q_WHO,T_Q_BELL,T_Q_BOY,T_Q_SLAIN,T_Q_BYE},ANSWER_[5]={T_A_HELLO,T_A_WHO,T_A_BELL,T_A_BOY,T_A_SLAIN};
-static u8 topics(u8 *list){u8 n=0;list[n++]=0;list[n++]=1;list[n++]=2;if(G.foe==FOE_DEAD&&!G.blessed)list[n++]=3;list[n++]=4;return n;}
+static u8 topics(u8 *list){u8 n=0;list[n++]=0;list[n++]=1;list[n++]=2;if((G.kind||G.foe==FOE_DEAD)&&!G.blessed)list[n++]=3;list[n++]=4;return n;}
 static void talking(u16 hit){
  u8 list[5],n=topics(list),t;
  if(hit&(K_UP|K_FWD))G.choice=G.choice?G.choice-1:n-1;if(hit&(K_DOWN|K_BACK_))G.choice=G.choice+1<n?G.choice+1:0;if(G.choice>=n)G.choice=0;
@@ -217,5 +227,6 @@ static void tick(u16 keys,u16 hit){
  if(G.msg_t)G.msg_t--;if(G.fade)G.fade--;if(G.flash)G.flash--;if(G.shake)G.shake--;if(G.cool)G.cool--;if(G.loose)G.loose--;if(G.swing){G.swing++;if(G.swing>20)G.swing=0;}
  if(G.mode==M_PLAY){walking(keys,hit);if(G.bell_t)G.bell_t--;else{G.bell_t=2400;say(T_M_BELL);sound(S_BELL);}}
  else if(G.mode==M_TALK)talking(hit);else if(G.mode==M_BAG)in_bag(hit);
- else if(G.mode==M_DEAD){if(hit&K_USE)new_game();}else menus(hit);
+ else if(G.mode==M_DEAD){if(hit&K_USE)new_game();}
+ else if(G.mode==M_END){if(hit&K_USE){G.mode=M_MENU;G.started=0;G.choice=0;}}else menus(hit);
 }

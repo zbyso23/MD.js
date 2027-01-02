@@ -11,5 +11,11 @@ test('from the language to the fallen dead man',()=>{
  g.put(9.5,11.4,768);g.run(6);g.tap(USE);assert.equal(door(),1,'the door opens');
  g.put(10.5,6.4,768);g.run(140);for(let i=0;i<9;i++){g.tap(1);g.run(30);}
  const shot=g.shot();assert.ok(new Set(shot).size>40);assert.equal(mode(),3,'the hero lives');
- g.tap(USE);g.run(4);
+ g.tap(USE);g.run(4);assert.equal(mode(),3,'the bones are searched');
+ /* the key opens the fresco; behind it the restless dead, then the bundle and the end */
+ g.put(14.5,5.5,0);g.run(6);g.tap(USE);g.run(20);
+ g.put(15.4,5.5,0);g.run(160);for(let i=0;i<14;i++){g.tap(1);g.run(32);}
+ assert.equal(mode(),3,'the hero lives through the second fight');
+ g.put(17.5,4.6,0);g.run(8);g.tap(USE);g.run(8);assert.equal(mode(),7,'the end of the demo');
+ g.tap(USE);assert.equal(mode(),1,'back to the menu');g.tap(USE);assert.equal(mode(),3,'a new game again');g.run(20);
 });

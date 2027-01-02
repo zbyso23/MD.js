@@ -13,3 +13,5 @@ Do hry se z nich bere **jen rámeček** (ozdobné lemy, rámy panelů, titulní 
 | `mock-forest-bow-attack.png` | natažený luk se šípem |
 | `mock-shrine-staff.png` | zatopená svatyně, magická hůl v klidu |
 | `mock-shrine-staff-attack.png` | útok holí (blesk) |
+
+- `mock-bestiary-2.png`: Bestiář II (vlkodlak, striga, vodník, lesní běs, polednice, bazilišek), autor zbyso23, 2027-01-02. Pro plnou hru, v demu není. Z předlohy se bere jen rámeček, tvory kreslíme znovu.
