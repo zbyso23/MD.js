@@ -207,3 +207,45 @@ function hade(p){
  return c.image();
 }
 Object.assign(ALL,{utopenec,skritek,havran,hade});
+/* ---- polednice (the noon wraith): a woman in white that floats, a sickle; and vlkodlak, the great werewolf of the pass */
+M.linen2=mat(['#4c4434','#7c725c','#aca288','#d4ccb4','#f0ecdc','#fffcf0'],{tex:(x,y)=>Math.sin(x/3+Math.sin(y/8)*1.6)*.14});
+M.straw=mat(['#4a3008','#7c5410','#b4841c','#e0b438','#f8dc70'],{tex:(x,y)=>grain(x,y/6,120)*.4});
+M.pelt=mat(['#0e0e12','#1e1e26','#36363e','#54525a','#7a7678','#a8a2a0'],{tex:(x,y)=>grain((x+y*.5)/1.3,y/4,121)*.6});
+function polednice(p){
+ const c=canvas(),G=190;
+ if(p.f>=1){c.plate([[40,G+2],[66,G-10],[110,G-14],[150,G-6],[168,G+3],[120,G+7],[64,G+6]],4,M.linen2,[0,-.5,1],7);for(let i=0;i<50;i++){const x=50+hash(i,1,122)*100,y=G-4-hash(i,2,122)*10;c.capsule([x,y,16],[x+14*(hash(i,3,122)-.5),y+5,16],1.4,.5,M.straw);}c.capsule([128,G-2,30],[150,G+2,30],3,3,M.wood);c.plate([[148,G-2],[164,G-14],[182,G-10],[166,G-8],[156,G+3]],32,M.steel,[-.3,-.4,.9],1.5);return c.image();}
+ const X=100+p.lean,Y=p.bob*1.4-8,hx=X+p.h[0],hy=52+Y+p.h[1];
+ for(let i=11;i>=0;i--){const x=X-40+i*7.4,sway=Math.sin(i*1.3+p.step*1.8+p.bob/3)*8;c.capsule([X-18+i*3.2,100+Y,2],[x+sway,156+Y+hash(i,1,123)*20,0],10,2,M.linen2);}
+ c.capsule([X,108+Y,6],[X,80+Y,10],15,20,M.linen2);c.capsule([X-17,102+Y,26],[X+17,104+Y,26],3,3,M.rose);
+ for(let i=0;i<30;i++){const s=i&1?1:-1,y=hy+hash(i,1,124)*10;c.capsule([hx+s*9,y,-2],[hx+s*(20+hash(i,2,124)*30),y+24+hash(i,3,124)*44-p.flare*10,-4],3,.5,M.straw);}
+ for(const [s,d] of [[-1,p.l],[1,p.r]]){const sh=[X+s*20,78+Y,14],hand=[X+s*46+d[0]*.8,112+d[1]*.9+Y*.3,36],el=[(sh[0]+hand[0])/2+s*10,(sh[1]+hand[1])/2+4,24];c.capsule(sh,el,9,8,M.linen2);c.capsule(el,hand,7,3,M.linen2);c.plate([[el[0]-5,el[1]],[el[0]+7,el[1]],[el[0]+s*9,el[1]+34],[el[0]-s*3,el[1]+22]],el[2]-2,M.linen2,[0,0,1],3);c.ball(hand,5,5,M.crone);
+  if(s>0){claws(c,hand,4,9,M.crone,.36,1.5);}else{c.capsule([hand[0],hand[1]+10,40],[hand[0]-3,hand[1]-22,40],2.8,2.4,M.wood);const q=[hand[0]-3,hand[1]-22];let a=q;for(let i=1;i<=9;i++){const t=i/9*3.9-.2,b=[q[0]+24-Math.cos(t)*24,q[1]-Math.sin(t)*22];c.capsule([...a,42],[...b,42],4.4-i*.38,4.4-i*.42,M.steel);a=b;}}}
+ c.ball([hx,hy,22],13,16,M.crone);eyes(c,hx,hy-2,34,5.6,M.ember,p);c.capsule([hx,hy,36],[hx,hy+6,40],1.4,2,M.crone);c.ball([hx,hy+10+p.jaw*.4,34],5,2+p.jaw*.7,M.dark);
+ c.capsule([hx-13,hy-8,34],[hx+13,hy-8,34],4,4,M.straw);for(let i=0;i<9;i++){const a=(i-4)*.32;c.capsule([hx+Math.sin(a)*12,hy-10-Math.cos(a)*4,36],[hx+Math.sin(a)*26,hy-12-Math.cos(a)*18,36],1.4,.6,M.straw);c.ball([hx+Math.sin(a)*26,hy-12-Math.cos(a)*18,37],2.4,3.4,M.straw);}
+ for(let i=0;i<14;i++){const x=30+hash(i,4,125)*140,y=30+hash(i,5,125)*140;c.ball([x,y+p.bob,48],1+hash(i,6,125),1+hash(i,6,125),M.straw);}
+ return c.image();
+}
+function vlkodlak(p){
+ const c=canvas(),G=190;
+ if(p.f>=1){c.capsule([66,G-12,10],[138,G-10,10],22,15,M.pelt);c.ball([54,G-14,26],20,15,M.pelt);c.capsule([44,G-8,36],[22,G-2,44],9,5,M.pelt);c.ball([20,G-1,48],4,3.4,M.dark);for(const s of [0,1])c.plate([[54+s*12,G-24],[60+s*14,G-44],[68+s*12,G-22]],30+s,M.pelt,[0,-.3,1],3);
+  c.capsule([130,G-8,8],[178,G+4,6],9,3,M.pelt);claws(c,[76,G-2,40],3,16,M.pelt,.4,2.6);claws(c,[104,G,40],3,14,M.pelt,.4,2.2);c.capsule([52,G-16,45],[60,G-15,45],1.4,1.4,M.dark);return c.image();}
+ const X=100+p.lean,Y=p.bob,hx=X+p.h[0],hy=58+Y+p.h[1]*1.4;
+ for(const s of [-1,1]){const hip=[X+s*18,128+Y*.5,0],kn=[100+s*40+p.step*s*6,148+(p.step===s?-12:0),22],an=[100+s*32+p.step*s*8,172+(p.step===s?-12:0),-2],ft=[100+s*40+p.step*s*9,G-2+(p.step===s?-12:0),18];c.capsule(hip,kn,17,11,M.pelt);c.capsule(kn,an,10,6,M.pelt);c.capsule(an,ft,6,6,M.pelt);claws(c,ft,3,11,M.pelt,.6,1.57);}
+ c.capsule([X+p.step*6,150+Y*.5,-14],[X+58,176,-18],11,2,M.pelt);
+ c.capsule([X,130+Y*.5,0],[X,88+Y,8],21,36,M.pelt);c.ball([X,76+Y,0],46,28,M.pelt);
+ for(let i=0;i<40;i++){const a=(hash(i,1,126)-.5),x=X+a*92,y=62+Y+hash(i,2,126)*34+Math.abs(a)*16;c.capsule([x,y,30],[x+a*16,y+9+hash(i,3,126)*10,30],4,.6,M.pelt);}
+ for(const [s,d] of [[-1,p.l],[1,p.r]]){const sh=[X+s*38,80+Y,10],hand=[100+s*68+d[0],134+d[1],44+p.flare*8],el=[(sh[0]+hand[0])/2+s*18,(sh[1]+hand[1])/2-6,24];c.ball(sh,18,17,M.pelt);c.capsule(sh,el,15,10,M.pelt);c.capsule(el,hand,10,9,M.pelt);c.ball(hand,11,10,M.pelt);claws(c,hand,4,18,M.pelt,.42,1.5-s*.25);
+  for(let i=0;i<9;i++){const t=hash(i,s+2,127),q=[el[0]+(hand[0]-el[0])*t*.7,el[1]+(hand[1]-el[1])*t*.7];c.capsule([...q,30],[q[0]+s*10,q[1]-7,28],3,.5,M.pelt);}}
+ for(let i=0;i<3;i++)c.capsule([X-22+i*6,90+Y+i*5,45],[X-4+i*6,112+Y+i*5,45],1.6,.6,M.blood);
+ /* the head: ears, mane, the long muzzle and the teeth */
+ for(let i=0;i<18;i++){const a=-3.3+i*.39;c.capsule([hx+Math.cos(a)*14,hy+Math.sin(a)*13,34],[hx+Math.cos(a)*30,hy+Math.sin(a)*27,32],6,.6,M.pelt);}
+ for(const s of [-1,1])c.plate([[hx+s*6,hy-12],[hx+s*24,hy-34-(p.eyes<1?-10:0)],[hx+s*20,hy-4]],38,M.pelt,[s*.3,-.3,.9],4);
+ c.ball([hx,hy,42],19,17,M.pelt);for(const s of [-1,1])c.capsule([hx+s*17,hy-10,56],[hx+s*3,hy-3,64],4,3,M.pelt);eyes(c,hx,hy-2,56,8,M.sun2,p);
+ c.capsule([hx,hy+1,58],[hx,hy+13,74],10,8,M.pelt);c.ball([hx,hy+11,82],6,4.6,M.dark);
+ c.plate([[hx-11,hy+17],[hx+11,hy+17],[hx+8,hy+21+p.jaw],[hx,hy+25+p.jaw],[hx-8,hy+21+p.jaw]],68,M.blood,[0,0,1],3);
+ for(const s of [-1,1]){c.capsule([hx+s*7,hy+17,76],[hx+s*6,hy+25+p.jaw*.3,76],2.4,.4,M.skull);c.capsule([hx+s*5,hy+20+p.jaw,74],[hx+s*5,hy+14+p.jaw,74],2,.4,M.skull);}for(let i=-1;i<=1;i++)c.capsule([hx+i*3.2,hy+17,77],[hx+i*3.2,hy+20,77],1.2,.5,M.skull);
+ c.capsule([hx-8,hy+20+p.jaw,62],[hx,hy+27+p.jaw,70],5,4,M.pelt);c.capsule([hx+8,hy+20+p.jaw,62],[hx,hy+27+p.jaw,70],5,4,M.pelt);
+ return c.image();
+}
+M.sun2=mat(['#7c4c00','#c48c00','#ffc820','#fff080'],{shine:.8});
+Object.assign(ALL,{polednice,vlkodlak});

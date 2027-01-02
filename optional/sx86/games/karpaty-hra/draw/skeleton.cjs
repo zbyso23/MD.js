@@ -13,8 +13,8 @@ function axe(c,h,a){const d=[Math.cos(a),Math.sin(a)],n=[-d[1],d[0]],at=(u,v,z)=
  c.capsule(at(-22,0),at(40,0),2.6,2.4,M.wood);
  c.plate([at(26,-2),at(22,-14),at(18,-21),at(30,-23),at(42,-21),at(48,-12),at(40,-7),at(39,-2)].map(p=>[p[0],p[1]]),h[2]+3,M.rust,[-.35,-.3,.9],3);
  c.plate([at(29,2),at(31,12),at(35,2)].map(p=>[p[0],p[1]]),h[2]+3,M.rust,[.3,.2,.9],1.5);c.capsule(at(27,0,h[2]+4),at(39,0,h[2]+4),3.2,3.2,M.rust);}
-function draw(p){
- const c=new Canvas(W,H,.8),{head,chest,hip,sr,er,hr,sl,el,hl,kr,fr,kl,fl}=p;
+function draw(p,o={}){
+ const CLOTH=o.cloth||M.red,c=new Canvas(W,H,.8),{head,chest,hip,sr,er,hr,sl,el,hl,kr,fr,kl,fl}=p;
  /* legs */
  for(const [k,f,s] of [[kr,fr,-1],[kl,fl,1]]){const h=[hip[0]+s*9,hip[1]+4,hip[2]];bone(c,h,k,4.6);bone(c,k,f,3.6);c.capsule([f[0],f[1],f[2]+2],[f[0]+s*13,f[1]+6,f[2]+12],4,2.6,M.bone);}
  /* spine, ribs, pelvis behind the cloth */
@@ -25,8 +25,8 @@ function draw(p){
  /* the tabard: ragged at the hem */
  {const y0=chest[1]-16,hem=hip[1]+28,pts=[[chest[0]-17,y0],[chest[0]-6,y0+7],[chest[0]+6,y0+7],[chest[0]+17,y0],[chest[0]+19,chest[1]+14],[hip[0]+22,hem-6]];
   for(let i=7;i>=0;i--){const x=hip[0]-22+i*6.3;pts.push([x+3,hem-16*hash(i,3,11)],[x,hem+8*hash(i,4,11)-2]);}
-  pts.push([chest[0]-19,chest[1]+14]);c.plate(pts,chest[2]+13,M.red,[-.15,-.1,1],5);
-  for(const s of [-1,1])c.capsule([chest[0]+s*8,chest[1]+6,chest[2]+6],[hip[0]+s*13,hem-14,hip[2]+9],5,6,M.red);
+  pts.push([chest[0]-19,chest[1]+14]);c.plate(pts,chest[2]+13,CLOTH,[-.15,-.1,1],5);
+  for(const s of [-1,1])c.capsule([chest[0]+s*8,chest[1]+6,chest[2]+6],[hip[0]+s*13,hem-14,hip[2]+9],5,6,CLOTH);
   for(let i=0;i<9;i++){const x=chest[0]-16+hash(i,1,21)*32,y=chest[1]+14+hash(i,2,21)*(hem-chest[1]-26);c.ball([x,y,chest[2]+13.5],1+hash(i,3,21)*2.6,1+hash(i,4,21)*3.4,i<3?M.dark:M.leather);}
   /* the sun */
   const sx=chest[0],sy=chest[1]+8;for(let i=0;i<8;i++){const a=i*Math.PI/4;c.capsule([sx+Math.cos(a)*6,sy+Math.sin(a)*6,chest[2]+15],[sx+Math.cos(a)*11,sy+Math.sin(a)*11,chest[2]+15],1.6,.6,M.gold);}
@@ -43,7 +43,7 @@ function draw(p){
  for(let i=-2;i<=2;i++){c.capsule([x+i*2.6,y+10,z+20],[x+i*2.6,y+12.5,z+20],1,.9,M.bone);c.capsule([x+i*2.4,y+12+j,z+19],[x+i*2.4,y+14+j,z+19],.9,.9,M.bone);}
  c.capsule([x-9,y+9+j,z+8],[x,y+17+j,z+16],2.6,3,M.bone);c.capsule([x+9,y+9+j,z+8],[x,y+17+j,z+16],2.6,3,M.bone);
  c.capsule([x-13,y-9,z+6],[x,y-16,z+12],3.5,3.5,M.mail);c.capsule([x+13,y-9,z+6],[x,y-16,z+12],3.5,3.5,M.mail);
- hand(c,hr,p.axe+1.6,false);axe(c,hr,p.axe);hand(c,hl,1.25+(p.claw||0),true);
+ hand(c,hr,p.axe+1.6,false);(o.weapon||axe)(c,hr,p.axe,p);hand(c,hl,1.25+(p.claw||0),!o.closed);if(o.extra)o.extra(c,p);
  for(let i=0;i<22;i++){const t=hash(i,1,23),[a,e]=i&1?[sr,er]:[sl,el],x=a[0]+(e[0]-a[0])*t+hash(i,2,23)*8-4,y=a[1]+(e[1]-a[1])*t+hash(i,3,23)*8-4;c.ball([x,y,a[2]+(e[2]-a[2])*t+8],1+hash(i,4,23)*1.8,1+hash(i,5,23),M.rust);}
  return c.image();
 }
@@ -72,3 +72,24 @@ function heap(){const c=new Canvas(W,H,.8),G=188;
  c.capsule([104,G,20],[146,G+6,20],2.4,2.2,M.wood);c.plate([[136,G+2],[140,G-14],[154,G-10],[150,G+5]],22,M.rust,[-.3,-.5,.8],3);
  return c.image();}
 module.exports=()=>{const out={};for(const [name,list] of Object.entries(ANIM))list.forEach((p,i)=>out[`skeleton-${name}-${i}`]=draw(p));out['skeleton-death-2']=heap();return out;};
+
+/* ---- the full game: told apart by colour and weapon. warrior: grey, short sword; brute: rust red, great axe, more bone to him; archer: moss green, bow */
+M.ash=require('./paint.cjs').mat(['#141418','#28282e','#42424a','#5e5e66','#808088','#a6a6ac']);
+M.moss2=require('./paint.cjs').mat(['#0c1608','#1c2e10','#30481a','#486628','#688a3a','#8cac54']);
+M.orange=require('./paint.cjs').mat(['#2a0c04','#581c08','#8c340c','#bc5414','#e07c28','#f8ac50']);
+const sword=(c,h,a)=>{const d=[Math.cos(a),Math.sin(a)],n=[-d[1],d[0]],at=(u,v)=>[h[0]+d[0]*u+n[0]*v,h[1]+d[1]*u+n[1]*v];
+ c.capsule([...at(-10,0),h[2]],[...at(8,0),h[2]],2.4,2.4,M.wrap);c.capsule([...at(9,-9),h[2]+2],[...at(9,9),h[2]+2],2,2,M.rust);c.plate([at(11,-4),at(48,-3),at(58,0),at(48,3),at(11,4)],h[2]+3,M.steel,[-.4,-.35,.85],1.5);};
+const great=(c,h,a)=>{const d=[Math.cos(a),Math.sin(a)],n=[-d[1],d[0]],at=(u,v)=>[h[0]+d[0]*u+n[0]*v,h[1]+d[1]*u+n[1]*v];
+ c.capsule([...at(-26,0),h[2]],[...at(48,0),h[2]],3.4,3,M.wood);for(const s of [-1,1])c.plate([at(30,s*3),at(22,s*22),at(16,s*30),at(36,s*34),at(56,s*28),at(62,s*16),at(48,s*3)],h[2]+3,M.rust,[-.35,s*.2,.9],3);c.ball([...at(40,0),h[2]+6],6,6,M.rust);c.ball([...at(54,0),h[2]+2],3,3,M.rust);};
+const nothing=()=>{};
+function bow(c,p){const [x,y,z]=p.hl,drawn=p.draw||0,top=[x-4,y-46],bot=[x-4,y+46],mid=[x+8,y],nock=drawn?[p.hr[0],p.hr[1]]:[x-4,y];
+ c.capsule([...top,z],[...mid,z+2],1.6,4,M.wood);c.capsule([...mid,z+2],[...bot,z],4,1.6,M.wood);c.capsule([...top,z+3],[...nock,z+4],.7,.7,M.bone);c.capsule([...nock,z+4],[...bot,z+3],.7,.7,M.bone);
+ if(drawn){c.capsule([...nock,z+6],[x+12,y-2,z+14],1.6,1.6,M.wood);c.plate([[x+12,y-9],[x+24,y-2],[x+12,y+5]],z+16,M.steel,[-.3,-.3,.9],1);}
+ for(let i=0;i<4;i++)c.capsule([p.sr[0]+4+i*3,p.sr[1]-4,-12],[p.sr[0]-8+i*4,p.sr[1]-30,-14],1.4,1.4,M.wood);}
+/* the archer's arms: he lifts the bow and draws it to the jaw */
+const AIM={'windup-0':{el:[-12,-8],hl:[-22,-34,8],er:[4,-4],hr:[34,14,8],draw:1},'windup-1':{el:[-18,-14],hl:[-32,-44,12],er:[-6,-6],hr:[40,10,6],draw:1},
+ 'attack-0':{el:[-18,-14],hl:[-32,-44,12],er:[-8,-6],hr:[36,10,6],draw:1},'attack-1':{el:[-18,-14],hl:[-32,-44,14],er:[-18,0],hr:[12,16]},'attack-2':{el:[-12,-6],hl:[-24,-24,8],er:[-8,4],hr:[4,18]}};
+function aim(p,key){const a=AIM[key],q=pose({});Object.assign(q,JSON.parse(JSON.stringify(p)));if(!a)return q;for(const k of ['el','hl','er','hr'])q[k]=BASE[k].map((v,i)=>v+(a[k][i]||0));q.draw=a.draw;return q;}
+const KINDS={warrior:{cloth:M.ash,weapon:sword},brute:{cloth:M.orange,weapon:great},archer:{cloth:M.moss2,weapon:nothing,closed:true,extra:bow}};
+const base=module.exports;
+module.exports=()=>{const out=base();for(const [who,o] of Object.entries(KINDS)){for(const [name,list] of Object.entries(ANIM))list.forEach((p,i)=>out[`${who}-${name}-${i}`]=draw(who==='archer'?aim(p,`${name}-${i}`):p,o));out[`${who}-death-2`]=out['skeleton-death-2'];}return out;};
