@@ -93,6 +93,31 @@ static void figure(const struct pic *p,s16 x,s16 y,s16 high,s16 lift,u8 glow){
  P(0,X);P(1,Y);P(2,a);P(3,0);P(4,0);P(5,X+w);P(6,Y);P(7,a);P(8,p->w);P(9,0);P(10,X+w);P(11,Y+h);P(12,a);P(13,p->w);P(14,p->h);card(0x1d);
  P(5,X+w);P(6,Y+h);P(7,a);P(8,p->w);P(9,p->h);P(10,X);P(11,Y+h);P(12,a);P(13,0);P(14,p->h);card(0x1d);
 }
+/* ---- what is built of stone is real geometry: textured triangles in the card's depth buffer */
+struct corner{s16 x,y,a;};
+static u8 corner(struct corner *c,s16 wx,s16 wy,s16 high){s16 a,r;seen(wx,wy,&a,&r);if(a<48)return 0;
+ c->a=a;c->x=320+divs(mul(r,F),a);c->y=hor_+udiv(78105,a)-divs(mul(high,F),a);return 1;}
+static void vertex(s16 i,const struct corner *c,s16 u,s16 v){P(i,c->x);P(i+1,c->y);P(i+2,c->a);P(i+3,u);P(i+4,v);}
+static void quad(const struct corner *q,s16 u,s16 v,s16 shade){s16 l=level_at((q[0].a+q[1].a)>>1)-shade;light(bank_(),l<24?24:l);
+ vertex(0,q,0,0);vertex(5,q+1,u,0);vertex(10,q+2,u,v);card(0x1d);vertex(5,q+2,u,v);vertex(10,q+3,0,v);card(0x1d);}
+/* a prism of n sides over the ground plan p (going round clockwise seen from above), from z0 to z1; only the sides turned to the eye */
+static void prism(const s16 (*p)[2],s16 n,s16 cx,s16 cy,s16 z0,s16 z1,s16 u,s16 v){
+ s16 i;for(i=0;i<n;i++){s16 j=i+1==n?0:i+1,ax=cx+p[i][0],ay=cy+p[i][1],bx=cx+p[j][0],by=cy+p[j][1],nx=by-ay,ny=ax-bx;struct corner q[4];
+  if(mul(G.x-ax,nx)+mul(G.y-ay,ny)<=0)continue;
+  if(corner(q,ax,ay,z1)&&corner(q+1,bx,by,z1)&&corner(q+2,bx,by,z0)&&corner(q+3,ax,ay,z0))quad(q,u,v,ny<0?-ny>>1:nx>0?28:nx<0?44:(ny>0?0:20));}
+}
+static void pillar(s16 x,s16 y){
+ static const s16 SHAFT[8][2]={{-18,-44},{18,-44},{44,-18},{44,18},{18,44},{-18,44},{-44,18},{-44,-18}},FOOT[4][2]={{-56,-56},{56,-56},{56,56},{-56,56}};
+ texture(TEX_AT(TX_STONE),7,7);
+ prism(FOOT,4,x,y,0,44,127,40);prism(SHAFT,8,x,y,44,344,48,127);prism(FOOT,4,x,y,344,384,127,40);
+}
+static void coffin(s16 x,s16 y){
+ static const s16 BODY[4][2]={{-56,-104},{56,-104},{56,104},{-56,104}},LID[4][2]={{-66,-114},{66,-114},{66,114},{-66,114}};
+ struct corner q[4];
+ texture(TEX_AT(TX_STONE),7,7);prism(BODY,4,x,y,0,116,127,56);
+ texture(TEX_AT(TX_FLAG),7,7);prism(LID,4,x,y,116,146,127,20);
+ if(corner(q,x-66,y-114,146)&&corner(q+1,x+66,y-114,146)&&corner(q+2,x+66,y+114,146)&&corner(q+3,x-66,y+114,146))quad(q,64,127,0);
+}
 /* which picture of the dead man goes with what he does */
 static u8 phase(void){
  if(G.foe==FOE_DEAD)return SKEL_DEATH+(G.ft<12?0:G.ft<26?1:2);
@@ -111,7 +136,9 @@ static void things(void){
   if(order[i]==THINGS_N){const struct pic *p=&R_skel[phase()];s16 x=G.fx,y=G.fy;
    if(G.foe==FOE_STRIKE){x+=(SIN(G.a+512+256)*(16-G.ft))>>9;y+=(SIN(G.a+512)*(16-G.ft))>>9;}
    sprite_tex(p);figure(p,x,y,370,0,G.fhurt>10?2:0);}
-  else{const struct thing *t=THINGS+order[i];const struct pic *p=t->kind==O_TREE?&R_tree:t->kind==O_WELL?&R_well:t->kind==O_FIRE?&R_brazier:t->kind==O_TOMB?&R_tomb:t->kind==O_TORCH?&R_torch:&R_priest[(G.mode==M_TALK?2+(G.t>>4&1):G.t>>6&1)];
+  else{const struct thing *t=THINGS+order[i];
+   if(t->kind==O_PILLAR){pillar(t->x,t->y);continue;}if(t->kind==O_TOMB){coffin(t->x,t->y);continue;}
+   const struct pic *p=t->kind==O_TREE?&R_tree:t->kind==O_WELL?&R_well:t->kind==O_FIRE?&R_brazier:t->kind==O_TORCH?&R_torch:&R_priest[(G.mode==M_TALK?2+(G.t>>4&1):G.t>>6&1)];
    sprite_tex(p);figure(p,t->x,t->y,t->kind==O_PRIEST?270:t->high,t->kind==O_FIRE&&(G.t&8)?2:0,t->kind==O_FIRE||t->kind==O_TORCH);}
  }
  light(0,255);

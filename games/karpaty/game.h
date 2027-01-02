@@ -49,13 +49,14 @@ static const char *const MAPS[2][MH]={{
  "####################",
  "####################"}};
 /* things that stand in the way and are drawn as pictures: kind, cell.x8, cell.y8, height in cells 8.8 */
-enum{O_TREE,O_WELL,O_FIRE,O_TOMB,O_TORCH,O_PRIEST,O_FOE};
+enum{O_TREE,O_WELL,O_FIRE,O_TOMB,O_TORCH,O_PRIEST,O_PILLAR};
 struct thing{u8 place,kind;s16 x,y,high,wide;};
 #define AT(x) ((s16)((x)*256))
 static const struct thing THINGS[]={
  {SURFACE,O_WELL,AT(9.5),AT(9.5),AT(1.15),100},{SURFACE,O_TREE,AT(5.5),AT(11.5),AT(2.4),50},{SURFACE,O_TREE,AT(15.5),AT(5),AT(2.8),50},{SURFACE,O_TREE,AT(3.5),AT(4),AT(2.1),50},
  {SURFACE,O_TREE,AT(11),AT(14.5),AT(2.6),50},{SURFACE,O_TREE,AT(16.5),AT(12.5),AT(2.3),50},{SURFACE,O_TREE,AT(2.5),AT(10),AT(2.5),50},{SURFACE,O_FIRE,AT(10.3),AT(3.5),AT(.55),40},{SURFACE,O_FIRE,AT(12.7),AT(3.5),AT(.55),40},
  {SURFACE,O_PRIEST,AT(10.5),AT(12.2),AT(.9),70},
+ {CRYPT,O_PILLAR,AT(9.1),AT(4.5),384,96},{CRYPT,O_PILLAR,AT(11.9),AT(4.5),384,96},{CRYPT,O_PILLAR,AT(9.1),AT(6.4),384,96},{CRYPT,O_PILLAR,AT(11.9),AT(6.4),384,96},
  {CRYPT,O_TOMB,AT(11.6),AT(3.4),AT(.65),110},{CRYPT,O_TOMB,AT(8.9),AT(7.4),AT(.65),110},{CRYPT,O_FIRE,AT(8.4),AT(2.4),AT(.55),40},{CRYPT,O_TORCH,AT(11.3),AT(8.3),AT(.4),0},{CRYPT,O_FIRE,AT(11.5),AT(13.5),AT(.55),40}};
 #define THINGS_N ((s16)(sizeof THINGS/sizeof *THINGS))
 static struct{
@@ -118,6 +119,8 @@ static void strike(u8 strong){
  if(G.fhp<=0){G.foe=FOE_DEAD;G.ft=0;say(T_M_DEAD);fall_back();}
 }
 static u8 sees_foe(void);
+/* the dead man goes round what is built of stone */
+static u8 stone_at(s16 x,s16 y){s16 i;for(i=0;i<THINGS_N;i++){const struct thing *t=THINGS+i;s16 dx=x-t->x,dy=y-t->y,r=t->wide/2+40;if(t->place==G.place&&(t->kind==O_PILLAR||t->kind==O_TOMB)&&dx>-r&&dx<r&&dy>-r&&dy<r)return 1;}return 0;}
 /* an arrow flies straight: what stands in the middle of the view and is not behind a wall is hit */
 static void loose(void){
  s16 a,r,d;if(G.cool)return;if(!G.arrows){say(T_M_LATER);return;}G.arrows--;G.loose=14;G.cool=30;sound(S_SWING);
@@ -132,7 +135,7 @@ static void foe_tick(u8 blocking){
  case FOE_IDLE:if(d<AT(4.5)&&sees_foe()){G.foe=FOE_CHASE;G.ft=0;sound(S_BELL);if(G.res>8)G.res-=8;}break;
  case FOE_CHASE:if(d<210){G.foe=FOE_WINDUP;G.ft=0;break;}
   if(d>AT(9)){G.foe=FOE_IDLE;break;}
-  if(!G.fhurt&&(G.t&1)){s16 dx=G.x-G.fx,dy=G.y-G.fy,sx=dx>20?4:dx<-20?-4:0,sy=dy>20?4:dy<-20?-4:0;G.fanim++;if(sx&&!bumps(G.fx+sx,G.fy,56))G.fx+=sx;if(sy&&!bumps(G.fx,G.fy+sy,56))G.fy+=sy;}break;
+  if(!G.fhurt&&(G.t&1)){s16 dx=G.x-G.fx,dy=G.y-G.fy,sx=dx>20?4:dx<-20?-4:0,sy=dy>20?4:dy<-20?-4:0;G.fanim++;if(sx&&!bumps(G.fx+sx,G.fy,56)&&!stone_at(G.fx+sx,G.fy))G.fx+=sx;if(sy&&!bumps(G.fx,G.fy+sy,56)&&!stone_at(G.fx,G.fy+sy))G.fy+=sy;}break;
  case FOE_WINDUP:if(G.ft>=44){G.foe=FOE_STRIKE;G.ft=0;sound(S_SWING);
    if(d<250){seen(G.fx,G.fy,&a,&r);r=r<0?-r:r;
     if(blocking&&a>0&&r<a&&G.sta>=8){G.sta-=8;G.hp-=2+rnd(3);say(T_M_BLOCK);sound(S_BLOCK);G.shake=8;}
