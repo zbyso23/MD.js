@@ -123,3 +123,10 @@ SERPENTINE DELUXE vznikla z verze pro 7800 tak, že přibyl jen soubor stroje (`
 - Hra mění barvy podle scény, záblesku a tmy. 68000 proto nezapisuje barvy, jen číslo sady do `REG(4)`; zavaděč 8088 má v sobě až 16 sad po 80 bajtech (48 pro DAC VGA, 32 pro tabulky CGA a Herculesu v kartě) a přepne je, když se číslo změní.
 - Tabulky pro CGA a Hercules si `xt/disk.cjs` spočítá z barev (nejbližší směs dvou barev CGA, jas pro Hercules); ručně je zadává jen Boxer.
 - Obraz i modely jdou ze stejné vrstvy jako Dream pro Atari 7800 (160 bodů, barvy hry beze změny), takže odpadá překládací tabulka jako na Apple II.
+
+## Tandy a EGA na XT
+
+- Tandy 160×200×16 je přesně plátno hry: 16 000 bajtů ve dvou bankách jako CGA, tedy stejná rychlost, a 16 barev. Tandy 1000 ale nemá řadič DMA bez paměťové desky.
+- EGA 320×200×16 jsou čtyři roviny po 8000 bajtech. Karta je posílá za sebou, 8088 mezi nimi mění map mask (port 3C5h) a DMA programuje po 8000. Kreslí se do skryté stránky (A200h) a po čtvrté rovině se přehodí start address, jinak by byly vidět barevné třásně.
+- Barvy obou jsou pevné RGBI: `xt/disk.cjs` ke každé barvě hry najde dvojici, jejíž šachovnice je nejblíž, s pokutou za příliš rozdílné barvy.
+- Tandy se pozná podle ROM: F000:FFFE = FFh a F000:C000 = 21h. EGA odpoví na INT 10h AH=12h BL=10h (BL se změní).

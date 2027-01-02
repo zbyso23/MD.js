@@ -1,10 +1,11 @@
 ; A disk of 720 KB for a game of the Dream and G3P card in a PC/XT. No DOS: the first sector loads this loader, the loader puts the program of the
-; 68000 into the card, chooses the screen (VGA/MCGA 13h, Hercules, CGA), starts the card and then only sends the keys and lets channel 3 of the system
+; 68000 into the card, chooses the screen (Hercules, Tandy 1000 160x200x16, VGA/MCGA 13h, EGA 320x200x16, CGA). Tandy needs the DMA controller of its
+; memory board, starts the card and then only sends the keys and lets channel 3 of the system
 ; DMA carry the pictures. C at the start asks for CGA on a VGA. The builder fills in the numbers at `info`. GPL-3.0-only.
         cpu 8086
         org 7c00h
 CARD    equ 300h
-SECTORS equ 5                   ; of this loader
+SECTORS equ 7                   ; of this loader
 start:  cli
         xor ax,ax
         mov ds,ax
@@ -98,6 +99,19 @@ load:   push cx
         and al,30h
         cmp al,30h
         je .hgc
+        mov ax,0f000h           ; a Tandy 1000 says so in its ROM
+        mov es,ax
+        cmp byte [es:0fffeh],0ffh
+        jne .nt
+        cmp byte [es:0c000h],21h
+        jne .nt
+        mov ax,0008h
+        int 10h
+        mov byte [screen],14
+        mov word [segment_],0b800h
+        jmp .set
+.nt:    xor ax,ax
+        mov es,ax
         mov dx,3c8h             ; only a VGA or MCGA keeps a number in its DAC
         mov al,1
         out dx,al
@@ -112,11 +126,21 @@ load:   push cx
         mov dx,3c9h
         in al,dx
         cmp al,2ah
-        jne .cga
+        jne .ega
         mov ax,0013h
         int 10h
         mov byte [screen],11
         mov word [segment_],0a000h
+        jmp .set
+.ega:   mov ah,12h              ; an EGA answers, a CGA leaves BL
+        mov bl,10h
+        int 10h
+        cmp bl,10h
+        je .cga
+        mov ax,000dh
+        int 10h
+        mov byte [screen],15
+        mov word [segment_],0a200h   ; the hidden page; the first is shown
         jmp .set
 .cga:   mov ax,0004h
         int 10h
@@ -181,7 +205,14 @@ run:    mov dx,CARD+4           ; which set of colours the picture wants (a scen
         out dx,al
         mov dx,CARD+8
         in al,dx
-        cmp al,1
+        cmp byte [flip],0
+        je .nf
+        test al,2               ; EGA: the last plane is still on its way
+        jnz run
+        call turn
+        mov dx,CARD+8
+        in al,dx
+.nf:    cmp al,1
         jne run
         ; a picture waits: channel 3 gets its place and length
         mov al,07h
@@ -195,7 +226,16 @@ run:    mov dx,CARD+4           ; which set of colours the picture wants (a scen
         inc dx
         in al,dx
         mov bh,al
-        mov ax,[segment_]
+        cmp byte [screen],15
+        jne .at
+        mov cl,[plane]          ; EGA: one plane, always 8000 bytes from the start of the page
+        mov ah,1
+        shl ah,cl
+        mov al,2
+        mov dx,3c4h
+        out dx,ax
+        xor bx,bx
+.at:    mov ax,[segment_]
         mov cl,4
         mov si,ax
         shl ax,cl
@@ -208,28 +248,55 @@ run:    mov dx,CARD+4           ; which set of colours the picture wants (a scen
         out 06h,al
         mov al,bh
         out 06h,al
-        inc dx
+        cmp byte [screen],15
+        jne .len
+        mov al,3fh              ; 8000 - 1
+        out 07h,al
+        mov al,1fh
+        out 07h,al
+        inc byte [plane]
+        and byte [plane],3
+        jnz .go
+        mov byte [flip],1
+        jmp .go
+.len:   mov dx,CARD+11
         in al,dx
         out 07h,al
         inc dx
         in al,dx
         out 07h,al
-        mov al,3
+.go:    mov al,3
         out 0ah,al
         mov dx,CARD+14
         out dx,al
         jmp run
+; ---- EGA: show the page just filled and draw the next one into the other
+turn:   mov byte [flip],0
+        mov ax,[segment_]
+        xor word [segment_],200h
+        sub ax,0a000h           ; 200h paragraphs are 2000h bytes: the high byte of the start address
+        mov cl,4
+        shl ax,cl
+        mov al,0ch
+        mov dx,3d4h
+        out dx,ax
+        mov ax,000dh
+        out dx,ax
+        ret
 ; ---- set al of the colours: 48 bytes for the DAC of a VGA, then 32 for the tables of CGA and Hercules in the card
 colours:
         mov [set_],al
-        mov bl,80
+        mov bl,96
         mul bl
         mov si,sets
         add si,ax
         cmp byte [screen],11
         je dac
         add si,48
-        mov dx,CARD+15
+        cmp byte [screen],14
+        jb .tn
+        add si,32               ; Tandy and EGA: the pairs of the fixed colours (32 are sent, 16 count)
+.tn:    mov dx,CARD+15
         mov cx,32
 .t:     lodsb
         out dx,al
@@ -293,10 +360,12 @@ sticks: db 0,0
 set_:   db 0
 screen: db 0
 lba:    dw 0
+plane:  db 0
+flip:   db 0
 segment_: dw 0
 nocard: db 'This game needs the Dream and G3P card at port 300h.',0
 loading:db 'Loading, C = CGA ...',0
 info:
 count:  dw 0                    ; sectors of the program
-sets:   times 16*80 db 0        ; up to sixteen sets
+sets:   times 16*96 db 0        ; up to sixteen sets
         times SECTORS*512-($-$$) db 0

@@ -198,6 +198,7 @@ class PCBios {
     else if(bh===1)v.colorSelect=(v.colorSelect&~0x20)|(bl&1?0x20:0);
     this.cf(cpu,false);break;
    case 0x10:{
+    if(v.adapter==='ega'&&al===0x00){v.palmap[bl&15]=bh&63;this.cf(cpu,false);break;}
     if(v.adapter!=='vga'){this.failure(cpu);break;}
     const first=cpu.r[R.BX],count=cpu.r[R.CX],at=cpu.r[R.DX];
     if(al===0x00)v.attr[bl&31]=bh;
@@ -211,6 +212,7 @@ class PCBios {
    }
    case 0x12: // EGA/VGA information
     if(v.adapter==='vga'&&bl===0x10){cpu.r[R.BX]=0x0003;cpu.r[R.CX]=0x0009;this.cf(cpu,false);}
+    else if(v.adapter==='ega'&&bl===0x10){cpu.r[R.BX]=0x0003;cpu.r[R.CX]=0x0009;this.cf(cpu,false);}
     else this.failure(cpu);
     break;
    case 0x1a: // display combination code

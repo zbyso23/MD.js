@@ -39,12 +39,17 @@ const pcPoint=(m,s,x,y)=>{const v=m[s+y*80+(x>>1)];return x&1?v&15:v>>4;};
 function packPC(m,from,to){m.copyWithin(to,from,from+16000);return 32000;}
 function cgaByte(m,s,o,T){const a=o&0x1fff,row=a/80|0,y=row*2+(o>>13);if(row>=100)return 0;const x=a%80*2,p=T[pcPoint(m,s,x,y)],q=T[pcPoint(m,s,x+1,y)];return y&1?(p&3)<<6|(p&12)<<2|(q&3)<<2|q>>2:p<<4|q;}
 function hgcByte(m,s,o,T){const a=o&0x1fff,row=a/90|0,y=row*4+(o>>13),col=a%90-5;if(y>=348||col<0||col>=80)return 0;const line=y*200/348|0;let v=0;for(let k=0;k<8;k++)v=v<<1|(T[16+pcPoint(m,s,col*2+(k>>2),line)]>BAYER[(y&3)*4+(k&3)]?1:0);return v;}
+/* Tandy 160x200x16 and EGA 320x200x16 have the sixteen fixed colours: T[c] holds the pair whose checkerboard is nearest to colour c */
+const dot=(T,c,odd)=>odd?T[c]&15:T[c]>>4;
+function tandyByte(m,s,o,T){const a=o&0x1fff,row=a/80|0,y=row*2+(o>>13);if(row>=100)return 0;const x=a%80*2;return dot(T,pcPoint(m,s,x,y),y&1)<<4|dot(T,pcPoint(m,s,x+1,y),~y&1);}
+/* EGA: 8000 bytes of each of the four planes after each other; the host sets the map mask between them */
+function egaByte(m,s,o,T){const plane=o/8000|0,r=o%8000,y=r/40|0,x=r%40*4;let v=0;for(let k=0;k<4;k++){const c=pcPoint(m,s,x+k,y);v=v<<2|(dot(T,c,y&1)>>plane&1)<<1|dot(T,c,~y&1)>>plane&1;}return v;}
 const vgaByte=(m,s,o)=>o<64000?pcPoint(m,s,(o%320)>>1,o/320|0):0;
 const pcProfile=(bytes,byte,band)=>({width:160,height:200,bytes,byte,band,pack:packPC});
 /* how the sixteen colours of a picture look on CGA and Hercules; a program may bring its own (pairs of CGA dots as a<<2|b, then brightness 0 to 16) */
 const pcTables=()=>Uint8Array.from([...CGA_PAIR.map(([a,b])=>a<<2|b),...LUMA]);
 const HOSTS={
- pc:{tables:pcTables,v2:true,lite:true,bytes:true,auto:true,profiles:{12:pcProfile(16000+192,cgaByte),13:pcProfile(0x8000,hgcByte),11:pcProfile(64000,vgaByte,true)}},
+ pc:{tables:pcTables,v2:true,lite:true,bytes:true,auto:true,profiles:{12:pcProfile(16000+192,cgaByte),13:pcProfile(0x8000,hgcByte),11:pcProfile(64000,vgaByte,true),14:pcProfile(16000+192,tandyByte),15:pcProfile(32000,egaByte)}},
  apple2:{v2:true,lite:true,bytes:true,targets:[0x2000,0x4000],order:i=>i,profiles:{9:{width:140,height:192,bytes:16384,pack:packApple}}},
  dream:{v2:true,lite:true,scanout:true,profiles:{6:{width:160,height:192,bytes:16384,pack:packMaria}}},
  st:{v2:true,lite:true,scanout:true,profiles:{8:{width:320,height:160,bytes:25600,pack:packST}}},

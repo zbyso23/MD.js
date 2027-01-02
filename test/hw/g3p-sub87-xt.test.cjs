@@ -1,5 +1,5 @@
 'use strict';
-/* RACE SUB-87 on a PC/XT with the Dream and G3P card: the disk boots without DOS, the DMA carries pictures to VGA, CGA and Hercules, keys and sound. GPL-3.0-only. */
+/* RACE SUB-87 on a PC/XT with the Dream and G3P card: the disk boots without DOS, the DMA carries pictures to VGA, Tandy, EGA, CGA and Hercules, keys and sound. GPL-3.0-only. */
 const test=require('node:test'),assert=require('node:assert/strict'),zlib=require('node:zlib'),fs=require('node:fs'),path=require('node:path');
 const O=path.join(__dirname,'../../optional/'),{PCMachine}=require(O+'pc/PC-Machine.js'),{XTDream}=require(O+'pc/PC-Dream.js');
 const disk=x=>new Uint8Array(zlib.gunzipSync(Buffer.from(/'([A-Za-z0-9+/=]{1000,})'/.exec(fs.readFileSync(O+'g3p/G3P-Sub87-XT'+x+'.js','utf8'))[1],'base64')));
@@ -11,7 +11,7 @@ function start(video,x=''){
  const tap=(code,after=1)=>{assert.ok(pc.injectKey(code,true,null),'the program has the keyboard');run(.25);pc.injectKey(code,false,null);run(after);};
  let n=0;while(!(card.g3p.stats.frames>5&&p(23)===0x87)&&n++<60)run(1);assert.ok(n<60,'the title');run(1);return {pc,card,p,run,tap,loud};
 }
-for(const [video,profile,fps,colours] of [['vga',11,6,8],['cga',12,15,4],['hercules',13,9,2]])test('RACE SUB-87 on the XT, '+video+': the first mission, pictures and sound',()=>{
+for(const [video,profile,fps,colours] of [['vga',11,6,8],['cga',12,15,4],['hercules',13,9,2],['tandy',14,15,6],['ega',15,9,6]])test('RACE SUB-87 on the XT, '+video+': the first mission, pictures and sound',()=>{
  const q=start(video),v=q.pc.video;assert.equal(q.card.g3p.profile,profile);assert.equal(q.p(0),0);q.tap(FIRE,3);for(let i=0;i<4&&q.p(0)!==1;i++)q.tap(FIRE,3);assert.equal(q.p(0),1);
  const f=q.card.g3p.stats.frames;assert.ok(q.pc.injectKey(FIRE,true,null));q.run(6);q.pc.injectKey(FIRE,false,null);const got=(q.card.g3p.stats.frames-f)/6;assert.ok(got>fps,'pictures a second '+got);assert.ok(q.loud.v>.05,'sound');
  const seen=new Set();for(let y=0;y<200;y+=3)for(let x=0;x<320;x++)seen.add(v.getPixel(x,y));assert.ok(seen.size>=colours,'colours '+seen.size);
