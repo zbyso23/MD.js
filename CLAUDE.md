@@ -31,3 +31,8 @@
 
 - **Odpovídat operátorovi je důležitější než rozdělané úkoly.** Na otázku odpovědět hned a krátce, práce počká.
 - Na otázku se jen odpovídá. Nic navíc nespouštět (testy, sestavení, rendery), dokud si o to operátor neřekne.
+
+## Co děláme, musí být vidět
+
+- Každá nová věc (hra, stroj, stránka) dostane ve stejném commitu kartu nebo odkaz, přes který se k ní operátor z `index-ultra.html` proklikne.
+- Potom obnovit `index-ultra.html` (`npm run build:ultra`), commit a push do `ultra` i `master`.
