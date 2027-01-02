@@ -17,7 +17,7 @@ function program(){
 }
 if(require.main===module){
  const {image,rom}=program(),b64=a=>Buffer.from(a).toString('base64');
- const libs=['development/isa.js','emu/m68k-core.js','emu/pokey.js','emu/sid.js','emu/card.js'].map(f=>read('../'+f)).join('\n;\n');
+ const libs=['development/isa.js','emu/packed.js','emu/m68k-core.js','emu/pokey.js','emu/sid.js','emu/card.js'].map(f=>read('../'+f)).join('\n;\n');
  fs.writeFileSync(p('sx86-demo.html'),read('page.html').replace('/*LIBS*/',()=>libs).replace('PROGRAM',b64(image)).replace('ROMDATA',b64(rom)));
  console.log('program',image.length,'bytes, html',fs.statSync(p('sx86-demo.html')).size);
 }

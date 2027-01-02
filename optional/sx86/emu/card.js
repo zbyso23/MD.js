@@ -4,6 +4,7 @@
 (function(root){'use strict';
 const node=typeof module!=='undefined'&&module.exports;
 const {M68000}=node?require('./m68k-core.js'):root.MDM68K,{POKEY}=node?require('./pokey.js'):root.MDPOKEY,{SID}=node?require('./sid.js'):root.MDSID;
+const P=node?require('./packed.js'):root.SX86Packed;
 const {ALINE}=node?require('../development/isa.js'):root.SX86ISA;
 const W=640,H=360,RATE=48000,IO=0xf00000;
 const MODES=[{name:'COMPAT',mhz:16,w:320,h:180,every:2},{name:'STANDARD',mhz:33,w:640,h:360,every:2},{name:'TURBO',mhz:50,w:640,h:360,every:1}];
@@ -77,6 +78,15 @@ class Card{
     this.cpu.cycles+=8+n*(skin?18:14);return true;}
    case ALINE['d.fill']:{for(let i=0;i<(d[0]&0xffff);i++)this.write16(a[0]+i*2,d[1]&0xffff);this.cpu.cycles+=8+(d[0]&0xffff)*2;return true;}
    case ALINE['d.copy']:{for(let i=0;i<(d[0]&0xffff);i++)this.write16(a[1]+i*2,this.read16(a[0]+i*2));this.cpu.cycles+=8+(d[0]&0xffff)*2;return true;}
+   case ALINE['d.fmul']:d[0]=Number(BigInt.asIntN(32,BigInt(d[0])*BigInt(d[1])>>16n));this.cpu.cycles+=20;return true; /* 16.16 */
+   case ALINE['d.dot4']:d[2]=P.dot4(d[2],d[0],d[1]);this.cpu.cycles+=8;return true;
+   case ALINE['d.addus4']:d[0]=P.addus4(d[0]>>>0,d[1]>>>0);return true;
+   case ALINE['d.subus4']:d[0]=P.subus4(d[0]>>>0,d[1]>>>0);return true;
+   case ALINE['d.lerp4']:d[0]=P.lerp4(d[0]>>>0,d[1]>>>0,d[2]);return true;
+   case ALINE['d.relu4']:d[0]=P.relu4(d[0]>>>0);return true;
+   case ALINE['d.manh']:d[0]=P.manh(d[0],d[2],d[1],d[3]);return true; /* |d0-d1| + |d2-d3| */
+   case ALINE['d.dotv']:{let n=d[0]&0xffff,acc=d[2];for(let i=0;i<n;i++)acc=acc+(this.read8(a[0]+i)<<24>>24)*(this.read8(a[1]+i)<<24>>24)|0;a[0]+=n;a[1]+=n;d[2]=acc;d[0]&=~0xffff;this.cpu.cycles+=8+n*2;return true;}
+   case ALINE['d.argmax']:{let n=d[0]&0xffff,best=-129,at=0;for(let i=0;i<n;i++){const v=this.read8(a[0]+i)<<24>>24;if(v>best){best=v;at=i;}}d[1]=at;d[2]=best;this.cpu.cycles+=8+n*2;return true;}
    default:return false;
   }
  }

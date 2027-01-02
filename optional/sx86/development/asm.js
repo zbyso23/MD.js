@@ -4,12 +4,12 @@
 (function(root){'use strict';
 const {EXTENDED}=typeof module!=='undefined'&&module.exports?require('./isa.js'):root.SX86ISA;
 class AsmError extends Error{constructor(message,line){super('řádek '+line+': '+message);this.line=line;}}
-const R8=['al','cl','dl','bl','ah','ch','dh','bh'],R16=['ax','cx','dx','bx','sp','bp','si','di'],SR=['es','cs','ss','ds'];
+const R8=['al','cl','dl','bl','ah','ch','dh','bh'],R16=['ax','cx','dx','bx','sp','bp','si','di'],SR=['es','cs','ss','ds'],R32=R16.map(n=>'e'+n);
 const PREFIX={lock:0xf0,rep:0xf3,repe:0xf3,repz:0xf3,repne:0xf2,repnz:0xf2};
 const PLAIN={nop:[0x90],ret:[0xc3],retf:[0xcb],iret:[0xcf],into:[0xce],int3:[0xcc],cbw:[0x98],cwd:[0x99],wait:[0x9b],pushf:[0x9c],popf:[0x9d],sahf:[0x9e],lahf:[0x9f],
  movsb:[0xa4],movsw:[0xa5],cmpsb:[0xa6],cmpsw:[0xa7],stosb:[0xaa],stosw:[0xab],lodsb:[0xac],lodsw:[0xad],scasb:[0xae],scasw:[0xaf],insb:[0x6c],insw:[0x6d],outsb:[0x6e],outsw:[0x6f],
  xlat:[0xd7],xlatb:[0xd7],hlt:[0xf4],cmc:[0xf5],clc:[0xf8],stc:[0xf9],cli:[0xfa],sti:[0xfb],cld:[0xfc],std:[0xfd],daa:[0x27],das:[0x2f],aaa:[0x37],aas:[0x3f],
- pusha:[0x60],popa:[0x61],leave:[0xc9],aam:[0xd4,10],aad:[0xd5,10]};
+ pusha:[0x60],popa:[0x61],cwde:[0x66,0x98],cdq:[0x66,0x99],movsd:[0x66,0xa5],cmpsd:[0x66,0xa7],stosd:[0x66,0xab],lodsd:[0x66,0xad],scasd:[0x66,0xaf],pushad:[0x66,0x60],popad:[0x66,0x61],pushfd:[0x66,0x9c],popfd:[0x66,0x9d],leave:[0xc9],aam:[0xd4,10],aad:[0xd5,10]};
 const ALU={add:0,or:1,adc:2,sbb:3,and:4,sub:5,xor:6,cmp:7},GROUP3={not:2,neg:3,mul:4,imul:5,div:6,idiv:7},SHIFT={rol:0,ror:1,rcl:2,rcr:3,shl:4,sal:4,shr:5,sar:7};
 const CC={o:0,no:1,b:2,c:2,nae:2,nb:3,nc:3,ae:3,e:4,z:4,ne:5,nz:5,be:6,na:6,a:7,nbe:7,s:8,ns:9,p:10,pe:10,np:11,po:11,l:12,nge:12,ge:13,nl:13,le:14,ng:14,g:15,nle:15};
 const LOOP={loopne:0xe0,loopnz:0xe0,loope:0xe1,loopz:0xe1,loop:0xe2,jcxz:0xe3};
@@ -67,6 +67,7 @@ function operand(text,env){
  const l=t.toLowerCase();
  if(R8.includes(l))return {t:'reg',size:1,n:R8.indexOf(l)};
  if(R16.includes(l))return {t:'reg',size:2,n:R16.indexOf(l)};
+ if(R32.includes(l))return {t:'reg',size:4,n:R32.indexOf(l)};
  if(SR.includes(l))return {t:'sreg',size:2,n:SR.indexOf(l)};
  if((m=/^\[(.*)\]$/.exec(t)))return {...memory(m[1],env),size,jump};
  if(!jump&&(m=/^([^:'"]+):([^:'"]+)$/.exec(t)))return {t:'far',seg:evaluate(m[1],env),off:evaluate(m[2],env)};
@@ -75,10 +76,15 @@ function operand(text,env){
 
 /* --- one instruction */
 function encode(name,ops,env){
+ /* 32 bits: the prefix 66h, then the 16-bit form with immediates of four bytes */
+ const two=encode386(name,ops,env);if(two)return two;
+ const o32=ops.some(o=>o.size===4&&o.t!=='imm'||o.t==='imm'&&o.size===4&&name==='push');
+ if(o32){if(ops.some(o=>o.t==='sreg'||o.t==='far')||/^(jmp|call|lea|les|lds|bound|in|out|enter|int|ret|retf)$/.test(name)&&name!=='lea')throw new AsmError('tohle s 32 bity neumím: '+name,env.line);ops=ops.map(o=>o.size===4?{...o,size:2,wide:true}:o);}
  const out=[],[a,b,c]=ops,fail=m=>{throw new AsmError(m||'nedovolené operandy pro '+name,env.line);};
  const byte=v=>out.push(v&255),word=v=>{byte(v);byte(v>>8);};
  const range=(v,size)=>{if(env.known&&(size===1?v<-128||v>255:v<-32768||v>65535))fail('hodnota '+v+' se nevejde do '+(size===1?'bajtu':'slova'));};
- const imm=(v,size)=>{range(v,size);if(size===1)byte(v);else word(v);};
+ const imm=(v,size)=>{if(o32&&size===2){word(v);word(v>>>16);return;}range(v,size);if(size===1)byte(v);else word(v);};
+ const signedImm=v=>{const s=o32?v|0:(v<<16)>>16;return s>=-128&&s<=127;};
  const signed8=v=>{const s=(v<<16)>>16;return s>=-128&&s<=127;};
  const count=n=>{if(ops.length!==n)fail(name+' chce '+n+' operandy');};
  const modrm=(reg,o)=>{ // register or memory in the r/m field
@@ -98,8 +104,8 @@ function encode(name,ops,env){
  if(name in PLAIN&&!ops.length){PLAIN[name].forEach(byte);return out;}
  prefix();
  if(name in ALU){count(2);const n=ALU[name],s=width(a,b),w=s-1;
-  if(isImm(b)){range(b.v,s);
-   const small=w&&(b.strict?b.size===1:!b.reloc&&signed8(b.v));
+  if(isImm(b)){if(!o32)range(b.v,s);
+   const small=w&&(b.strict?b.size===1:!b.reloc&&signedImm(b.v));
    if(isReg(a)&&a.n===0&&!small){byte(n<<3|4|w);imm(b.v,s);}
    else{byte(small?0x83:0x80|w);modrm(n,a);if(small)byte(b.v);else imm(b.v,s);}}
   else if(isRM(a)&&isReg(b)){byte(n<<3|w);modrm(b.n,a);}
@@ -124,12 +130,12 @@ function encode(name,ops,env){
  }else if(name==='inc'||name==='dec'){count(1);if(!isRM(a))fail();const s=width(a),n=name==='inc'?0:1;
   if(s===2&&isReg(a))byte(0x40+n*8+a.n);else{byte(0xfe|(s-1));modrm(n,a);}
  }else if(name==='imul'&&ops.length>1){const src=ops.length===3?b:a,v=ops.length===3?c:b;
-  if(!isReg(a)||a.size!==2||!isRM(src)||!isImm(v))fail();const small=!v.reloc&&signed8(v.v);byte(small?0x6b:0x69);modrm(a.n,src);if(small)byte(v.v);else imm(v.v,2);
+  if(!isReg(a)||a.size!==2||!isRM(src)||!isImm(v))fail();const small=!v.reloc&&signedImm(v.v);byte(small?0x6b:0x69);modrm(a.n,src);if(small)byte(v.v);else imm(v.v,2);
  }else if(name in GROUP3){count(1);if(!isRM(a))fail();byte(0xf6|(width(a)-1));modrm(GROUP3[name],a);
  }else if(name in SHIFT){count(2);if(!isRM(a))fail();const w=width(a)-1,n=SHIFT[name];
   if(isReg(b)&&b.size===1&&b.n===1){byte(0xd2|w);modrm(n,a);}else if(isImm(b)){if(b.v===1){byte(0xd0|w);modrm(n,a);}else{byte(0xc0|w);modrm(n,a);imm(b.v,1);}}else fail();
  }else if(name==='push'){count(1);
-  if(a.t==='sreg')byte(0x06|a.n<<3);else if(isImm(a)){const small=a.strict&&a.size?a.size===1:a.size===1||!a.reloc&&signed8(a.v);byte(small?0x6a:0x68);if(small)byte(a.v);else imm(a.v,2);}
+  if(a.t==='sreg')byte(0x06|a.n<<3);else if(isImm(a)){const small=a.strict&&a.size?a.size===1:a.size===1||!a.reloc&&signedImm(a.v);byte(small?0x6a:0x68);if(small)byte(a.v);else imm(a.v,2);}
   else if(a.size===1)fail();else if(isReg(a))byte(0x50+a.n);else{byte(0xff);modrm(6,a);}
  }else if(name==='pop'){count(1);
   if(a.t==='sreg'){if(a.n===1)fail('pop cs neexistuje');byte(0x07|a.n<<3);}else if(a.size===1)fail();else if(isReg(a))byte(0x58+a.n);else if(a.t==='mem'){byte(0x8f);modrm(0,a);}else fail();
@@ -147,13 +153,31 @@ function encode(name,ops,env){
  }else if(name==='in'){count(2);if(!isReg(a)||a.n!==0)fail();const w=a.size-1;if(isImm(b)){byte(0xe4|w);imm(b.v,1);}else if(isReg(b)&&b.size===2&&b.n===2)byte(0xec|w);else fail();
  }else if(name==='out'){count(2);if(!isReg(b)||b.n!==0)fail();const w=b.size-1;if(isImm(a)){byte(0xe6|w);imm(a.v,1);}else if(isReg(a)&&a.size===2&&a.n===2)byte(0xee|w);else fail();
  }else fail(name in PLAIN?name+' nemá operandy':'neznámá instrukce '+name);
+ if(o32){let at=0;while(at<out.length&&(out[at]&0xe7)===0x26)at++;out.splice(at,0,0x66);}
  return out;
+}
+
+/* the instructions of the 80386 behind 0Fh, and near conditional jumps (jz near x) */
+function encode386(name,ops,env){
+ const [a,b,c]=ops,fail=()=>{throw new AsmError('nedovolené operandy pro '+name,env.line);},out=[];
+ const byte=v=>out.push(v&255),word=v=>{byte(v);byte(v>>8);};
+ const modrm=(reg,o)=>{if(o.t==='reg')return byte(0xc0|reg<<3|o.n);if(o.rm<0){byte(reg<<3|6);return word(o.disp);}const d=(o.disp<<16)>>16,mod=o.reloc?2:d===0&&o.rm!==6?0:d>=-128&&d<=127?1:2;byte(mod<<6|reg<<3|o.rm);if(mod===1)byte(d);else if(mod===2)word(d);};
+ const head=wide=>{for(const o of ops)if(o.t==='mem'&&o.seg!==null)byte(0x26|o.seg<<3);if(wide)byte(0x66);byte(0x0f);};
+ const reg=o=>o&&o.t==='reg'&&o.size>1,rm=o=>o&&(o.t==='reg'||o.t==='mem');
+ if(name[0]==='j'&&name.slice(1) in CC&&a&&a.jump==='near'){byte(0x0f);byte(0x80+CC[name.slice(1)]);word(a.v-(env.here+out.length+2));return out;}
+ if(name==='movzx'||name==='movsx'){if(!reg(a)||!rm(b))fail();const from=b.size||0;if(from!==1&&from!==2||from>=a.size)fail();head(a.size===4);byte((name==='movzx'?0xb6:0xbe)+from-1);modrm(a.n,b);return out;}
+ if(name==='shld'||name==='shrd'){if(ops.length!==3||!rm(a)||!reg(b))fail();head(b.size===4);const k=name==='shld'?0xa4:0xac;if(c.t==='reg'&&c.size===1&&c.n===1){byte(k+1);modrm(b.n,a);}else{byte(k);modrm(b.n,a);byte(c.v);}return out;}
+ if(name==='bsf'||name==='bsr'){if(!reg(a)||!rm(b))fail();head(a.size===4);byte(name==='bsf'?0xbc:0xbd);modrm(a.n,b);return out;}
+ const bits={bt:0,bts:1,btr:2,btc:3};
+ if(Object.hasOwn(bits,name)){if(!rm(a)||!b)fail();const size=a.size||(b.t==='reg'?b.size:0);if(size<2)fail();head(size===4);if(b.t==='reg'){byte(0xa3+bits[name]*8);modrm(b.n,a);}else{byte(0xba);modrm(4+bits[name],a);byte(b.v);}return out;}
+ if(name==='imul'&&ops.length===2&&reg(a)&&rm(b)){head(a.size===4);byte(0xaf);modrm(a.n,b);return out;}
+ return null;
 }
 
 /* --- source */
 function strip(line){let quote='';for(let i=0;i<line.length;i++){const c=line[i];if(quote){if(c===quote)quote='';}else if(c==="'"||c==='"')quote=c;else if(c===';')return line.slice(0,i).trim();}return line.trim();}
 const DATA={db:1,dw:2,dd:4};
-const MNEMONIC=name=>Object.hasOwn(EXTENDED,name)||name in PLAIN||name in ALU||name in GROUP3||name in SHIFT||name in LOOP||name[0]==='j'&&name.slice(1) in CC||
+const MNEMONIC=name=>/^(movzx|movsx|shld|shrd|bsf|bsr|bt[src]?)$/.test(name)||Object.hasOwn(EXTENDED,name)||name in PLAIN||name in ALU||name in GROUP3||name in SHIFT||name in LOOP||name[0]==='j'&&name.slice(1) in CC||
  /^(mov|test|xchg|inc|dec|push|pop|lea|les|lds|bound|jmp|call|int|enter|in|out)$/.test(name);
 function parse(source){
  let parent='';

@@ -3,12 +3,13 @@
  * bus.extended(cpu, code) returns true for a handled 0Fh instruction. Timing is a rough count, the specification has none.
  * chip8086 behaves as the real 8086 where the 80186 differs (shift counts, IDIV of -128): for the tests against the chip. */
 (function(root){'use strict';
+const P=typeof module!=='undefined'&&module.exports?require('./packed.js'):root.SX86Packed;
 const CF=1,PF=4,AF=16,ZF=64,SF=128,TF=256,IF=512,DF=1024,OF=2048;
 const PARITY=new Uint8Array(256);for(let i=0;i<256;i++){let p=i;p^=p>>4;p^=p>>2;p^=p>>1;PARITY[i]=p&1?0:PF;}
 class SX86{
  constructor(memory,bus={},{device=0xa0000,chip8086=false}={}){this.mem=memory;this.bus=bus;this.device=device;this.chip8086=chip8086;
-  this.r=new Uint16Array(8);this.s=new Uint16Array(4);this.base=new Int32Array(4);this.reset();}
- reset(){this.r.fill(0);this.s.fill(0);this.base.fill(0);this.setSeg(1,0xffff);this.ip=0;this.flags=2;this.halted=false;this.cycles=0;this.over=-1;this.rep=0;this.irq=-1;this.hold=false;}
+  this.r=new Uint16Array(8);this.rh=new Uint16Array(8);this.s=new Uint16Array(4);this.base=new Int32Array(4);this.reset();}
+ reset(){this.r.fill(0);this.rh.fill(0);this.o32=false;this.s.fill(0);this.base.fill(0);this.setSeg(1,0xffff);this.ip=0;this.flags=2;this.halted=false;this.cycles=0;this.over=-1;this.rep=0;this.irq=-1;this.hold=false;}
  setSeg(i,v){this.s[i]=v;this.base[i]=(v&0xffff)<<4;}
  /* ---- memory: segment base and 16-bit offset */
  rb(b,o){const a=(b+(o&0xffff))&0xfffff;this.cycles+=4;return a<this.device?this.mem[a]:this.bus.read8(a)&255;}
@@ -104,14 +105,16 @@ class SX86{
  step(){
   if(this.irq>=0&&this.flags&IF&&!this.hold){const n=this.irq;this.irq=-1;this.interrupt(n);return;}
   this.hold=false;if(this.halted){this.cycles+=4;return;}
-  const trap=this.flags&TF;this.over=-1;this.rep=0;
+  const trap=this.flags&TF;this.over=-1;this.rep=0;this.o32=false;
   let op=this.fetch();
-  for(;;){if((op&0xe7)===0x26)this.over=op>>3&3;else if(op===0xf2||op===0xf3)this.rep=op;else if(op!==0xf0&&op!==0xf1)break;this.cycles+=2;op=this.fetch();}
+  for(;;){if((op&0xe7)===0x26)this.over=op>>3&3;else if(op===0xf2||op===0xf3)this.rep=op;else if(op===0x66)this.o32=true;else if(op!==0xf0&&op!==0xf1)break;this.cycles+=2;op=this.fetch();}
   this.execute(op);
   if(trap&&!this.hold)this.interrupt(1);
  }
  execute(op){
   const r=this.r;this.cycles+=2;
+  if(this.o32)return this.execute32(op);
+  if(op===0x0f)return this.two(this.fetch());
   if(op<0x40){
    const low=op&7,g=op>>3;
    if(low<6){const w=op&1;let v;
@@ -119,7 +122,6 @@ class SX86{
     else if(low<4){this.modrm();v=this.alu(g,w,this.get(w,this.reg),this.load(w));if(g!==7)this.set(w,this.reg,v);}
     else{v=this.alu(g,w,this.get(w,0),w?this.fetch16():this.fetch());if(g!==7)this.set(w,0,v);}
     return;}
-   if(op===0x0f){const code=this.fetch();if(!(this.bus.extended&&this.bus.extended(this,code)))this.interrupt(6);return;}
    if(op<0x20){if(low===6)this.push(this.s[g]);else{this.setSeg(g,this.pop());this.hold=true;}return;}
    return this.decimal(op);
   }
@@ -209,6 +211,131 @@ class SX86{
     return this.push(this.load(1));}
    default:return this.interrupt(6);
   }
+ }
+ /* ---- 32 bits behind the prefix 66h: EAX..EDI are rh (high) and r (low); addresses stay 16-bit */
+ g32(i){return (this.rh[i]*65536+this.r[i])>>>0;}
+ s32r(i,v){this.r[i]=v;this.rh[i]=v>>>16;}
+ rd32(){return this.mreg>=0?this.g32(this.mreg):(this.rw(this.seg,this.ea)+this.rw(this.seg,this.ea+2)*65536)>>>0;}
+ wr32(v){if(this.mreg>=0)this.s32r(this.mreg,v);else{this.ww(this.seg,this.ea,v&0xffff);this.ww(this.seg,this.ea+2,v>>>16);}}
+ fetch32(){const l=this.fetch16();return (l+this.fetch16()*65536)>>>0;}
+ push32(v){this.push(v>>>16);this.push(v&0xffff);}
+ pop32(){const l=this.pop();return (l+this.pop()*65536)>>>0;}
+ alu32(op,a,b){
+  let v,f=this.flags&~(CF|AF|OF|ZF|SF|PF);
+  if(op===0||op===2){const t=a+b+(op===2?this.flags&CF:0);v=t>>>0;f|=(t>0xffffffff?CF:0)|((~(a^b)&(a^v))<0?OF:0)|((a^b^v)&AF);}
+  else if(op===3||op===5||op===7){const t=a-b-(op===3?this.flags&CF:0);v=t>>>0;f|=(t<0?CF:0)|(((a^b)&(a^v))<0?OF:0)|((a^b^v)&AF);}
+  else v=(op===1?a|b:op===4?a&b:a^b)>>>0;
+  this.flags=f|(v?0:ZF)|(v>>>31?SF:0)|PARITY[v&255];return v;
+ }
+ inc32(v,d){const c=this.flags&CF;v=this.alu32(d>0?0:5,v,1);this.flags=this.flags&~CF|c;return v;}
+ shift32(op,v,n){
+  n&=31;if(!n)return v;let c=this.flags&CF,o=0;this.cycles+=2;
+  for(let i=0;i<n;i++){
+   switch(op){case 0:c=v>>>31;v=(v<<1|c)>>>0;break;case 1:c=v&1;v=(v>>>1|c<<31)>>>0;break;case 2:{const t=v>>>31;v=(v<<1|c)>>>0;c=t;break;}case 3:{const t=v&1;v=(v>>>1|c<<31)>>>0;c=t;break;}
+    case 5:c=v&1;v>>>=1;break;case 7:c=v&1;v=(v>>1)>>>0;break;default:c=v>>>31;v=v<<1>>>0;}}
+  o=op===1||op===3?(v>>>31^v>>>30)&1:op===5?(v>>>30)&1:op===7?0:v>>>31^c;
+  this.flags=this.flags&~(CF|OF)|c|(o?OF:0);if(op>=4)this.flags=this.flags&~(ZF|SF|PF|AF)|(v?0:ZF)|(v>>>31?SF:0)|PARITY[v&255];
+  return v;
+ }
+ muldiv32(g){
+  const v=this.rd32();
+  if(g===4||g===5){let a=this.g32(0),b=v,al=a&0xffff,bl=b&0xffff,ah=g===5?a>>16:a>>>16,bh=g===5?b>>16:b>>>16;
+   const hi=(ah*bh+Math.floor((Math.floor(al*bl/65536)+ah*bl+al*bh)/65536))>>>0,lo=Math.imul(a,b)>>>0;this.s32r(0,lo);this.s32r(2,hi);
+   const big=g===4?hi!==0:hi!==(lo>>>31?0xffffffff:0);this.flags=this.flags&~(CF|OF)|(big?CF|OF:0);this.cycles+=40;return;}
+  this.cycles+=80;if(!v){this.interrupt(0);return;}
+  let n=(BigInt(this.g32(2))<<32n)|BigInt(this.g32(0)),d=BigInt(v);if(g===7){n=BigInt.asIntN(64,n);d=BigInt.asIntN(32,d);}
+  const q=n/d;if(g===6?q>0xffffffffn:q>0x7fffffffn||q<-0x80000000n){this.interrupt(0);return;}
+  this.s32r(0,Number(BigInt.asUintN(32,q)));this.s32r(2,Number(BigInt.asUintN(32,n%d)));
+ }
+ imul(a,b){ /* two operands: the low part, CF and OF when it does not fit */
+  if(this.o32){const p=(a|0)*(b|0);this.flags=this.flags&~(CF|OF)|(p<-2147483648||p>2147483647?CF|OF:0);return Math.imul(a,b)>>>0;}
+  const p=(a<<16>>16)*(b<<16>>16);this.flags=this.flags&~(CF|OF)|(p<-32768||p>32767?CF|OF:0);return p&0xffff;
+ }
+ execute32(op){
+  const r=this.r;
+  if(op<0x40&&(op&7)<6&&op&1){const g=op>>3,low=op&7;let v;
+   if(low===1){this.modrm();v=this.alu32(g,this.rd32(),this.g32(this.reg));if(g!==7)this.wr32(v);}
+   else if(low===3){this.modrm();v=this.alu32(g,this.g32(this.reg),this.rd32());if(g!==7)this.s32r(this.reg,v);}
+   else{v=this.alu32(g,this.g32(0),this.fetch32());if(g!==7)this.s32r(0,v);}
+   return;}
+  if(op>=0x40&&op<0x60){const i=op&7;if(op<0x50)this.s32r(i,this.inc32(this.g32(i),op<0x48?1:-1));else if(op<0x58)this.push32(this.g32(i));else this.s32r(i,this.pop32());return;}
+  if(op>=0xb8&&op<0xc0)return this.s32r(op&7,this.fetch32());
+  if(op>=0x90&&op<0x98){const i=op&7,v=this.g32(0);this.s32r(0,this.g32(i));this.s32r(i,v);return;}
+  switch(op){
+   case 0x0f:return this.two(this.fetch());
+   case 0x60:{const sp=r[4];for(let i=0;i<8;i++)this.push32(i===4?sp:this.g32(i));return;}
+   case 0x61:for(let i=7;i>=0;i--){const v=this.pop32();if(i!==4)this.s32r(i,v);}return;
+   case 0x68:return this.push32(this.fetch32());
+   case 0x6a:return this.push32(this.fetchS()>>>0);
+   case 0x69:case 0x6b:{this.modrm();const a=this.rd32(),b=op===0x69?this.fetch32():this.fetchS()>>>0;return this.s32r(this.reg,this.imul(a,b));}
+   case 0x81:case 0x83:{this.modrm();const g=this.group,a=this.rd32(),b=op===0x81?this.fetch32():this.fetchS()>>>0,v=this.alu32(g,a,b);if(g!==7)this.wr32(v);return;}
+   case 0x85:this.modrm();this.alu32(4,this.rd32(),this.g32(this.reg));return;
+   case 0x87:{this.modrm();const a=this.rd32(),b=this.g32(this.reg);this.wr32(b);this.s32r(this.reg,a);return;}
+   case 0x89:this.modrm();return this.wr32(this.g32(this.reg));
+   case 0x8b:this.modrm();return this.s32r(this.reg,this.rd32());
+   case 0x8f:{const v=this.pop32();this.modrm();return this.wr32(v);}
+   case 0x98:return this.s32r(0,(r[0]<<16>>16)>>>0);
+   case 0x99:return this.s32r(2,this.rh[0]&0x8000?0xffffffff:0);
+   case 0x9c:return this.push32(this.flags);
+   case 0x9d:return this.setFlags(this.pop32());
+   case 0xa1:{const o=this.fetch16();this.mreg=-1;this.seg=this.base[this.over<0?3:this.over];this.ea=o;return this.s32r(0,this.rd32());}
+   case 0xa3:{const o=this.fetch16();this.mreg=-1;this.seg=this.base[this.over<0?3:this.over];this.ea=o;return this.wr32(this.g32(0));}
+   case 0xa5:case 0xa7:case 0xab:case 0xad:case 0xaf:return this.string32(op);
+   case 0xa9:this.alu32(4,this.g32(0),this.fetch32());return;
+   case 0xc1:case 0xd1:case 0xd3:{this.modrm();const v=this.rd32(),n=op===0xc1?this.fetch():op===0xd1?1:r[1]&255;return this.wr32(this.shift32(this.group,v,n));}
+   case 0xc7:this.modrm();return this.wr32(this.fetch32());
+   case 0xf7:{this.modrm();const g=this.group;if(g<2)this.alu32(4,this.rd32(),this.fetch32());else if(g===2)this.wr32(~this.rd32()>>>0);else if(g===3)this.wr32(this.alu32(5,0,this.rd32()));else this.muldiv32(g);return;}
+   case 0xff:{this.modrm();const g=this.group;if(g<2)return this.wr32(this.inc32(this.rd32(),g?-1:1));if(g===6)return this.push32(this.rd32());return this.interrupt(6);}
+   default:return this.interrupt(6);
+  }
+ }
+ string32(op){
+  const step=this.flags&DF?-4:4,r=this.r,src=this.base[this.over<0?3:this.over],es=this.base[0],get=(b,o)=>(this.rw(b,o)+this.rw(b,o+2)*65536)>>>0,put=(b,o,v)=>{this.ww(b,o,v&0xffff);this.ww(b,o+2,v>>>16);};
+  if(this.rep&&!r[1])return;
+  do{
+   if(op===0xa5){put(es,r[7],get(src,r[6]));r[6]+=step;r[7]+=step;}
+   else if(op===0xab){put(es,r[7],this.g32(0));r[7]+=step;}
+   else if(op===0xad){this.s32r(0,get(src,r[6]));r[6]+=step;}
+   else if(op===0xa7){const a=get(src,r[6]);this.alu32(7,a,get(es,r[7]));r[6]+=step;r[7]+=step;}
+   else{this.alu32(7,this.g32(0),get(es,r[7]));r[7]+=step;}
+   if(!this.rep)return;r[1]--;
+   if((op===0xa7||op===0xaf)&&!!(this.flags&ZF)!==(this.rep===0xf3))return;
+  }while(r[1]);
+ }
+ /* ---- 0Fh: the instructions of the 80386 that are here, then the own ones */
+ two(code){
+  const o32=this.o32,get=()=>o32?this.rd32():this.load(1),put=v=>o32?this.wr32(v):this.save(1,v),reg=()=>o32?this.g32(this.reg):this.r[this.reg],set=v=>{if(o32)this.s32r(this.reg,v);else this.r[this.reg]=v;},bits=o32?32:16;
+  if(code>=0x80&&code<0x90){const d=o32?this.fetch32():this.fetch16();if(this.condition(code&15))this.ip=(this.ip+d)&0xffff;return;}
+  switch(code){
+   case 0xa3:case 0xab:case 0xb3:case 0xbb:{this.modrm();this.bit(code===0xa3?0:code===0xab?1:code===0xb3?2:3,reg()|0,bits,true);return;}
+   case 0xba:{this.modrm();const g=this.group,n=this.fetch();if(g<4)return this.interrupt(6);this.bit(g-4,n&(bits-1),bits,false);return;}
+   case 0xa4:case 0xa5:case 0xac:case 0xad:{this.modrm();const n=(code&1?this.r[1]&255:this.fetch())&31;let d=get(),s=reg(),c=0;if(!n)return;
+    const left=code<0xa8,top=bits-1;for(let i=0;i<n;i++){if(left){c=d>>>top&1;d=(d<<1|s>>>top&1);s=s<<1;}else{c=d&1;d=d>>>1|(s&1)<<top;s=s>>>1;}if(!o32){d&=0xffff;s&=0xffff;}}
+    d>>>=0;put(d);this.flags=this.flags&~(CF|ZF|SF|PF)|c|(d?0:ZF)|(d>>>top&1?SF:0)|PARITY[d&255];return;}
+   case 0xaf:this.modrm();set(this.imul(reg(),get()));return;
+   case 0xb6:case 0xbe:{this.modrm();const v=this.load(0);set(code===0xb6?v:((v<<24>>24)>>>0)&(o32?0xffffffff:0xffff));return;}
+   case 0xb7:case 0xbf:{this.modrm();const v=this.load(1);set(code===0xb7?v:(v<<16>>16)>>>0);return;}
+   case 0xbc:case 0xbd:{this.modrm();const v=get()>>>0;this.flags=this.flags&~ZF|(v?0:ZF);if(v)set(code===0xbc?31-Math.clz32(v&-v):31-Math.clz32(v));return;}
+   case 0x50:this.s32r(2,P.dot4(this.g32(2),this.g32(0),this.g32(3)));return;                 /* EDX += EAX . EBX */
+   case 0x51:this.s32r(0,P.addus4(this.g32(0),this.g32(3)));return;
+   case 0x52:this.s32r(0,P.subus4(this.g32(0),this.g32(3)));return;
+   case 0x53:this.s32r(0,P.lerp4(this.g32(0),this.g32(3),this.r[1]));return;                  /* EAX to EBX by CL */
+   case 0x54:this.s32r(0,P.relu4(this.g32(0)));return;
+   case 0x55:this.r[0]=P.manh(this.r[0],this.r[2],this.r[3],this.r[1]);return;                 /* AX = |AX-BX| + |DX-CX| */
+   case 0x56:{const src=this.base[this.over<0?3:this.over];let acc=this.g32(2)|0;            /* EDX += DS:SI . ES:DI, CX bytes */
+    for(;this.r[1];this.r[1]--){acc=acc+(this.rb(src,this.r[6])<<24>>24)*(this.rb(this.base[0],this.r[7])<<24>>24)|0;this.r[6]++;this.r[7]++;}this.s32r(2,acc>>>0);return;}
+   case 0x57:{const src=this.base[this.over<0?3:this.over];let best=-129,at=0;                 /* AX = index of the largest of CX signed bytes at DS:SI, DX its value */
+    for(let i=0;i<this.r[1];i++){const v=this.rb(src,this.r[6]+i)<<24>>24;if(v>best){best=v;at=i;}}this.r[0]=at;this.r[2]=best;return;}
+   default:if(!(this.bus.extended&&this.bus.extended(this,code)))this.interrupt(6);
+  }
+ }
+ /* 0 bt 1 bts 2 btr 3 btc; a bit number in a register reaches outside the operand in memory */
+ bit(kind,n,bits,far){
+  let v,ea=this.ea;const mem=this.mreg<0;
+  if(mem&&far)ea=(ea+(Math.floor(n/bits)*(bits>>3)))&0xffff;
+  n&=bits-1;this.ea=ea;v=bits===32?this.rd32():this.load(1);
+  this.flags=this.flags&~CF|(v>>>n&1);if(!kind)return;
+  v=(kind===1?v|1<<n:kind===2?v&~(1<<n):v^1<<n)>>>0;if(bits===32)this.wr32(v);else this.save(1,v&0xffff);
  }
  decimal(op){
   let al=this.r[0]&255,ah=this.r[0]>>8,f=this.flags;const cf=f&CF,af=f&AF;

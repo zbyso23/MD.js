@@ -57,6 +57,7 @@ function instruction(op,text,t){
   return done({addx:0xd100,subx:0x9100,abcd:0xc100,sbcd:0x8100,cmpm:0xb108}[op]|z|b.r<<9|(a.k===4?8:0)|a.r);
  }
  if(op==='addq'||op==='subq'){count(2);const z=need(),v=imm(0,1,8),e=ea(1,ALT);if(e.k===1&&size==='b')no();e.put();return done((op==='addq'?0x5000:0x5100)|z|(v&7)<<9|bitsOf(e));}
+ if(/^(mul|div)[su]l?$/.test(op)&&size==='l'){count(2);const m=/^(?:(d[0-7])\s*:\s*)?(d[0-7])$/i.exec(args[1].trim());if(!m)no();const q=reg(m[2]),rem=m[1]?reg(m[1]):q;if(m[1]&&!/^div/.test(op)||op.endsWith('l')&&!m[1])no();const e=ea(0,DATA,'l');w(q<<12|(op[3]==='s'?0x800:0)|rem);e.put();return done((op.startsWith('mul')?0x4c00:0x4c40)|bitsOf(e));}
  if(/^(mul|div)[su]$/.test(op)||op==='chk'){count(2);need('w','w');const e=ea(0,DATA);if(r(1)<0||r(1)>7)no();e.put();return done({mulu:0xc0c0,muls:0xc1c0,divu:0x80c0,divs:0x81c0,chk:0x4180}[op]|r(1)<<9|bitsOf(e));}
  let m;if((m=/^(add|sub|cmp|and|or|eor)(a|i)?$/.exec(op))){
   count(2);const f=m[1],line={add:0xd000,sub:0x9000,cmp:0xb000,and:0xc000,or:0x8000,eor:0xb100}[f],code={or:0,and:0x200,sub:0x400,add:0x600,eor:0xa00,cmp:0xc00}[f],logic=/and|or/.test(f),sp=special(1);
@@ -77,7 +78,7 @@ function instruction(op,text,t){
  if((m=/^b(\w+)$/.exec(op))){const c=m[1]==='ra'?0:m[1]==='sr'?1:cond(m[1]);if(c>=0&&(c>1||m[1]==='ra'||m[1]==='sr')){count(1);const d=t.evaluate(args[0])-at-2;if(size==='s'||size==='b'){if(t.final&&(d<-128||d>127))t.fail('skok je moc daleko ('+d+'), dej místo .s příponu .w');if(t.final&&!d)t.fail('krátký skok na další instrukci nejde, smaž ho');return done(0x6000|c<<8|d&255);}if(size==='l')no();w(s16(d));return done(0x6000|c<<8);}}
  t.fail('neznám instrukci '+op);
 }
-const OPS=/^(dc|ds|dcb|even|equ|move[aqmp]?|lea|pea|jmp|jsr|clr|negx?|not|tst|tas|nbcd|ext|swap|exg|link|unlk|trapv?|stop|(add|sub)[aiqx]?|cmp[aim]?|(and|or|eor)i?|abcd|sbcd|(mul|div)[su]|chk|(as|ls|rox|ro)[lr]|b(tst|chg|clr|set)|db\w\w?|s(t|f|hi|ls|cc|cs|hs|lo|ne|eq|vc|vs|pl|mi|ge|lt|gt|le)|b(ra|sr|hi|ls|cc|cs|hs|lo|ne|eq|vc|vs|pl|mi|ge|lt|gt|le)|nop|rts|rte|rtr|reset|illegal|(d|col)\.\w+)$/i;
+const OPS=/^(dc|ds|dcb|even|equ|move[aqmp]?|lea|pea|jmp|jsr|clr|negx?|not|tst|tas|nbcd|ext|swap|exg|link|unlk|trapv?|stop|(add|sub)[aiqx]?|cmp[aim]?|(and|or|eor)i?|abcd|sbcd|(mul|div)[su]l?|chk|(as|ls|rox|ro)[lr]|b(tst|chg|clr|set)|db\w\w?|s(t|f|hi|ls|cc|cs|hs|lo|ne|eq|vc|vs|pl|mi|ge|lt|gt|le)|b(ra|sr|hi|ls|cc|cs|hs|lo|ne|eq|vc|vs|pl|mi|ge|lt|gt|le)|nop|rts|rte|rtr|reset|illegal|(d|col)\.\w+)$/i;
 // labels may stand at the start of a line without a colon, a star there starts a comment
 const translate=s=>{if(/^\*(?!\s*=)/.test(s))return '';s=s.replace(/^([a-z_]\w*):?\s+equ\s+/i,'$1 = ');const m=/^(@?[a-z_]\w*)(\s+(?!=).*|\s*)$/i.exec(s);return m&&!OPS.test(m[1])?m[1]+':'+m[2]:s;};
 function assemble(source,{origin=0,defines={},directives={}}={}){

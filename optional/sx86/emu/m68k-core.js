@@ -98,6 +98,15 @@ class M68000{
   }
   this.illegal();
  }
+ /* M68000-D: MULS.L, MULU.L, DIVS.L, DIVU.L in the form of the 68020, results of 32 bits */
+ long32(op,mode,reg){
+  const w=this.ext(),q=w>>12&7,rem=w&7,signed=!!(w&0x800),d=this.d;if(w&0x8400)this.illegal();
+  const v=this.read(mode,reg,4);let res;
+  if(!(op&0x40)){const a=signed?d[q]:d[q]>>>0,b=signed?v|0:v>>>0;res=Math.imul(a,b);const exact=Number(BigInt(a)*BigInt(b));this.ccr=this.ccr&X|this.nz(res,4)|((signed?exact!==res:exact!==res>>>0)?V:0);d[q]=res;this.cycles+=36;}
+  else{if(!(v|0))this.trap(5,this.pc+2|0);const a=signed?d[q]:d[q]>>>0,b=signed?v|0:v>>>0,quot=Math.trunc(a/b),over=signed&&quot>0x7fffffff;this.cycles+=76;
+   if(over)this.ccr=this.ccr&X|V;else{const left=a-quot*b;if(rem!==q)d[rem]=left|0;d[q]=quot|0;this.ccr=this.ccr&X|this.nz(quot|0,4);}}
+  this.next();
+ }
  inc(reg,size){return size===1&&reg===7?2:size;}
  commit(mode,reg,size){if(mode===3)this.a[reg]+=this.inc(reg,size);else if(mode===4)this.a[reg]-=this.inc(reg,size);}
  // Read an operand; its address stays in this.ea for a later write.
@@ -151,7 +160,7 @@ class M68000{
   switch(op>>12){
    case 0:return this.immediate(op,mode,reg,rx);
    case 1:return this.move(op,1);case 2:return this.move(op,4);case 3:return this.move(op,2);
-   case 4:return this.misc(op,mode,reg,rx);
+   case 4:if((op&0xff80)===0x4c00&&mode!==1)return this.long32(op,mode,reg);return this.misc(op,mode,reg,rx);
    case 5:return this.quick(op,mode,reg,rx);
    case 6:return this.branch(op);
    case 7:if(op&0x100)this.illegal();this.d[rx]=op<<24>>24;this.logic(this.d[rx],4);return this.next();

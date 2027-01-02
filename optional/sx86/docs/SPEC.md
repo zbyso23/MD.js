@@ -274,6 +274,12 @@ Pro vlastní rozšíření je rezervován prefix 0Fh.
 
 Binární kódování vlastních instrukcí SX86 i M68000-D je v [`ABI-ISA.md`](ABI-ISA.md).
 
+### 32bitová sada
+
+SX86 má z 80386 32bitové registry přes prefix 66h, násobení a dělení, MOVZX/MOVSX, SHLD/SHRD,
+bitové instrukce a blízké podmíněné skoky. M68000-D má 32bitové MULx.L a DIVx.L z 68020.
+Obě strany mají instrukce pro int8 vektory a čtveřice bajtů. Přesný seznam: [`ABI-ISA.md`](ABI-ISA.md).
+
 ## 3.5 Reprezentace úhlů
 
 Úhly používají 16bitovou cyklickou reprezentaci.

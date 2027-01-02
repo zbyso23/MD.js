@@ -1,7 +1,7 @@
 # SuperXT DREAM: kódování vlastních instrukcí
 
 Zdroj pravdy je [`../development/isa.js`](../development/isa.js). Instrukce nemají psané operandy, pracují
-s pevně danými registry. Přiřazení registrů se doplní sem vždy před stavbou příslušné jednotky.
+s pevně danými registry. Registry hotových instrukcí jsou níže; u ostatních se doplní před stavbou jednotky.
 
 ## SX86: 0Fh + bajt
 
@@ -57,6 +57,14 @@ Na 8086 je 0Fh `POP CS`, SX86 ji nemá.
 | 0F 38 | XSIGNAL |
 | 0F 39 | XSUBMIT |
 | 0F 3A | XCALL |
+| 0F 50 | XDOT4 |
+| 0F 51 | XADDUS4 |
+| 0F 52 | XSUBUS4 |
+| 0F 53 | XLERP4 |
+| 0F 54 | XRELU4 |
+| 0F 55 | XMANH |
+| 0F 56 | XDOTV |
+| 0F 57 | XARGMAX |
 
 ## M68000-D: A-line
 
@@ -95,3 +103,37 @@ Na 8086 je 0Fh `POP CS`, SX86 ji nemá.
 | $A208 | COL.MASK |
 | $A209 | COL.BATCH |
 | $A20A | COL.GRID |
+| $A300 | D.FMUL |
+| $A301 | D.DOT4 |
+| $A302 | D.ADDUS4 |
+| $A303 | D.SUBUS4 |
+| $A304 | D.LERP4 |
+| $A305 | D.RELU4 |
+| $A306 | D.MANH |
+| $A307 | D.DOTV |
+| $A308 | D.ARGMAX |
+
+## Hotové instrukce a jejich registry
+
+| SX86 | M68000-D | Funkce |
+|---|---|---|
+| XDOT4: EDX += EAX · EBX | D.DOT4: D2 += D0 · D1 | skalární součin čtyř int8 |
+| XADDUS4, XSUBUS4: EAX, EBX → EAX | D.ADDUS4, D.SUBUS4: D0, D1 → D0 | čtyři bajty se saturací |
+| XLERP4: EAX k EBX podle CL | D.LERP4: D0 k D1 podle D2 | prolnutí po bajtech (0–255) |
+| XRELU4: EAX | D.RELU4: D0 | záporné int8 na nulu |
+| XMANH: AX = \|AX−BX\| + \|DX−CX\| | D.MANH: D0 = \|D0−D1\| + \|D2−D3\| | manhattanská vzdálenost |
+| XDOTV: EDX += DS:SI · ES:DI, CX bajtů | D.DOTV: D2 += (A0) · (A1), D0 bajtů | skalární součin int8 vektorů |
+| XARGMAX: DS:SI, CX → AX index, DX hodnota | D.ARGMAX: (A0), D0 → D1 index, D2 hodnota | největší int8 |
+| | D.FMUL: D0 = D0 · D1 v 16.16 | |
+
+Ostatní instrukce v tabulkách výše mají zatím jen kód. D.* geometrie: viz [`DEMO.md`](DEMO.md).
+
+## Sada z 80386 na SX86
+
+Kódování jako u 386 (ověřeno proti NASM): prefix 66h s registry EAX–EDI, IMUL, IDIV, MOVZX, MOVSX,
+SHLD, SHRD, BSF, BSR, BT, BTS, BTR, BTC a blízké podmíněné skoky (`jz near`). Adresování zůstává 16bitové,
+chráněný režim není.
+
+## Doplnění z 68020 na M68000-D
+
+`MULS.L`, `MULU.L`, `DIVS.L`, `DIVU.L`, `DIVSL.L`, `DIVUL.L` s 32bitovým výsledkem.
