@@ -1,6 +1,8 @@
 'use strict';
 /* BOXER LEAGUE on the Atari 7800 Dream, ST, STE and Amiga 500: menus, the gym, whole bouts in every view, the replay, codes, the winner. GPL-3.0-only. */
 const test=require('node:test'),assert=require('node:assert/strict'),zlib=require('node:zlib'),path=require('node:path');
+/* long playthroughs run only with FULL=1 (node tools/games.cjs test <game> --full): after a large change */
+const long=(name,fn)=>test(name,{skip:process.env.FULL?false:'jen s --full'},fn);
 const O=path.join(__dirname,'../../optional/'),{Atari7800,Cart7800}=require(O+'a7800/A7800-Machine.js'),{Dream}=require(O+'a7800/Dream.js'),State=require(O+'m68k/Machine-State.js'),{M}=require(O+'g3p/demo/boxer/moves.cjs');
 const rom=new Uint8Array(zlib.gunzipSync(Buffer.from(require(O+'g3p/G3P-Boxer-Dream.js'),'base64'))),TITLE=0,SELECT=1,LADDER=2,GYM=3,VERSUS=4,BOUT=5,CORNER=6,WINNER=7,REPLAY=8,CODE=9,ENTER=10,DEMO=12;
 function start(g3p=true){
@@ -22,7 +24,7 @@ test('the gym: four exercises, good timing helps, three trainings only; the ladd
  for(let k=0;k<3;k++){q.tap(128,4);let was=0; /* the needle is white: press when it is in the middle */const g=q.d.g3p;q.until(()=>{const at=[...Array(160).keys()].find(x=>g.pixel(x,154)===15&&g.pixel(x,163)===15);if(was){if(--was===8)q.m.joystick(1,0);}else if(at!==undefined&&at>70&&at<90){q.m.joystick(1,128);was=14;}return q.p(10)===2-k;},4000);q.m.joystick(1,0);q.run(190);assert.equal(q.p(10),2-k);if(k<2)q.tap(8);}
  const after=[11,12,13,14].map(q.p);assert.ok(after.reduce((a,b)=>a+b)>=before.reduce((a,b)=>a+b)+5,before+' -> '+after);assert.equal(after[3],before[3]);q.tap(128,30);assert.equal(q.p(0),LADDER);assert.ok(new Set(q.m.pixels).size>5);
 });
-for(const [view,name] of [[0,'third person'],[1,'eyes'],[2,'television']])test('a bout, '+name+': every punch, sound, pictures, the winner, the same bout again in the replay',()=>{
+for(const [view,name] of [[0,'third person'],[1,'eyes'],[2,'television']])long('a bout, '+name+': every punch, sound, pictures, the winner, the same bout again in the replay',()=>{
  const q=start();career(q,view);const mine=new Set(),his=new Set();let f=q.d.g3p.stats.frames,n=0;n=boxer(q,5+view,()=>{mine.add(q.p(5));his.add(q.p(6));});const fps=(q.d.g3p.stats.frames-f)/n*60;
  for(const m of [2,3,4,5,6])assert.ok(mine.has(m),'my punch '+m);assert.ok([2,3,4,5,6].filter(m=>his.has(m)).length>=2);assert.ok(fps>28,'pictures a second '+fps);assert.ok(q.loud.v>.1&&q.loud.v<=1&&q.loud.diff>.005,'sound');const end=[2,3,4,8].map(q.p);assert.ok(end[3]<2);
  q.run(200);q.tap(128,30);q.tap(2);q.tap(2);q.tap(128,20);assert.equal(q.p(0),REPLAY);q.tap(8);q.tap(1);let last;q.until(()=>{if(q.p(1)===4)last=[2,3,4,8].map(q.p);return q.p(0)!==REPLAY;},20000);assert.deepEqual(last,end,'the replay ends the same');q.run(20);q.tap(128,40);if(!end[3])assert.equal(q.p(7),9,'one place up');assert.ok([LADDER].includes(q.p(0)));
@@ -44,7 +46,7 @@ const fs=require('node:fs'),un=f=>new Uint8Array(zlib.gunzipSync(Buffer.concat([
 const st=ste=>g3p=>{const {STMachine}=require(O+'atari/ST-Machine.js'),m=new STMachine({rom:un(ste?'atari/EmuTOS-256.js':'atari/EmuTOS-192.js'),ste,ram:1024,g3p});m.insert(0,un('g3p/G3P-Boxer-ST.js'),'B.ST');return m;},amiga=g3p=>{const {AmigaMachine}=require(O+'amiga/Amiga-Machine.js'),m=new AmigaMachine({rom:un('amiga/AROS-ROM.js'),ram:1024,g3p});m.insert(0,un('g3p/G3P-Boxer-Amiga.js'),'B.ADF');return m;};
 const OTHERS={ST:{make:st(false),ram:m=>m.ram,at:0x600,roms:['atari/EmuTOS-192.js'],view:0,fps:18},STE:{make:st(true),ram:m=>m.ram,at:0x600,roms:['atari/EmuTOS-256.js'],view:1,fps:18},Amiga:{make:amiga,ram:m=>m.chip,at:0x110,roms:['amiga/AROS-ROM.js'],view:2,fps:20}};
 function begin(k){const m=k.make(true),g=m.g3p,p=i=>k.ram(m)[k.at+i],loud={v:0};const run=(n,f)=>{for(let i=0;i<n;i++){m.runFrame();for(const c of m.takeAudio())for(const v of c)loud.v=Math.max(loud.v,Math.abs(v));assert.equal(g.code,0);assert.ok(!m.cpu.halted);if(f&&f(i))return i;}return n;},tap=(j,n=14)=>{m.joystick(1,j);run(6);m.joystick(1,0);run(n);},until=(f,n=3000)=>{assert.ok(run(n,f)<n,'waiting, state '+p(0));};until(()=>g.stats.frames>5&&p(7)===10);run(60);return {m,d:{g3p:g},p,run,tap,until,loud};}
-for(const [name,k] of Object.entries(OTHERS))test('BOXER LEAGUE '+name+': the gym, a code, a bout, sound, pictures, the same bout again in the replay, snapshot, without the card',()=>{
+for(const [name,k] of Object.entries(OTHERS))long('BOXER LEAGUE '+name+': the gym, a code, a bout, sound, pictures, the same bout again in the replay, snapshot, without the card',()=>{
  const q=begin(k);q.tap(128,40);assert.equal(q.p(0),SELECT);q.tap(4,30);q.tap(1);q.tap(128,30);assert.equal(q.p(0),LADDER);const stat=[11,12,13,14].map(q.p);q.tap(2);q.tap(128,30);assert.equal(q.p(0),CODE);const code=[...Array(27).keys()].map(i=>q.p(32+i));
  /* a boxer from this machine goes on with the cartridge of the 7800 */
  const e=start();e.run(120);e.tap(2);e.tap(2);e.tap(128,30);assert.equal(e.p(0),ENTER);code.forEach(n=>{for(let i=0;i<Math.min(n,32-n);i++)e.tap(n<=16?1:2,3);e.tap(128,6);});e.run(40);assert.equal(e.p(0),LADDER);assert.deepEqual([11,12,13,14].map(e.p),stat);

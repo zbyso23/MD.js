@@ -10,7 +10,7 @@ const HELP=`node tools/games.cjs <příkaz> [hra ..]
   export  [hra ..]           zapíše do games/ zdrojáky, jak jdou do překladače, a build.sh; hned je i přeloží
   check   [hra ..]           spustí build.sh v games/ a porovná výsledky
   verify  [hra ..]           sestaví hru v kopii a porovná ji na bajt s publikovanou
-  test    [hra ..]           testy hry
+  test    [hra ..] [--full]  testy hry: rychlé; s --full i celé průchody (po velkých změnách)
   media   [složka] [hra ..]  opravdové soubory: .prg .xex .tap .a78 .st .adf .dsk
   shot    <soubor.js> [kroky] [obraz.png]   spustí hru a uloží obrázky
           kroky: 300 = čekej 300 snímků, fire up down left right = stisk, fire*50 = drž, s = obrázek
@@ -50,7 +50,7 @@ const DO={
  export(l){for(const g of pick(l)){if(LIST[g].plain){console.log('      ',g,'má zdrojáky přímo v',LIST[g].src);continue;}say(run(g,R,{GAMES_OUT:OUT,NODE_OPTIONS:'--require '+path.join(__dirname,'games/trace.cjs')}),g,'→ games/');check(g);}readme();},
  check(l){for(const g of pick(l))check(g);},
  verify(l){const t=fs.mkdtempSync(path.join(os.tmpdir(),'verify-'));for(const d of ['optional','zx','package.json'])fs.cpSync(path.join(R,d),path.join(t,d),{recursive:true});for(const g of pick(l)){if(!run(g,t)){say(false,g,'se nesestaví');continue;}for(const f of LIST[g].out)say(same(M.payload(path.join(R,f)),M.payload(path.join(t,f))),folder(f),'ze zdrojáků stejný jako publikovaný');}fs.rmSync(t,{recursive:true});},
- test(l){const r=sh('node',['--test','--test-reporter=spec',...new Set(pick(l).flatMap(g=>LIST[g].tests).map(t=>`test/hw/${t}.test.cjs`))]);bad+=r.status?1:0;},
+ test(l){const full=l.includes('--full');if(full)process.env.FULL='1';const r=sh('node',['--test','--test-reporter=spec',...new Set(pick(l.filter(v=>v!=='--full')).flatMap(g=>LIST[g].tests).map(t=>`test/hw/${t}.test.cjs`))]);bad+=r.status?1:0;},
  media(l){const d=path.resolve(l[0]&&!LIST[l[0]]?l.shift():'media');fs.mkdirSync(d,{recursive:true});for(const g of pick(l))for(const f of LIST[g].out){const n=/\.js$/.test(f)?folder(f)+M.EXT[M.kindOf(f)]:path.basename(f).replace(/\.gz$/,'');fs.writeFileSync(path.join(d,n),M.payload(f));console.log(path.join(d,n));}},
  shot([f,steps='900 s fire 200 s',to='shot.png']){const q=M.open(f),J={up:1,down:2,left:4,right:8,fire:128},shots=[];let w=0;for(const s of steps.split(/[\s,]+/)){if(s==='s'){shots.push(q.m.pixels.slice());w=q.m.width||(q.kind==='zx'?320:Math.round(Math.sqrt(q.m.pixels.length*4/3)));}else if(/^\d+$/.test(s))q.run(+s);else{const [n,k]=s.split('*'),v=n.split('+').reduce((a,j)=>a|J[j],0);if(!v)throw new Error('neznám krok '+s);q.stick(v);q.run(+k||6);q.stick(0);q.run(10);}}if(!shots.length)shots.push(q.m.pixels.slice());M.png(shots,w||q.m.width||320,Math.min(3,shots.length),to);console.log(to,shots.length,'obrázků');},
  fps([f,n=1500]){const q=M.open(f);q.run(600);const c=q.card();if(!c)throw new Error('hra nepoužívá kartu G3P');let a=c.stats.frames,b=c.stats.bytes;for(let i=0;i<+n;i+=250){q.run(250);const x=q.card().stats;console.log(String(i+850).padStart(6),((x.frames-a)/250*q.hz).toFixed(1).padStart(6),'obr/s',((x.bytes-b)/Math.max(1,x.frames-a)|0),'B na obraz');a=x.frames;b=x.bytes;}},

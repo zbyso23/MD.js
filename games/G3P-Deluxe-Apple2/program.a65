@@ -90,8 +90,10 @@ pads:   lda $c061
 @set:   ora p1
         sta p1
 @end:   rts
-; X: which paddle, Y: 0 to 255
-paddle: lda $c070
+; X: which paddle, Y: 0 to 255. A timer that still runs is not started again, so the other stick's time must be over first
+paddle: lda $c064,x
+        bmi paddle
+        lda $c070
         ldy #0
         nop
         nop

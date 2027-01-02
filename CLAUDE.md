@@ -13,7 +13,7 @@
 1. `node tools/games.cjs build <hra>`
 2. `node tools/games.cjs export <hra>` obnoví `games/<výsledek>/`: zdrojáky přesně tak, jak jdou do překladače, a `build.sh` bez JavaScriptu.
 3. `node tools/games.cjs verify <hra>`: publikovaný soubor se musí složit ze zdrojáků na bajt stejně.
-4. `node tools/games.cjs test <hra>`
+4. `node tools/games.cjs test <hra>` (rychlé testy). Celé průchody hrou (`--full`) jen po velkých změnách: nová hra nebo platforma, zásah do pravidel nebo společného kódu.
 5. `npm run build:ultra`, commit a push.
 
 ## Větve

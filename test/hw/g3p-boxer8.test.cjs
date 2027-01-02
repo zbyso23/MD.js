@@ -1,6 +1,8 @@
 'use strict';
 /* BOXER LEAGUE for the C64, Atari XE and ZX Spectrum with the G3P V1: a career with a robot on the stick, the replay, the winner, the code. GPL-3.0-only. */
 const test=require('node:test'),assert=require('node:assert/strict'),zlib=require('node:zlib'),fs=require('node:fs'),vm=require('node:vm'),path=require('node:path');
+/* long playthroughs run only with FULL=1 (node tools/games.cjs test <game> --full): after a large change */
+const long=(name,fn)=>test(name,{skip:process.env.FULL?false:'jen s --full'},fn);
 const O=path.join(__dirname,'../../optional/'),ZX=path.join(__dirname,'../../zx/'),un=f=>new Uint8Array(zlib.gunzipSync(Buffer.from(require(O+f),'base64'))),State=require(O+'m68k/Machine-State.js');
 const {C64}=require(O+'c64/C64-Machine.js'),{AtariXE}=require(O+'atari8/XE-Machine.js'),{Spectrum}=require(O+'studio/ZX-Machine.js'),CR=un('c64/C64-ROM.js'),XR=un('atari8/XE-ROM.js'),ZR=new Uint8Array(fs.readFileSync(ZX+'roms/zx48.rom')),env=vm.createContext({window:{}});vm.runInContext(fs.readFileSync(ZX+'vendor/Z80-mdzx.js','utf8'),env);const Z80=vm.runInContext('Z80',env);
 const MACHINES={
@@ -10,7 +12,7 @@ const MACHINES={
 const F=128,UP=1,DOWN=2,TITLE=0,SELECT=1,LADDER=2,GYM=3,VERSUS=4,BOUT=5,CORNER=6,WINNER=7,REPLAY=8,CODE=9;let shared=null;
 for(const [name,q] of Object.entries(MACHINES)){
  const start=(g3p=true)=>{const m=q.make(g3p);m.media(un(q.file),q.name);return m;},p=(m,i)=>q.ram(m)[q.at+i],peak={v:0},run=(m,n)=>{for(let i=0;i<n;i++){m.runFrame();const a=m.takeAudio();for(const v of a[0].length?a[0]:a)peak.v=Math.max(peak.v,Math.abs(v));if(m.g3p)assert.equal(m.g3p.code,0,'the card complains');}},press=(m,v,n=7)=>{m.joystick(1,v);run(m,n);m.joystick(1,0);run(m,n);},until=(m,s,n=900)=>{let i=0;while(p(m,0)!==s&&i++<n)run(m,1);assert.equal(p(m,0),s);},title=m=>{let n=0;while(m.g3p.stats.frames<4&&n++<1500)run(m,1);assert.ok(n<1200,'the title in '+n);run(m,40);};
- test('BOXER LEAGUE '+name+': gym, bouts, the referee, a replay, the winner and a code',()=>{
+ long('BOXER LEAGUE '+name+': gym, bouts, the referee, a replay, the winner and a code',()=>{
   const m=start(),g=m.g3p;let seed=7;const rnd=n=>{seed=(seed*1103515245+12345)&0x7fffffff;return (seed>>8)%n;};title(m);press(m,F);until(m,SELECT);press(m,8);run(m,20);press(m,F);until(m,LADDER);run(m,20);press(m,F);until(m,GYM);run(m,40);
   const before=[11,12,13,14].reduce((a,i)=>a+p(m,i),0);press(m,F);for(let i=0;i<6;i++){run(m,14);press(m,F);}run(m,130);assert.equal(p(m,10),1,'one training is gone');press(m,DOWN);until(m,LADDER);run(m,20);assert.ok([11,12,13,14].reduce((a,i)=>a+p(m,i),0)>=before);
   let replay=0,won=0,moves=new Set(),bouts=0,pictures=0,frames=0;const phases=new Set(),again=new Set();press(m,UP);

@@ -30,7 +30,7 @@ static void model_at(u8 n,s16 x,s16 y,s16 z,s16 head,s16 roll,s16 yaw,s16 scale)
 static void race_picture(void){
  s16 i,x,y,u,w,m[12],a,b;u16 n=race.s>>7;s16 rz=(s16)(race.rs-race.s)+AHEAD;begin();light();ready();B(1);B(1);B(0);view_x=race.x*3>>2;view_y=race.y*3>>2;lean_x=bend(race.s+64)-bend(race.s);lean_y=slope_(race.s+64)-slope_(race.s);
  way_at(12*PIECE,&x,&y);u=160+(mul(x,WIDE_?5:5)>>9);spr(GLOW2,u,88+(mul(y,5)>>9));
- for(i=WIDE_?9:11;i>=0;i--){s16 d=(s16)((u16)((n+i)<<7)-race.s);way_at(d,&x,&y);way_at(d+PIECE,&u,&w);m[0]=u-x;m[1]=0;m[2]=-256;m[3]=x;m[4]=w-y;m[5]=256;m[6]=0;m[7]=y;m[8]=2048;m[9]=m[10]=0;m[11]=d<<4;if(!WIDE_){m[0]>>=1;m[2]>>=1;m[3]>>=1;}
+ for(i=WIDE_?9:11;i>=0;i--){s16 d=(s16)((u16)((n+i)<<7)-race.s);way_at(d,&x,&y);way_at(d+PIECE,&u,&w);m[0]=u-x;m[1]=0;m[2]=-256;m[3]=x;m[4]=w-y;m[5]=256;m[6]=0;m[7]=y;m[8]=2048;m[9]=m[10]=0;m[11]=d<<4;if(!WIDE_){m[0]=NARROW(m[0]);m[2]=NARROW(m[2]);m[3]=NARROW(m[3]);}
   ready();matrix(0x29,m);{u8 t=(n+i)&1?TUBE_A:TUBE_B;call(A_KEEPER,keeper_parts[t][0],keeper_parts[t][1]);}
   if(rz>=d&&rz<d+PIECE&&rz>24&&race.t>2){s16 X,Y;way_at(rz,&X,&Y);dress(1);model_at(SUB,X+race.rx,Y+race.ry,rz<<4,COS(race.t*5)>>9,0,768,256);dress(0);if(rz>60)spr(GLOW1,160+divs(mul(X+race.rx,256),rz<<4),88+divs(mul(Y+race.ry,256),rz<<4));}
   if(d>20){u8 k=thing(n+i,&a,&b);if(k==1)model_at(100+GATE_RING,x+a,y+b,d<<4,race.t*6,0,768,256);if(k==2)model_at(DRONE,x+a,y+b,d<<4,race.t*9,0,race.t*13,560);if(n+i==(FINISH_AT>>7)+1)model_at(100+GATE_RING,x,y,d<<4,race.t*2,0,768,600);}}

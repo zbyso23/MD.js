@@ -14,6 +14,7 @@
     "test:hw": "node --test test/hw/*.test.cjs optional/pc/tests/system-real.test.cjs zx/tests/machine-real.test.cjs",
     "test:lab:browser": "python3 test/e2e/test_labs_file_url.py && python3 test/e2e/test_c_studio.py && python3 test/e2e/test_8bit_pages.py && python3 test/e2e/test_studio8.py && python3 test/e2e/test_snapshots.py",
     "bench": "node test/performance.js",
+    "test:hw:full": "FULL=1 npm run test:hw",
     "test:zx:unit": "node --test zx/tests/*.test.cjs",
     "test:zx:browser": "python3 zx/tests/e2e/test_zx_browser.py",
     "test:zx:real": "python3 zx/tests/e2e/test_real_offline.py",

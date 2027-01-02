@@ -30,12 +30,27 @@ static u8 offered(u8 k);static u8 covered(const struct foe *f);static u8 from_mi
 static u16 rnd(u16 n){seed_^=seed_<<7;seed_^=seed_>>9;seed_^=seed_<<8;return ((u32)seed_*n)>>16;}
 static s16 iabs(s16 v){return v<0?-v:v;}
 /* ---- packets */
-#define DX(x) ((x)>>(1-WIDE_))                                  /* 320 to points of the machine */
+/* 320 to points of the machine; the Apple has 140 across and says so itself */
+#ifndef DX
+#define DX(x) ((x)>>(1-WIDE_))
+#define TEXT_X(x) ((x)<<WIDE_)
+#define CENTRE_X(n) (80-(n)*3)
+#define AFTER(x) (x)                                            /* where something follows a number */
+#define NARROW(v) ((v)>>1)
+#define LIVES_X 80
+#define LIVES_STEP 10
+#define INK(c) (c)
+#define COL_X(i) ((i)<<(1-WIDE_))
+#define PT(u) ((u)>>(1-WIDE_))
+#define SCENE_INKS()
+#define MISSION_MSG line
+#define PULL_MSG "THE TURBINES PULL YOU IN!"
+#endif
 static void spr(u8 n,s16 x,s16 y){const struct sprite *s=sprites+n;ready();B(11);B(14);B(s->sheet);W(DX(x)-(s->w>>1));W(y-(s->h>>1)-VY);W(s->w);W(s->h);W(s->x);W(s->y);B(4);}
 static void rect(s16 x,s16 y,s16 w,s16 h,u8 m){if(w<=0||h<=0)return;ready();B(3);B(9);W(DX(x));W(y-VY);W(DX(x+w)-DX(x));W(h);B(m);}
 /* letters stand on a grid of 160 points everywhere */
-static void text(s16 x,s16 y,const char *s,u8 yellow){u8 c;for(;(c=*s);s++,x+=6)if(c>' '){ready();B(11);B(14);B(A_FONT+yellow);W(x<<WIDE_);W(y);W(6<<WIDE_);W(8);W(mul(c-32,6<<WIDE_));W(0);B(4);}}
-static void centre(s16 y,const char *s,u8 c){s16 n=0;while(s[n])n++;text(80-n*3,y,s,c);}
+static void text(s16 x,s16 y,const char *s,u8 yellow){u8 c;for(;(c=*s);s++,x+=6)if(c>' '){ready();B(11);B(14);B(A_FONT+yellow);W(TEXT_X(x));W(y);W(6<<WIDE_);W(8);W(mul(c-32,6<<WIDE_));W(0);B(4);}}
+static void centre(s16 y,const char *s,u8 c){s16 n=0;while(s[n])n++;text(CENTRE_X(n),y,s,c);}
 static char num[8];static const char *digits(u16 v,u8 n){num[n]=0;while(n--){num[n]='0'+modu(v,10);v=divu(v,10);}return num;}
 static void call(u8 id,u16 at,u16 n){ready();B(0x26);B(5);B(id);W(at);W(n);}
 /* a model: turned in the picture, around its own length and around the vertical; scale 256 is one to one */
@@ -44,27 +59,30 @@ static void model(u8 n,s16 x,s16 y,s16 head,s16 roll,s16 yaw,s16 scale){
  s16 m[12],ch=COS(head)>>6,sh=SIN(head)>>6,cr=COS(roll)>>6,sr=SIN(roll)>>6,cy=COS(yaw)>>6,sy=SIN(yaw)>>6,a=mul(sy,sr)>>8,b=mul(sy,cr)>>8,i;
  m[0]=mul(ch,cy)>>8;m[1]=(mul(ch,a)-mul(sh,cr))>>8;m[2]=(mul(ch,b)+mul(sh,sr))>>8;m[4]=mul(sh,cy)>>8;m[5]=(mul(sh,a)+mul(ch,cr))>>8;m[6]=(mul(sh,b)-mul(ch,sr))>>8;m[8]=-sy;m[9]=mul(cy,sr)>>8;m[10]=mul(cy,cr)>>8;
  if(scale!=256)for(i=0;i<11;i++)if((i&3)!=3)m[i]=mul(m[i],scale)>>8;m[3]=(x-160*16)*2;m[7]=(y-88*16)*2;m[11]=model_z;
- if(!WIDE_)for(i=0;i<4;i++)m[i]>>=1;ready();matrix(0x29,m);if(n>=100)call(A_KEEPER,keeper_parts[n-100][0],keeper_parts[n-100][1]);else call(A_MODELS,parts[n][0],parts[n][1]);
+ if(!WIDE_)for(i=0;i<4;i++)m[i]=NARROW(m[i]);ready();matrix(0x29,m);if(n>=100)call(A_KEEPER,keeper_parts[n-100][0],keeper_parts[n-100][1]);else call(A_MODELS,parts[n][0],parts[n][1]);
 }
-static void dress(u8 on){u8 i;const u8 *p=&dress_[0][0];for(i=0;i<24;i++,p+=5){u8 a=on?p[1]:p[3],b=on?p[2]:p[4];ready();B(2);B(6);B(p[0]);B(a!=b);B(a);B(b);B(1);B(0);}}
+static void dress(u8 on){u8 i;const u8 *p=&dress_[0][0];for(i=0;i<24;i++,p+=5){u8 a=on?p[1]:p[3],b=on?p[2]:p[4];ready();B(2);B(6);B(p[0]);B(a!=b);B(INK(a));B(INK(b));B(1);B(0);}}
 /* ---- rock: columns of 16 points wait in the card, each is drawn once and comes round again after 22. Cells of 4 points say what is solid */
 #ifdef SMALL_
 #include "rocks.h"
 #else
 static u8 solid[128][44],COLUMN[176*8] __attribute__((aligned(4)));static struct{u8 n,y[5],h[5];}spans[22];
 static s16 edge_at(const u8 *p,u16 x){u16 i=x>>2;s16 a=p[i],b=p[i+1];return a+(mul(b-a,x&3)>>2);}
+#ifndef PIX
 #define PIX (16>>(1-WIDE_))
+#define STRIDE (PIX/2)
+#endif
 #define TEXM (WIDE_?63:31)
 static void column(u16 c){
- u16 wx=c<<4,slot=modu(c,22);s16 i,y,k,top=0,low=SEA;const struct rock *r;u8 *line;u8 n=0;for(i=0;i<176*(PIX/8);i++)((u32*)COLUMN)[i]=0x44444444;
-#define DOT(i,y,c) {u8 *q_=COLUMN+mul(y,PIX/2)+((i)>>1);*q_=(i)&1?(*q_&0xf0)|(c):(*q_&15)|(c)<<4;}
- for(i=0;i<PIX;i++){u16 x=wx+(i<<(1-WIDE_));s16 t=edge_at(M_->ceil,x),b=SEA-edge_at(M_->floor,x),tx=(x>>(1-WIDE_))&TEXM,d;if(t>top)top=t;if(b<low)low=b;
+ u16 wx=c<<4,slot=modu(c,22);s16 i,y,k,top=0,low=SEA;const struct rock *r;u8 *line;u8 n=0;for(i=0;i<176*STRIDE/4;i++)((u32*)COLUMN)[i]=0x44444444;
+#define DOT(i,y,c) {u8 *q_=COLUMN+mul(y,STRIDE)+((i)>>1);*q_=(i)&1?(*q_&0xf0)|(c):(*q_&15)|(c)<<4;}
+ for(i=0;i<PIX;i++){u16 x=wx+COL_X(i);s16 t=edge_at(M_->ceil,x),b=SEA-edge_at(M_->floor,x),tx=(x>>(1-WIDE_))&TEXM,d;if(t>top)top=t;if(b<low)low=b;
   for(y=0;y<t;y++){d=t-1-y;DOT(i,y,roof_[(d>15?15:d)<<3|rock_tex[(y&63)*(TEXM+1)+tx]])}for(y=b;y<SEA;y++){d=y-b;DOT(i,y,ground_[(d>15?15:d)<<3|rock_tex[(y&63)*(TEXM+1)+tx]])}}
  if(top){spans[slot].y[n]=0;spans[slot].h[n++]=top;}if(low<SEA){spans[slot].y[n]=low;spans[slot].h[n++]=SEA-low;}
- for(r=M_->rocks;r->w;r++)if(r->x<wx+16&&r->x+r->w>wx){spans[slot].y[n]=r->y;spans[slot].h[n++]=r->h;for(i=0;i<PIX;i++){u16 x=wx+(i<<(1-WIDE_));s16 u=x-r->x,v,e,f;if(u<0||u>=r->w)continue;f=r->w-1-u;if(u<f)f=u;for(v=0;v<r->h;v++){y=r->y+v;if(y>=SEA)break;if(r->steel){DOT(i,y,plate_[(v&31)*(PIX*2)+((u&31)>>(1-WIDE_))])}else{e=r->h-1-v;if(v<=e&&v<f)DOT(i,y,ground_[(v>15?15:v)<<3|rock_tex[(y&63)*(TEXM+1)+((x>>(1-WIDE_))&TEXM)]])else{if(f<e)e=f;DOT(i,y,roof_[(e>15?15:e)<<3|rock_tex[(y&63)*(TEXM+1)+((x>>(1-WIDE_))&TEXM)]])}}}}if(n==5)break;}
- spans[slot].n=n;for(k=0;k<4;k++){line=solid[((wx>>2)+k)&127];i=(k*4+2)>>(1-WIDE_);for(y=0;y<44;y++){u8 q=COLUMN[mul(y*4+2,PIX/2)+(i>>1)];q=i&1?q&15:q>>4;line[y]=q!=4;}}
+ for(r=M_->rocks;r->w;r++)if(r->x<wx+16&&r->x+r->w>wx){spans[slot].y[n]=r->y;spans[slot].h[n++]=r->h;for(i=0;i<PIX;i++){u16 x=wx+COL_X(i);s16 u=x-r->x,v,e,f;if(u<0||u>=r->w)continue;f=r->w-1-u;if(u<f)f=u;for(v=0;v<r->h;v++){y=r->y+v;if(y>=SEA)break;if(r->steel){DOT(i,y,plate_[(v&31)*((16>>(1-WIDE_))*2)+((u&31)>>(1-WIDE_))])}else{e=r->h-1-v;if(v<=e&&v<f)DOT(i,y,ground_[(v>15?15:v)<<3|rock_tex[(y&63)*(TEXM+1)+((x>>(1-WIDE_))&TEXM)]])else{if(f<e)e=f;DOT(i,y,roof_[(e>15?15:e)<<3|rock_tex[(y&63)*(TEXM+1)+((x>>(1-WIDE_))&TEXM)]])}}}}if(n==5)break;}
+ spans[slot].n=n;for(k=0;k<4;k++){line=solid[((wx>>2)+k)&127];i=PT(k*4+2);for(y=0;y<44;y++){u8 q=COLUMN[mul(y*4+2,STRIDE)+(i>>1)];q=i&1?q&15:q>>4;line[y]=q!=4;}}
  for(r=M_->rocks;r->w;r++)if(r->steel&&r->x<wx+16&&r->x+r->w>wx)for(k=0;k<4;k++){u16 x=wx+k*4+2;if(x>=r->x&&x<r->x+r->w)for(y=r->y>>2;y<(r->y+r->h)>>2&&y<44;y++)solid[(x>>2)&127][y]=2;}
- for(i=0;i<176*(PIX/2);i+=240){u16 q=176*(PIX/2)-i;part(A_COLUMNS+slot,i,COLUMN+i,q>240?240:q);}
+ for(i=0;i<176*STRIDE;i+=240){u16 q=176*STRIDE-i;part(A_COLUMNS+slot,i,COLUMN+i,q>240?240:q);}
 }
 static void rocks(void){u16 c=camp>>4;s16 i,x=-(s16)(camp&15);for(i=0;i<21;i++,c++,x+=16){u8 s=modu(c,22),k;for(k=0;k<spans[s].n;k++){ready();B(11);B(14);B(A_COLUMNS+s);W(DX(x));W(spans[s].y[k]);W(PIX);W(spans[s].h[k]);W(0);W(spans[s].y[k]);B(4);}}}
 #endif
@@ -203,7 +221,7 @@ static void titan(void){
   if(t==60||t==150||(level_==2&&t==105)){s16 y=boss.y+(t==150?20:-24)*16;bullet(boss.x-10*16,y,to_boat(boss.x-10*16,y),28,1);if(level_)bullet(boss.x-10*16,y,to_boat(boss.x-10*16,y)+44,28,1);}
   if(t==230)boss.beam=90;if(t==330&&level_)for(i=0;i<level_+1;i++){struct foe *f=foe(DART_,336*16,(40+i*46)*16,2);if(f){f->seen=0;f->t=i*30;}}}
  /* THE PULL: the turbines suck the boat in and wreckage comes with the stream from behind. A turbine that stands still does not pull */
- if(modu(boss.t,800)==340&&!(boss.stop[0]&&boss.stop[1])){boss.sp=1;say("THE TURBINES PULL YOU IN!",80);sound(V_WARNING);}
+ if(modu(boss.t,800)==340&&!(boss.stop[0]&&boss.stop[1])){boss.sp=1;say(PULL_MSG,80);sound(V_WARNING);}
  if(boss.sp){s16 f=(boss.stop[0]?0:8)+(boss.stop[1]?0:8);if(++boss.sp>190||!f)boss.sp=0;else if(boss.sp>30){if(!loop_t&&px_<150*16&&!BLOCKED(px_+f,py_))px_+=f;if(!(boss.sp&3))fx(rnd(170)*16,rnd(SEA)*16,70,0,FLOW_,0);if(modu(boss.sp,44-level_*8)==0){s16 y=(16+rnd(144))*16;bullet(-6*16,y,0,30,1);}}}
  if(boss.beam){if(k&&boss.beam>32)boss.beam=0;else{if(--boss.beam==32)sound(BIG_SHOT);if(boss.beam<32&&boss.beam>4&&!loop_t&&px_<boss.x-60*16&&iabs(py_-boss.y)<9*16)die();}}
  if(modu(boss.t,700)==420)foe(POD_,330*16,(rnd(2)?30:146)*16,2);

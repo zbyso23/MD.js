@@ -94,3 +94,11 @@ V SERPENTINE DELUXE se ve vzduchu dalo řídit a testovací jezdec na tom stál.
 ## Hra z jiného stroje na Apple IIe s Dream G3P
 
 SERPENTINE DELUXE vznikla z verze pro 7800 tak, že přibyl jen soubor stroje (`apple.c`). Společný kód (`race.h`) dostal pár maker: barvy (`INK`, Apple má vlastních šestnáct z lo-res), střed obrazu (140 bodů místo 160) a místa čísel. Disketa (140 KB) je menší než paměť karty (512 KB): co jde zabalit, leží na ní zabalené a 68000 to po startu rozbalí. Demo je tentýž zdroják s `-DDEMO`, takže ho ostatní stroje jen zapnou.
+
+## Apple II s Dream G3P: klávesnice, disketa, barvy
+
+- Klávesnice Apple II hlásí jen poslední klávesu. Hra, kde se drží plyn a zároveň zatáčí, musí na stránce startovat s `joystick:true`.
+- Dvě analogové osy joysticku měří časovače spuštěné stejným zápisem `$C070`. Před čtením druhé osy počkat, až její časovač doběhne, jinak „dolů“ nefunguje (`apple/main.a65`).
+- Program, který se na disketu nevejde, `apple/disk.cjs` sám zabalí (deflate) a přibalí rozbalovač (`pack.s`, `unpack.c`).
+- Šestnáct barev Apple II je pevných: automatické „nejbližší barva“ udělalo z moře olivovou, barvy scén se vybírají ručně.
+- Vícebajtové čtení z bajtového proudu dělat přes `volatile`, jinak z něj gcc složí slovo na liché adrese a 68000 spadne.

@@ -1,6 +1,8 @@
 'use strict';
 /* SERPENTINA for the C64, Atari XE and ZX Spectrum with the G3P V1: a robot drives by what the program tells about itself. GPL-3.0-only. */
 const test=require('node:test'),assert=require('node:assert/strict'),zlib=require('node:zlib'),fs=require('node:fs'),vm=require('node:vm'),path=require('node:path');
+/* long playthroughs run only with FULL=1 (node tools/games.cjs test <game> --full): after a large change */
+const long=(name,fn)=>test(name,{skip:process.env.FULL?false:'jen s --full'},fn);
 const O=path.join(__dirname,'../../optional/'),ZX=path.join(__dirname,'../../zx/'),un=f=>new Uint8Array(zlib.gunzipSync(Buffer.from(require(O+f),'base64'))),State=require(O+'m68k/Machine-State.js'),D=require(O+'g3p/demo/serpentina/data.cjs');
 const {C64}=require(O+'c64/C64-Machine.js'),{AtariXE}=require(O+'atari8/XE-Machine.js'),{Spectrum}=require(O+'studio/ZX-Machine.js'),CR=un('c64/C64-ROM.js'),XR=un('atari8/XE-ROM.js'),ZR=new Uint8Array(fs.readFileSync(ZX+'roms/zx48.rom')),env=vm.createContext({window:{}});vm.runInContext(fs.readFileSync(ZX+'vendor/Z80-mdzx.js','utf8'),env);const Z80=vm.runInContext('Z80',env);
 const MACHINES={
@@ -20,7 +22,7 @@ for(const [name,q] of Object.entries(MACHINES)){
   assert.equal(p(m,0),2,'the finish');assert.ok(first>100&&first<400);assert.ok(k<6500);assert.deepEqual([...laps],[0,1,2,3,4,5]);assert.ok(top>110&&top<=118,'speed '+top);assert.equal(away,0,'the robot stays on the road');assert.ok(p(m,2)<=7,'place '+p(m,2));assert.equal(bad,0,'the picture never jumps');
   const fps=(g.stats.frames-f)/k*50;assert.ok(fps>=q.fps,'pictures a second '+fps);assert.ok(peak.v>.05&&peak.v<=1,'sound '+peak.v);
  });
- test('SERPENTINA '+name+': other tracks, the grass, snapshot, without the card only a message',()=>{
+ long('SERPENTINA '+name+': other tracks, the grass, snapshot, without the card only a message',()=>{
   const m=start();title(m);press(m,4);press(m,128);assert.deepEqual([p(m,0),p(m,1)],[0,3],'the night is the last one');m.joystick(1,128);let n=0;while(p(m,0)<1&&n++<400)run(m,1);run(m,150);assert.ok(p(m,4)>50);const s=JSON.parse(JSON.stringify(State.save(m,{roms:q.roms}))),c=start();State.load(c,s,{roms:q.roms});m.joystick(1,128);c.joystick(1,128);run(m,40);run(c,40);assert.deepEqual(c.pixels,m.pixels);assert.deepEqual(c.g3p.sram,m.g3p.sram);
   m.joystick(1,136);let off=0,speed=0;for(let i=0;i<250;i++){run(m,1);if(p(m,5))off++;speed=p(m,4);assert.equal(m.g3p.code,0);}assert.ok(off>50,'on the grass '+off);assert.ok(speed<60,'and slow '+speed);
   const e=start(false);run(e,700);assert.ok(new Set(e.pixels).size>=2);assert.notEqual(p(e,0),9,'the game does not start');

@@ -1,0 +1,95 @@
+; THE SHADOW CASE, Apple IIe: the boot sector. It reads the part of the 6502 to $0900 and everything else, page by page, into the card. GPL-3.0-only.
+index   = $f0
+track   = $f1
+left    = $f2
+main    = $f4
+*= $0800
+        .byte 1
+        lda started
+        bne loaded
+        inc started
+        txa
+        lsr
+        lsr
+        lsr
+        lsr
+        ora #$c0
+        sta read+2
+        lda #0
+        sta index
+        sta track
+        sta $c0fe               ; the card takes the program from address 0
+        sta $c0fe
+        sta $c0fe
+        lda #<TOTAL
+        sta left
+        lda #>TOTAL
+        sta left+1
+        lda #MAIN
+        sta main
+        bne next
+loaded: lda $27                 ; the ROM has moved on: was the page for the card?
+        cmp #$19
+        bne next
+        ldy #0
+send:   lda $1800,y
+        sta $c0ff
+        iny
+        bne send
+next:   lda left
+        ora left+1
+        beq done
+        lda left
+        bne @low
+        dec left+1
+@low:   dec left
+        inc index
+        lda index
+        cmp #16
+        bcc @same
+        lda #0
+        sta index
+        jsr step
+        jsr step
+@same:  ldy index
+        lda order,y
+        sta $3d
+        lda track
+        lsr
+        sta $41
+        lda #0
+        sta $26
+        lda #$18
+        ldy main
+        beq @put
+        dec main
+        lda #$09+MAIN
+        sec
+        sbc main
+        sbc #1
+@put:   sta $27
+        ldx $2b
+read:   jmp $c65c
+step:   inc track
+        lda track
+        and #3
+        asl
+        ora $2b
+        tax
+        lda $c081,x
+        lda #$80
+        jsr $fca8
+        lda track
+        clc
+        adc #3
+        and #3
+        asl
+        ora $2b
+        tax
+        lda $c080,x
+        rts
+done:   ldx $2b
+        lda $c088,x
+        jmp $0900
+started: .byte 0
+order:  .byte 0,2,4,6,8,10,12,14,1,3,5,7,9,11,13,15
