@@ -26,8 +26,8 @@ function covered(R,cam,id){
  return m;
 }
 /* one mask as a few rectangles, cut where it saves the most */
-function split(on,x0,y0,x1,y1){
- const fit=(a,b)=>{let l=W,r=-1,t=-1,e=-1;for(let y=a;y<=b;y++)for(let x=x0;x<=x1;x++)if(on(x,y)){l=Math.min(l,x);r=Math.max(r,x);if(t<0)t=y;e=y;}return r<0?null:[l,t,r,e,((r-l+2)>>1)*(e-t+1)];};const parts=[fit(y0,y1)].filter(Boolean);
+function split(on,x0,y0,x1,y1,wide=W,high=H){
+ const fit=(a,b)=>{let l=wide,r=-1,t=-1,e=-1;for(let y=a;y<=b;y++)for(let x=x0;x<=x1;x++)if(on(x,y)){l=Math.min(l,x);r=Math.max(r,x);if(t<0)t=y;e=y;}return r<0?null:[l,t,r,e,((r-l+2)>>1)*(e-t+1)];};const parts=[fit(y0,y1)].filter(Boolean);
  for(;;){let best=null;parts.forEach((p,i)=>{for(let y=p[1]+6;y<p[3]-6;y+=2){const a=fit(p[1],y-1),b=fit(y,p[3]),s=p[4]-(a?a[4]:0)-(b?b[4]:0);if(s>(best?best.s:170))best={s,i,a,b};}});if(!best||parts.length>5)return parts;parts.splice(best.i,1,...[best.a,best.b].filter(Boolean));}
 }
 function rooms(){
@@ -44,5 +44,5 @@ function squeeze(d){
  const best=i=>{let L=0,D=0;if(i+3>d.length)return [0,0];let j=head.has(key(i))?head.get(key(i)):-1;for(let n=0;j>=0&&n<400&&i-j<65536;n++,j=prev[j]){let l=3;while(l<130&&i+l<d.length&&d[j+l]===d[i+l])l++;if(l>L){L=l;D=i-j;if(l===130)break;}}return [L,D];};
  while(i<d.length){let [L,D]=best(i);if(L>=4||L===3&&from===i){put(i);const [l2]=best(i+1);if(l2>L+1){i++;continue;}flush(i);out.push(125+L,D>>8,D&255);for(let k=1;k<L;k++)put(i+k);i+=L;from=i;}else{put(i);i++;}}flush(d.length);return out;
 }
-module.exports={free,inFront,rooms,pack4,squeeze,KEY,rgb12};
+module.exports={covered,split,free,inFront,rooms,pack4,squeeze,KEY,rgb12};
 if(require.main===module){const S=require('/tmp/shot.cjs'),R=rooms();S.grid('/tmp/rooms16.png',R.map(r=>Uint32Array.from(r.pic,v=>{const c=rgb12(r.pal[v]);return c[0]|c[1]<<8|c[2]<<16;})),W,H,2);let t=0;R.forEach((r,i)=>{const q=squeeze(pack4(r.pic,W)).length;t+=q;console.log(i,r.pal.map(v=>v.toString(16)).join(' '),'LZ',q,'masky',r.masks.map(m=>m.id+':'+m.w+'x'+m.h+'='+((m.w+1>>1)*m.h)).join(' '),'=',r.masks.reduce((s,m)=>s+(m.w+1>>1)*m.h,0));});console.log(t);}

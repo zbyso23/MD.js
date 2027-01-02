@@ -8,7 +8,9 @@ Cílem je, aby **Dream a G3P byly jedno zařízení**: jedna deska, jeden čip F
 
 - **Jeden rozhodčí sběrnice.** Pořadí: video čip počítače, přenos G3P, 68000 z Dreamu, procesor počítače.
 - **Vnitřní sběrnice.** 68000 z Dreamu krmí G3P přímo v čipu, sběrnici počítače k tomu nepotřebuje.
-- **Dvě paměti.** 128 KB Dreamu a paměť G3P jsou pro programy oddělené, jako na 7800. Na desce můžou být v jedné vnější RAM.
+- **Paměť.** Dream má mimo 7800 **512 KB** (`$000000–$07FFFF` pro 68000): počítače nemají cartridge, ze které by 68000 četla data. Program pro 7800 se 128 KB běží dál. Paměť G3P je oddělená, jako na 7800. Na desce můžou být v jedné vnější RAM.
+- **Data se nahrávají po dávkách.** I pomalá cesta z počítače do Dreamu stačí: při startu, mezi koly nebo po kouskách během hry. Co už v Dreamu leží, po sběrnici počítače znovu neputuje.
+- **G3P může číst z RAM Dreamu (zatím neuděláno).** Seznamy povelů, modely a grafika by zůstaly u 68000 a G3P by si je bral přímo, místo aby je 68000 posílala bajt po bajtu do registrů. Šlo by o nový povel, staré programy se nemění.
 - **Zpětná kompatibilita.** Registry G3P zůstávají, kde jsou. Program, který o Dreamu neví, běží beze změny, protože Dream je po zapnutí neviditelný.
 - **Velikost čipu (odhad).** LFE5U-45, navržený pro samotnou G3P V2 Lite, na obě paměti nestačí. Buď LFE5U-85, nebo menší FPGA s vnější RAM. Ověří až syntéza.
 - **Vlastní stereo výstup.** Směšovač (2× POKEY, SID, ADPCM) jde na konektor desky. Zvuk počítače se do něj nemíchá, leda kabelem.
@@ -19,7 +21,7 @@ Cílem je, aby **Dream a G3P byly jedno zařízení**: jedna deska, jeden čip F
 | Stroj | Konektor | Registry Dream | Registry G3P | Obraz z G3P | Smí být pánem sběrnice |
 |---|---|---|---|---|---|
 | Atari 7800 | dvířka (viz DREAM.md) | `$0700` | `$0718` | MARIA čte z karty | ano |
-| Apple IIe | slot 7 | `$C700` | `$C0F0` | DMA do DHGR, BURST | ano, `/DMA` |
+| Apple IIe | slot 7 | `$C0F8` | `$C0F0` | DMA do DHGR, BURST | ano, `/DMA` |
 | C64 | cartridge | `$DF00` (IO2) | `$DE00` (IO1) | DMA, BURST | ano, `/DMA` |
 | ZX Spectrum 48K | hranový | porty se spodním bajtem `$AF` | `$BF`, `$7F` | DMA, BURST | ano, `/BUSRQ` |
 | Atari 130XE | cartridge | `$D520–$D53F` (CCTL) | `$D500` | ANTIC čte okno `$A000` | ne |
@@ -37,11 +39,13 @@ Potřebuje **enhanced IIe se 128 KB**. II a II+ nemají double hi-res, //c nemá
 | Adresa | Obsah |
 |---|---|
 | `$C0F0–$C0F7` | registry G3P 0 až 7, stejné jako jinde |
-| `$C0F8–$C0FF` | ID, CONTROL, schránky a stránka okna Dreamu |
-| `$C700–$C7FF` | ostatní registry Dreamu, oba POKEY a SID |
-| `$C800–$CFFF` | okno 2 KB do 128 KB RAM Dreamu |
+| `$C0F8`, `$C0F9` | `D`, `R`: karta je tu |
+| `$C0FA` | CONTROL Dreamu |
+| `$C0FB`, `$C0FC`, `$C0FD` | schránka do 68000, schránka do 6502, příznaky |
+| `$C0FE` | adresa do paměti Dreamu: tři zápisy, od nejnižšího bajtu |
+| `$C0FF` | data, adresa se sama zvětšuje |
 
-Slot 6 zůstává disketám, slot 4 Mockingboardu.
+Slot 6 zůstává disketám, slot 4 Mockingboardu. Okno do paměti ani přímé registry POKEY a SID pro 6502 nejsou: hru i zvuk počítá 68000, 6502 jen čte disketu, klávesy a páčky a přepíná stránky. Na Apple II je to takhle hotové v emulátoru (`optional/apple2/Apple2-Dream.js`).
 
 ### Hodiny
 
@@ -83,7 +87,7 @@ Referenční příručka dává všem slotům dohromady jen zlomek ampéru na +5
 
 1. **G3P V2 Lite na Apple IIe v emulátoru** (DMA a BURST). Hotovo, test `test/hw/g3p-apple2.test.cjs`.
 2. Jádro Dreamu oddělit od emulátoru 7800, aby ho mohl použít kterýkoli stroj.
-3. Dream ve slotu Apple II, potom C64, XE, ZX, ST, Amiga.
+3. Dream ve slotu Apple II (hotovo, běží na něm THE SHADOW CASE, test `test/hw/g3p-shadow-apple2.test.cjs`), potom C64, XE, ZX, ST, Amiga.
 4. Zvukový program pro THE SHADOW CASE (anglické STINY) a hra na všech strojích.
 5. Příprava portů pro Apple II z verzí pro Atari 7800: RACE SUB-87, BOXER LEAGUE, SERPENTINE DELUXE, k prvním dvěma i dema.
 

@@ -1,6 +1,55 @@
 /* STINY: the fighters, the cameras, the rules and the evening, shared by the Amiga and the Atari 7800 Dream. The machine brings before: the commands of the card
  * (B, W, ready, blit, matrix, clear), begin and finish of a picture, load_begin and load_some, effect, text (centre, wipe, health, panel), elapsed, and
  * the numbers of its picture: FX FY focal lengths, MIDDLE_X MIDDLE_Y, KEY, SQUARE, SQUEEZE, WIDEN, PIXEL_X PIXEL_Y, LOGO, HINT. GPL-3.0-only. */
+/* texts: a machine may bring its own before */
+#ifndef T_NAME
+#define T_NAME "STINY"
+#endif
+#ifndef T_ONE
+#define T_ONE "> 1 HRAC <   2 HRACI  "
+#endif
+#ifndef T_TWO
+#define T_TWO "  1 HRAC   > 2 HRACI <"
+#endif
+#ifndef T_R1
+#define T_R1 "KOLO 1"
+#endif
+#ifndef T_R2
+#define T_R2 "KOLO 2"
+#endif
+#ifndef T_R3
+#define T_R3 "POSLEDNI KOLO"
+#endif
+#ifndef T_DEMO
+#define T_DEMO "UKAZKA"
+#endif
+#ifndef T_FIGHT
+#define T_FIGHT "BOJ!"
+#endif
+#ifndef T_BEAST
+#define T_BEAST "PRISERA PADLA"
+#endif
+#ifndef T_MAN
+#define T_MAN "VYSETROVATEL PADL"
+#endif
+#ifndef T_DOWN
+#define T_DOWN "DO SKLEPA"
+#endif
+#ifndef T_UP
+#define T_UP "ZPATKY NAHORU"
+#endif
+#ifndef T_WON
+#define T_WON "DUM JE ZASE TVUJ"
+#endif
+#ifndef T_LOST
+#define T_LOST "STINY ZVITEZILY"
+#endif
+#ifndef T_AGAIN
+#define T_AGAIN "PALBA = ZNOVU"
+#endif
+#ifndef PAL
+#define PAL(c) palettes[c]
+#endif
 /* ---- fighters */
 enum{IDLE,WALK,PUNCH,KICK,HEAVY,BLOCK,HIT,FALL,WIN};
 struct fighter{s16 x,z,turn,want;s16 hp,shownhp;u8 move,blend,struck,brain,guard,wins;u16 time;s16 vx,vz;u8 think,plan,old;s16 pose[132] __attribute__((aligned(4))),from[132] __attribute__((aligned(4)));};
@@ -54,7 +103,7 @@ static void draw_scene(u8 logo){
  u8 front[2][8],c=room*3+camera_now;s16 i,k,t[2][3],a;const s16 *o=bodies_floor[room];
  begin();blit(camera_now,0,0,255);for(i=0;i<2;i++){make_pose(F+i);to_camera(F[i].x,0,F[i].z,t[i]);for(k=0;k<8;k++)front[i][k]=in_front(o+k*4,F[i].x,F[i].z);}
  a=t[0][2]>=t[1][2]?0:1;draw_fighter(F+a);cover(c,front[a]);ready();draw_fighter(F+(a^1));cover(c,front[a^1]);
- if(logo)LOGO;finish(palettes[c]);
+ if(logo)LOGO;finish(PAL(c));
  {volatile u8 *q=(volatile u8*)PROBE;q[0]=room;q[1]=camera_now;q[2]=F[0].hp;q[3]=F[1].hp;q[4]=F[0].move;q[5]=F[1].move;q[6]=F[0].wins;q[7]=F[1].wins;q[8]=logo;} /* for the tests */
 }
 /* ---- rules */
@@ -106,22 +155,22 @@ static void door(u8 to){
   begin();clear(0);load_some(16);ready();B(0x27);B(4);B(-40);B(-50);B(-100);B(t<120?1:0);c=COS(a);s=SIN(a);
   B(0x29);B(24);W(SQUARE);W(0);W(0);W(-5*SQUARE);W(0);W(256);W(0);W(9*256);W(0);W(0);W(256);W(z);plate(-900,-24*256,-60,300,0,DOOR_FRAME);plate(10*256+60,-24*256,10*256+900,300,0,DOOR_FRAME);plate(-60,-24*256,10*256+60,-21*256-60,0,DOOR_FRAME);
   B(0x23);B(24);W(c>>6);W(0);W(s>>6);W(0);W(0);W(256);W(0);W(0);W(-(s>>6));W(0);W(c>>6);W(0);plate(0,-21*256,10*256,0,0,DOOR_WOOD);for(i=0;i<2;i++){plate(300,-19*256+i*2400,1160,-19*256+i*2400+1900,-20,DOOR_DARK);plate(1400,-19*256+i*2400,2260,-19*256+i*2400+1900,-20,DOOR_DARK);}plate(2240,-2500,2440,-2300,-60,DOOR_KNOB);
-  finish(palettes[to*3]);t+=elapsed();}
+  finish(PAL(to*3));t+=elapsed();}
  playing=1;
 }
 /* ---- the whole evening */
 static u8 two;
 static u8 wait_fire(u8 *old){u8 s=stick[0]|stick[1],p=s&16&&!(*old&16);*old=s;return p;}
 static void title(void){
- u8 old=16,c=0;u16 n,since=ticks,idle=0;if(room!=0){door(0);}TITLE_ASSETS;F[0].wins=F[1].wins=0;place();camera_now=0;cam=views;wipe();centre(6,"STINY",10,1);centre(26,two?"  1 HRAC   > 2 HRACI <":"> 1 HRAC <   2 HRACI  ",15,0);centre(38,HINT,12,0);
- for(;;){n=elapsed();while(n--){s16 i;idle++;for(i=0;i<2;i++)F[i].time++;if((stick[0]|stick[1])&12){u8 w=(stick[0]|stick[1])&8?1:0;if(w!=two){two=w;centre(26,two?"  1 HRAC   > 2 HRACI <":"> 1 HRAC <   2 HRACI  ",15,0);effect(2,30);}idle=0;}if(wait_fire(&old)){effect(1,50);return;}}
+ u8 old=16,c=0;u16 n,since=ticks,idle=0;if(room!=0){door(0);}TITLE_ASSETS;F[0].wins=F[1].wins=0;place();camera_now=0;cam=views;wipe();centre(6,T_NAME,10,1);centre(26,two?T_TWO:T_ONE,15,0);centre(38,HINT,12,0);
+ for(;;){n=elapsed();while(n--){s16 i;idle++;for(i=0;i<2;i++)F[i].time++;if((stick[0]|stick[1])&12){u8 w=(stick[0]|stick[1])&8?1:0;if(w!=two){two=w;centre(26,two?T_TWO:T_ONE,15,0);effect(2,30);}idle=0;}if(wait_fire(&old)){effect(1,50);return;}}
   if((u16)(ticks-since)>300){since=ticks;c=c==2?0:c+1;camera_now=c;cam=views+c;}draw_scene(1);if(idle>1500){two=2;return;}}
 }
 static u8 duel(u8 r,u8 demo){ /* returns who won, 9 when somebody ended a demonstration */
- u16 n,phase=0,t=0;u8 old=16;s16 k;place();camera_now=0;cam=&views[room*3];choose_camera(1);panel(r);centre(38,r==0?"KOLO 1":r==1?"KOLO 2":"POSLEDNI KOLO",15,1);
+ u16 n,phase=0,t=0;u8 old=16;s16 k;place();camera_now=0;cam=&views[room*3];choose_camera(1);panel(r);centre(38,r==0?T_R1:r==1?T_R2:T_R3,15,1);
  for(;;){n=elapsed();while(n--){t++;
-   if(phase==0){F[0].time++;F[1].time++;if(t>70){phase=1;centre(38,demo?"UKAZKA":"BOJ!",demo?12:4,demo?0:1);t=0;}}
-   else if(phase==1){if(t==60&&!demo)centre(38,"",0,1);if(demo){if(wait_fire(&old))return 9;computer(F,2);}else human(F,stick[0]);if(two==1)human(F+1,stick[1]);else computer(F+1,demo?2:r+F[0].wins);physics();if(!F[0].hp||!F[1].hp){phase=2;t=0;centre(38,F[0].hp?"PRISERA PADLA":"VYSETROVATEL PADL",4,1);}}
+   if(phase==0){F[0].time++;F[1].time++;if(t>70){phase=1;centre(38,demo?T_DEMO:T_FIGHT,demo?12:4,demo?0:1);t=0;}}
+   else if(phase==1){if(t==60&&!demo)centre(38,"",0,1);if(demo){if(wait_fire(&old))return 9;computer(F,2);}else human(F,stick[0]);if(two==1)human(F+1,stick[1]);else computer(F+1,demo?2:r+F[0].wins);physics();if(!F[0].hp||!F[1].hp){phase=2;t=0;centre(38,F[0].hp?T_BEAST:T_MAN,4,1);}}
    else{physics();for(k=0;k<2;k++)if(F[k].hp&&F[k].move!=WIN&&!busy(F+k)){if(t>30)start_move(F+k,WIN);else start_move(F+k,IDLE);}if(t>210)return F[0].hp?0:1;}
    }
   choose_camera(0);draw_scene(0);}
@@ -129,7 +178,7 @@ static u8 duel(u8 r,u8 demo){ /* returns who won, 9 when somebody ended a demons
 /* the whole evening, for ever */
 static void evening(void){
  for(;;){u8 demo,r;title();demo=two==2;F[0].wins=F[1].wins=0;
-  for(r=0;r<3;r++){u8 w;if((r&1)!=room){wipe();centre(20,r==1?"DO SKLEPA":"ZPATKY NAHORU",12,0);door(r&1);}w=duel(r,demo);if(w==9)break;F[w].wins++;if(demo||F[w].wins==2)break;}
-  if(!demo){u8 old=16;wipe();centre(8,F[0].wins==2?"DUM JE ZASE TVUJ":"STINY ZVITEZILY",F[0].wins==2?9:4,1);centre(32,"PALBA = ZNOVU",12,0);{u16 t=0;while(t<600){t+=elapsed();choose_camera(0);{s16 q;for(q=0;q<2;q++)F[q].time++;}draw_scene(0);if(wait_fire(&old))break;}}}
+  for(r=0;r<3;r++){u8 w;if((r&1)!=room){wipe();centre(20,r==1?T_DOWN:T_UP,12,0);door(r&1);}w=duel(r,demo);if(w==9)break;F[w].wins++;if(demo||F[w].wins==2)break;}
+  if(!demo){u8 old=16;wipe();centre(8,F[0].wins==2?T_WON:T_LOST,F[0].wins==2?9:4,1);centre(32,T_AGAIN,12,0);{u16 t=0;while(t<600){t+=elapsed();choose_camera(0);{s16 q;for(q=0;q<2;q++)F[q].time++;}draw_scene(0);if(wait_fire(&old))break;}}}
   if(two==2)two=0;}
 }

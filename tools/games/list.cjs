@@ -12,6 +12,7 @@ module.exports={
  stiny:{title:'STINY pro Amigu',src:G+'amiga',build:G+'amiga/build.cjs',out:g('Demo','Amiga'),tests:['g3p-stiny'],needs:['m68k']},
  'stiny-st':{title:'STINY pro Atari ST',src:G+'st',also:[G+'amiga'],build:G+'st/build.cjs',out:g('Demo','ST'),tests:['g3p-st'],needs:['m68k']},
  'stiny-dream':{title:'STINY pro Atari 7800 Dream',src:G+'dream',also:[G+'amiga'],build:G+'dream/build.cjs',out:g('Demo','Dream'),tests:['g3p-dream'],needs:['m68k']},
+'shadow-apple2':{title:'THE SHADOW CASE pro Apple IIe s Dream G3P',src:G+'apple',also:[G+'amiga'],build:G+'apple/build.cjs',out:['optional/g3p/G3P-ShadowCase-Apple2.js'],tests:['g3p-shadow-apple2'],needs:['m68k']},
  stiny8:{title:'STINY (8 bitů)',src:G+'stiny8',also:[G+'amiga'],build:G+'stiny8/build.cjs',out:g('Stiny',...EIGHT),tests:['g3p-stiny8'],needs:['cc65','sdcc']},
  loading:{title:'LOADING GAMES, kazeta pro ZX',src:G+'loading',also:[G+'boxer8/loading.cjs'],build:G+'loading/intro.cjs',out:g('LoadingGames','ZX'),tests:['g3p-sub8'],needs:['sdcc']},
  g3p:{title:'demo G3P ULTRA (8 bitů)',src:'optional/g3p/demo',build:G+'build.cjs',out:g('Demo',...EIGHT),tests:['g3p-hosts'],needs:[]},

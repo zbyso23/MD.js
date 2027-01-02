@@ -33,20 +33,22 @@ class Via{ // as much of the 6522 as the card uses: ports to the AY and both tim
   case 8:this.l2=v;break;case 9:this.t2=this.l2|v<<8;this.start2=this.now();this.end2=this.start2+this.t2+2;this.ifr&=~0x20;break;case 11:this.acr=v;break;case 12:this.pcr=v;break;case 13:this.ifr&=~v;break;case 14:if(v&128)this.ier|=v&127;else this.ier&=~v;break;}}
 }
 class Apple2{
- constructor({rom,boot,chars,sampleRate=44100,monitor='colour',g3p=false}){
+ constructor({rom,boot,chars,sampleRate=44100,monitor='colour',g3p=false,dream=false}){
   if(!rom||rom.length!==16384)throw new Error('Apple IIe potřebuje ROM o 16 KB');if(!boot||boot.length!==256)throw new Error('Chybí ROM řadiče disket');
   this.rom=rom;this.boot=boot;this.chars=chars;this.width=WIDTH;this.height=LINES*2;this.pixels=new Uint32Array(WIDTH*LINES*2).fill(0xff000000);this.dots=new Uint8Array(WIDTH+16);this.main=new Uint8Array(65536);this.aux=new Uint8Array(65536);this.monitor=monitor;
   this.clock=0;this.rate=sampleRate/CLOCK;this.audio=[new Float32Array(8192),new Float32Array(8192)];this.length=0;this.frac=0;this.sum=0;this.level=0;this.dc=0;this.smooth=0;this.frames=0;this.line=0;this.h=0;
-  const now=()=>this.clock;this.disk=new DiskII(now);this.voices=[new Voice(sampleRate),new Voice(sampleRate)];this.vias=this.voices.map(v=>new Via(v,now));this.mocking=false;
-  this.g3p=g3p?new G3P({host:'apple2',hostClock:CLOCK}):null; // registers in slot 7, $C0F0 to $C0F7
-  this.stick=0;this.caps=true;this.held=new Set();this.modifiers=0;this.rMap=new Uint8Array(256);this.wMap=new Uint8Array(256);this.cpu=new M65C02(this);this.power();
+  const now=()=>this.clock;this.sampleRate=sampleRate;this.dream=null;this.audioAt=0;this.disk=new DiskII(now);this.voices=[new Voice(sampleRate),new Voice(sampleRate)];this.vias=this.voices.map(v=>new Via(v,now));this.mocking=false;
+  this.g3p=g3p||dream?new G3P({host:'apple2',hostClock:CLOCK}):null; // registers in slot 7, $C0F0 to $C0F7
+  this.stick=0;this.caps=true;this.held=new Set();this.modifiers=0;this.rMap=new Uint8Array(256);this.wMap=new Uint8Array(256);this.cpu=new M65C02(this);/* Dream and the G3P are one card in slot 7; its sound has an output of its own */
+  if(dream){const {AppleDream}=node?require('./Apple2-Dream.js'):root.MDAppleDream;this.dream=new AppleDream(this);}
+  this.power();
  }
  power(){ // memory comes up in stripes, some programs look at that
   for(const m of [this.main,this.aux])for(let i=0;i<65536;i++)m[i]=i&2?0xff:0;this.booted=false;this.strobe=0;this.repeat=0;this.paddle=[0,0,0,0];this.colourLine=true;if(this.g3p){this.g3p.power();this.g3p.last=this.clock;}this.reset();
  }
  reset(){
   this.store80=this.ramrd=this.ramwrt=this.intcx=this.altzp=this.slotc3=this.intc8=false;this.col80=this.altchar=false;this.text=true;this.mixed=this.page2=this.hires=false;this.an=[false,false,false,true];this.lcRead=false;this.lcWrite=true;this.lcBank2=true;this.lcPre=false;
-  this.disk.reset();if(this.g3p){this.g3p.sync(this.clock);this.g3p.reset();}for(const v of this.vias)v.reset();for(const v of this.voices)v.r.fill(0);this.remap();this.cpu.reset();
+  this.disk.reset();if(this.g3p){this.g3p.sync(this.clock);this.g3p.reset();}for(const v of this.vias)v.reset();for(const v of this.voices)v.r.fill(0);this.remap();if(this.dream)this.dream.reset();this.cpu.reset();
  }
  // --- memory: a page is 0 main, 1 aux, 2 ROM, 3 nothing; bit 7 moves $D000 to the second bank kept at $C000
  remap(){
@@ -73,6 +75,7 @@ class Apple2{
   if(r>=0x70&&r<0x80){if(r===0x7f)return this.an[3]?0:128;if(r===0x70)for(let i=0;i<4;i++)if(this.clock>=this.paddle[i])this.paddle[i]=this.clock+6+Math.round(this.axis(i)*11.03);return this.floating();}
   if(r>=0x80&&r<0x90){this.lcBank2=!(r&8);const odd=r&1;this.lcRead=(r&3)===0||(r&3)===3;if(!odd){this.lcWrite=false;this.lcPre=false;}else if(w)this.lcPre=false;else{if(this.lcPre)this.lcWrite=true;this.lcPre=true;}this.remap();return this.floating();}
   if(r>=0xe0&&r<0xf0){const q=this.disk.access(r&15,w,v);if(!this.booted&&this.disk.used)this.booted=true;return q<0?this.floating():q;}
+  if(r>=0xf8&&this.dream)return this.dream.io(r&7,w,v);
   if(r>=0xf0&&r<0xf8&&this.g3p){this.g3p.sync(this.clock);if(w){this.g3p.write(r&7,v);return 0;}return this.g3p.read(r&7);}return this.floating();
  }
  /* the card holds /DMA: the processor stands, one byte in every cycle, the video goes on reading in the other half. It switches RAMWRT itself */
@@ -84,7 +87,7 @@ class Apple2{
  // --- one cycle: sound, then the picture
  tick(){
   this.clock++;this.sum+=this.level;this.frac+=this.rate;if(this.frac>=1)this.sample();if(this.mocking&&!(this.clock&7)){this.vias[0].sync();this.vias[1].sync();this.cpu.irq=this.vias[0].irq||this.vias[1].irq;}
-  if(this.h<40&&this.line<192)this.draw();if(++this.h===65){this.h=0;if(this.line<192)this.finish();if(++this.line===262){this.line=0;this.frames++;this.newFrame=true;}}
+  if(this.h<40&&this.line<192)this.draw();if(++this.h===65){this.h=0;if(this.line<192)this.finish();if(this.dream)this.dream.onLine(this.line+1);if(++this.line===262){this.line=0;this.frames++;this.newFrame=true;}}
  }
  // where the video circuits read now, also while the beam goes back
  scan(){
@@ -115,7 +118,9 @@ class Apple2{
   const n=this.sum*this.rate;this.sum=0;this.frac-=1;this.smooth+=(n-this.smooth)*0.5;this.dc+=(this.smooth-this.dc)*0.0015;const s=(this.smooth-this.dc)*0.45;let l=s,r=s;if(this.mocking){l+=this.voices[0].sample()*0.16;r+=this.voices[1].sample()*0.16;}
   if(this.length<8192){this.audio[0][this.length]=Math.max(-1,Math.min(1,l));this.audio[1][this.length++]=Math.max(-1,Math.min(1,r));}
  }
- takeAudio(){const n=this.length;this.length=0;return [this.audio[0].slice(0,n),this.audio[1].slice(0,n)];}
+ get vblank(){return this.line>=192;}
+ audioSync(){const n=this.clock-this.audioAt;if(n<=0)return;this.audioAt=this.clock;if(this.dream)this.dream.audio(n);}
+ takeAudio(){const n=this.length,out=[this.audio[0].slice(0,n),this.audio[1].slice(0,n)];this.length=0;if(this.dream){this.audioSync();const d=this.dream.takeAudio(n);for(let c=0;c<2;c++)for(let i=0;i<n;i++)out[c][i]=Math.max(-1,Math.min(1,out[c][i]+d[c][i]));}return out;}
  // --- keyboard: ASCII; 256 and 257 the apples, 258 CONTROL, 259 SHIFT, 260 CONTROL RESET, 261 CAPS LOCK
  key(k,down){
   if(k===260){if(down)this.reset();return;}if(k===261){if(down)this.caps=!this.caps;return;}if(k>=256){const b=1<<k-256;this.modifiers=down?this.modifiers|b:this.modifiers&~b;return;}
@@ -127,7 +132,7 @@ class Apple2{
  }
  runFrame(){
   if(this.held.size&&this.frames>=this.repeat){this.strobe=128|this.repeatKey;this.repeat=this.frames+4;}
-  this.newFrame=false;const g=this.g3p;while(!this.newFrame){this.cpu.step();if(g){if(g.active)g.sync(this.clock);if(g.dmaLeft)this.transfer();}}this.disk.sync();
+  this.newFrame=false;const g=this.g3p;while(!this.newFrame){this.cpu.step();if(this.dream){this.dream.sync();if(this.clock-this.audioAt>4096)this.audioSync();}if(g){if(g.active)g.sync(this.clock);if(g.dmaLeft)this.transfer();}}this.disk.sync();
  }
 }
 /* pack: firmware, ROM of the disk card and characters in one piece; an own ROM of 16 KB replaces only the firmware */

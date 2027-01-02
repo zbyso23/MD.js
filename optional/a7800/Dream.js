@@ -21,13 +21,13 @@ class Voice{ // 4 KB of its own -> IMA ADPCM -> 8 bit DAC
 const {Mixer}=node?require('./Mixer.js'):root.MDDreamMixer;
 const {SID}=node?require('../c64/SID.js'):root.MDSID;
 class Dream{
- constructor(machine,{g3p=false}={}){
-  this.m=machine;machine.dream=this;const rate=machine.sampleRate;this.ram=new Uint8Array(131072);this.left=new POKEY({stereoTaps:true,sampleRate:rate,clock:CLOCK/4,irq:l=>this.pokeyIrq(0,l)});this.right=new POKEY({stereoTaps:true,sampleRate:rate,clock:CLOCK/4,irq:l=>this.pokeyIrq(1,l)});this.voice=new Voice(rate,()=>this.request(8));
+ constructor(machine,{g3p=false,ram=131072}={}){
+  this.m=machine;machine.dream=this;this.speed=SPEED;const rate=machine.sampleRate;this.ram=new Uint8Array(ram);this.left=new POKEY({stereoTaps:true,sampleRate:rate,clock:CLOCK/4,irq:l=>this.pokeyIrq(0,l)});this.right=new POKEY({stereoTaps:true,sampleRate:rate,clock:CLOCK/4,irq:l=>this.pokeyIrq(1,l)});this.voice=new Voice(rate,()=>this.request(8));
   this.mix=new Mixer(rate,CLOCK,SID);this.cpu=new M68000(this);this.g3p=g3p?new G3P({host:'dream',hostClock:CLOCK}):null;this.reset();
  }
  reset(){this.on=false;this.running=false;this.lock=false;this.to68=0;this.to65=0;this.full=0;this.page=0;this.windows=[0,0,0];this.views=[0,0,0];this.lineAt=0;this.enable=0;this.pending=0;this.pokeyLevel=0;this.idle=0;this.taken=0;this.left.reset();this.right.reset();this.voice.reset();this.mix.reset();this.dcl=this.dcr=0;this.ram.fill(0);this.m.cpu.irq=false;this.crash='';this.held=false;if(this.g3p){this.g3p.power();this.g3p.last=this.m.clock;}}
  /* the card sits on the same bus: registers 24 to 31, two ports for whole words; the 6502 and the 68000 are never quite at the same time */
- card(from68){const g=this.g3p,t=from68?this.cpu.cycles/SPEED:this.m.clock;if(t>g.last)g.sync(t);return g;}
+ card(from68){const g=this.g3p,t=from68?this.cpu.cycles/this.speed:this.m.clock;if(t>g.last)g.sync(t);return g;}
  // --- interrupts of the 68000: 1 mailbox, 2 line, 4 vblank, 8 voice, 16 POKEY
  request(bit){this.pending|=bit;this.level();}
  level(){const p=this.pending&this.enable;this.cpu.irq=p&4?6:p&8?5:p&2?4:p&16?3:p&1?2:0;}
@@ -36,21 +36,21 @@ class Dream{
  // --- the 68000 follows the clock of the console
  sync(){
   if(!this.running)return;const c=this.cpu,m=this.m;
-  while(!this.held&&(c.cycles<m.clock*SPEED||this.lock)){ // held: a debugger stopped the 68000
-   if(c.stopped&&c.irq<=c.mask){const n=Math.max(8,m.clock*SPEED-c.cycles);c.cycles+=n;this.idle+=n;if(this.lock)m.pass(n/SPEED);continue;}
+  while(!this.held&&(c.cycles<m.clock*this.speed||this.lock)){ // held: a debugger stopped the 68000
+   if(c.stopped&&c.irq<=c.mask){const n=Math.max(8,m.clock*this.speed-c.cycles);c.cycles+=n;this.idle+=n;if(this.lock)m.pass(n/this.speed);continue;}
    if(c.halted){this.running=false;this.lock=false;this.crash='68000 se zastavil po dvojité chybě';return;}
-   c.step();if(this.lock&&c.cycles>m.clock*SPEED)m.pass(Math.ceil((c.cycles/SPEED-m.clock)/4)*4);
+   c.step();if(this.lock&&c.cycles>m.clock*this.speed)m.pass(Math.ceil((c.cycles/this.speed-m.clock)/4)*4);
   }
  }
  setControl(v,from68){
-  if(from68){this.lock=!!(v&2);return;}const on=!!(v&0x80);this.on=on;const run=on&&!!(v&1);if(run&&!this.running){this.running=true;this.cpu.cycles=this.m.clock*SPEED;this.cpu.halted=false;this.cpu.reset();}else if(!run){this.running=false;this.lock=false;}
+  if(from68){this.lock=!!(v&2);return;}const on=!!(v&0x80);this.on=on;const run=on&&!!(v&1);if(run&&!this.running){this.running=true;this.cpu.cycles=this.m.clock*this.speed;this.cpu.halted=false;this.cpu.reset();}else if(!run){this.running=false;this.lock=false;}
  }
  register(n,from68){
   if(n>23)return this.g3p?this.card(from68).read(n-24):0;
   switch(n){
    case 23:return 0xe1;case 0:return 68;case 1:return 82;case 2:return (this.on?0x80:0)|(this.running?1:0)|(this.lock?2:0);
    case 3:if(from68){this.full&=~1;this.pending&=~1;this.level();}return this.to68;case 4:if(!from68){this.full&=~2;this.m.cpu.irq=false;}return this.to65;
-   case 5:return this.full|this.pending&28|(this.pending&2)<<4|(this.m.vblank?0x40:0)|(this.inDma(from68?this.cpu.cycles/SPEED:this.m.clock)?0x80:0);case 6:return this.page;case 7:case 8:case 9:return this.windows[n-7];case 10:case 11:case 12:return this.views[n-10];
+   case 5:return this.full|this.pending&28|(this.pending&2)<<4|(this.m.vblank?0x40:0)|(this.inDma(from68?this.cpu.cycles/this.speed:this.m.clock)?0x80:0);case 6:return this.page;case 7:case 8:case 9:return this.windows[n-7];case 10:case 11:case 12:return this.views[n-10];
    case 13:return this.m.line>>1;case 14:return this.enable;case 16:this.m.audioSync();return this.voice.control;case 17:return this.voice.divider;case 18:return this.voice.size>>8;case 19:return this.voice.size&255;case 20:this.m.audioSync();return this.voice.pos>>9;case 21:this.m.audioSync();return this.voice.pos>>1&255;case 22:return this.voice.volume;
   }return 0;
  }
@@ -78,24 +78,24 @@ class Dream{
  // --- side of the 68000
  inDma(t){const m=this.m;return m.didDma&&t>=m.lineStart+DMA_AT&&t<m.dmaEnd;}
  consoleTime(a){ // wait for MARIA and for the next cycle of the 6502, which then stands still
-  const c=this.cpu,m=this.m;let t=(c.cycles-4)/SPEED;if(this.inDma(t))t=m.dmaEnd;t=Math.ceil(t/4)*4;const n=m.slow(a);c.cycles=(t+n)*SPEED;if(!this.lock){m.clock+=n;this.taken+=n;}return t;
+  const c=this.cpu,m=this.m;let t=(c.cycles-4)/this.speed;if(this.inDma(t))t=m.dmaEnd;t=Math.ceil(t/4)*4;const n=m.slow(a);c.cycles=(t+n)*this.speed;if(!this.lock){m.clock+=n;this.taken+=n;}return t;
  }
  consoleRead(a){this.consoleTime(a);if(a>=0x700&&a<0x720)return 0;return this.m.peek(a);}
  consoleWrite(a,v){const t=this.consoleTime(a),m=this.m,keep=m.clock;if(a<0x400){m.clock=Math.min(keep,Math.max(t,m.lineStart));if((a&0xff)===0x24&&a<0x300){m.clock=keep;return;}m.poke(a,v);m.clock=keep;}else m.poke(a,v);}
  read8(a){
-  if(a<0x20000)return this.ram[a];const r=a>>16;if(r===0x10)return this.consoleRead(a&0xffff);if(a>=0x80000&&a<0x81000)return this.voice.ram[a&0xfff];
+  if(a<this.ram.length)return this.ram[a];const r=a>>16;if(r===0x10)return this.consoleRead(a&0xffff);if(a>=0x80000&&a<0x81000)return this.voice.ram[a&0xfff];
   if(a>=0x200080&&a<0x200100)return this.mix.read(a-0x200080);
   if(a>=0x200140&&a<0x200180){if(!(a&1))return 0;this.m.audioSync();return this.mix.sid.read((a-0x200141)>>1);}
   if(a>=0x200000&&a<0x200040)return a&1?this.register(a>>1&31,true):0;if(a>=0x200100&&a<0x200140){if(!(a&1))return 0;this.m.audioSync();return (a&0x20?this.right:this.left).read(a>>1);}if(this.g3p&&a>=0x200040&&a<0x200080)return 0xff;this.cpu.busError(a,true,5);
  }
- read16(a,fc){if(a<0x20000)return this.ram[a]<<8|this.ram[a+1];if(a>>16===0x10){const h=this.consoleRead(a&0xffff);this.cpu.cycles+=4;return h<<8|this.consoleRead(a+1&0xffff);}if(a>=0x80000&&a<0x81000||a>=0x200000&&a<0x200180)return this.read8(a)<<8|this.read8(a+1);this.cpu.busError(a,true,fc);}
+ read16(a,fc){if(a<this.ram.length)return this.ram[a]<<8|this.ram[a+1];if(a>>16===0x10){const h=this.consoleRead(a&0xffff);this.cpu.cycles+=4;return h<<8|this.consoleRead(a+1&0xffff);}if(a>=0x80000&&a<0x81000||a>=0x200000&&a<0x200180)return this.read8(a)<<8|this.read8(a+1);this.cpu.busError(a,true,fc);}
  write8(a,v){
-  if(a<0x20000){this.ram[a]=v;return;}if(a>>16===0x10){this.consoleWrite(a&0xffff,v);return;}if(a>=0x80000&&a<0x81000){this.voice.ram[a&0xfff]=v;return;}
+  if(a<this.ram.length){this.ram[a]=v;return;}if(a>>16===0x10){this.consoleWrite(a&0xffff,v);return;}if(a>=0x80000&&a<0x81000){this.voice.ram[a&0xfff]=v;return;}
   if(a>=0x200080&&a<0x200100){this.m.audioSync();this.mix.write(a-0x200080,v,this.voice.length);return;}
   if(a>=0x200140&&a<0x200180){if(a&1){this.m.audioSync();this.mix.sid.write((a-0x200141)>>1,v);}return;}
   if(a>=0x200000&&a<0x200040){if(a&1)this.setRegister(a>>1&31,v,true);return;}if(a>=0x200100&&a<0x200140){if(a&1){this.m.audioSync();(a&0x20?this.right:this.left).write(a>>1,v);}return;}if(this.g3p&&a>=0x200040&&a<0x200080){this.card(true).write(1,v);return;}this.cpu.busError(a,false,5);
  }
- write16(a,v,fc){if(a<0x20000){this.ram[a]=v>>8;this.ram[a+1]=v;return;}if(this.g3p&&a>=0x200040&&a<0x200080){const g=this.card(true),l=v&255,h=v>>8;if(a<0x200060){g.write(1,h);g.write(1,l);}else{g.write(1,l);g.write(1,h);}return;}if(a>>16===0x10){this.consoleWrite(a&0xffff,v>>8);this.cpu.cycles+=4;this.consoleWrite(a+1&0xffff,v&255);return;}if(a>=0x80000&&a<0x81000||a>=0x200000&&a<0x200180){this.write8(a,v>>8);this.write8(a+1,v&255);return;}this.cpu.busError(a,false,fc);}
+ write16(a,v,fc){if(a<this.ram.length){this.ram[a]=v>>8;this.ram[a+1]=v;return;}if(this.g3p&&a>=0x200040&&a<0x200080){const g=this.card(true),l=v&255,h=v>>8;if(a<0x200060){g.write(1,h);g.write(1,l);}else{g.write(1,l);g.write(1,h);}return;}if(a>>16===0x10){this.consoleWrite(a&0xffff,v>>8);this.cpu.cycles+=4;this.consoleWrite(a+1&0xffff,v&255);return;}if(a>=0x80000&&a<0x81000||a>=0x200000&&a<0x200180){this.write8(a,v>>8);this.write8(a+1,v&255);return;}this.cpu.busError(a,false,fc);}
  // --- sound
  audio(clocks,cycles){this.left.run(cycles);this.right.run(cycles);this.voice.run(clocks);this.mix.run(clocks);}
  takeAudio(n){const [a,la]=this.left.takeSplit(),[b,rb]=this.right.takeSplit(),d=this.voice.take(),l=new Float32Array(n),r=new Float32Array(n);let p=this.dcl||0,q=this.dcr||0;for(let i=0;i<n;i++){const v=(d[i]||0)*0.55,x=(a[i]||0)*0.6,y=(b[i]||0)*0.6;p+=(x-p)*0.001;q+=(y-q)*0.001;l[i]=x-p+(y-q)*0.12+v;r[i]=y-q+(x-p)*0.12+v;}this.dcl=p;this.dcr=q;return this.mix.render([l,r],d,la.concat(rb));}
