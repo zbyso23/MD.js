@@ -15,21 +15,28 @@ function program(){
  const data=models.source();fs.writeFileSync(p('data.s'),data);
  return {host:cc.compile(read('host.c')).image,image:assemble(read('demo.s').replace(/^ include_data$/m,data)).image,rom:explosion(5500)};
 }
-/* the road: C for M68000-D behind the vectors, vblank is one rte */
-function race(){
- const built=require('../development/cc68k-dream.js').compile(read('race.c')),image=new Uint8Array(0x1000+built.image.length),long=(a,v)=>new DataView(image.buffer).setUint32(a,v);
+const race=()=>cardC('race.c'),sound=()=>cardC('sound.c');
+/* any card program in C: vectors in front, vblank is one rte */
+function cardC(file){
+ const built=require('../development/cc68k-dream.js').compile(read(file)),image=new Uint8Array(0x1000+built.image.length),long=(a,v)=>new DataView(image.buffer).setUint32(a,v);
  long(0,0x40000);long(4,0x1000);long(0x78,0x400);image.set([0x4e,0x73],0x400);image.set(built.image,0x1000);
  return {host:cc.compile(read('host.c')).image,image,rom:new Uint8Array(0)};
 }
-if(require.main===module){
- const {host,image,rom}=program(),b64=a=>Buffer.from(a).toString('base64');
- const libs=['development/isa.js','emu/packed.js','emu/sx86-core.js','emu/m68k-core.js','emu/pokey.js','emu/sid.js','emu/dma.js','emu/dcc.js','emu/video.js','emu/card.js','emu/bios.js','emu/machine.js'].map(f=>read('../'+f)).join('\n;\n');
- fs.writeFileSync(p('sx86-demo.html'),read('page.html').replace('/*LIBS*/',()=>libs).replace('HOST',b64(host)).replace('PROGRAM',b64(image)).replace('ROMDATA',b64(rom)));
- fs.writeFileSync(p('sx86-dos.html'),read('dos-page.html').replace('/*LIBS*/',()=>['development/isa.js','emu/packed.js','emu/m68k-core.js','emu/sx86-core.js','emu/pokey.js','emu/sid.js','emu/dma.js','emu/dcc.js','emu/video.js','emu/card.js','emu/bios.js','emu/machine.js'].map(f=>read('../'+f)).join('\n;\n')).replace('DISK',b64(fs.readFileSync(p('../disks/freedos-720k.img')))));
- const r=race();
- fs.writeFileSync(p('sx86-race.html'),read('page.html').replace('/*LIBS*/',()=>libs).replace('HOST',b64(r.host)).replace('PROGRAM',b64(r.image)).replace('ROMDATA','').replace('<title>SuperXT DREAM demo','<title>SuperXT DREAM road')
-  .replace(/<button data-k="1">.*Overlay<\/button>/,'<button data-h="8">◀</button><button data-h="32">Plyn</button><button data-h="16">▶</button><button data-k="2">Mono</button>').replace("const bit={Space:1,KeyM:2,KeyO:4};","const bit={KeyM:2,ArrowLeft:8,ArrowRight:16,ArrowUp:32};\nfor(const b of document.querySelectorAll('[data-h]')){const k=+b.dataset.h;b.onpointerdown=()=>machine.keys|=k;b.onpointerup=b.onpointerleave=b.onpointercancel=()=>machine.keys&=~k;b.style.touchAction='none';}")
-  .replace(', trojúhelníků ${card.tris}',''));
- console.log('host',host.length,'program',image.length,'bytes, html',fs.statSync(p('sx86-demo.html')).size);
+/* the template of a page is filled first, the libraries go in last: names such as HOST occur in their text too */
+const LIBS=['development/isa.js','emu/packed.js','emu/sx86-core.js','emu/m68k-core.js','emu/pokey.js','emu/sid.js','emu/opl2.js','emu/dma.js','emu/dcc.js','emu/video.js','emu/card.js','emu/bios.js','emu/machine.js'];
+const b64=a=>Buffer.from(a).toString('base64');
+function page(template,parts,edit=s=>s){let html=edit(read(template));for(const [name,value] of Object.entries(parts))html=html.replace(name,()=>value);return html.replace('/*LIBS*/',()=>LIBS.map(f=>read('../'+f)).join('\n;\n'));}
+const cardParts=p=>({HOST:b64(p.host),PROGRAM:b64(p.image),ROMDATA:b64(p.rom)});
+const controls=(title,buttons,keys,extra='')=>s=>s.replace('<title>SuperXT DREAM demo','<title>SuperXT DREAM '+title).replace(/<button data-k="1">.*Overlay<\/button>/,buttons).replace('const bit={Space:1,KeyM:2,KeyO:4};',()=>'const bit='+keys+';'+extra).replace(', trojúhelníků ${card.tris}','');
+function pages(){
+ const hold="\nfor(const b of document.querySelectorAll('[data-h]')){const k=+b.dataset.h;b.onpointerdown=()=>machine.keys|=k;b.onpointerup=b.onpointerleave=b.onpointercancel=()=>machine.keys&=~k;b.style.touchAction='none';}";
+ const chips=[[8,'OPL2'],[16,'POKEY 1'],[32,'POKEY 2'],[64,'SID 8580'],[128,'SID 6581']].map(([k,n])=>`<button data-k="${k}">${n}</button>`).join('');
+ return {'sx86-demo.html':page('page.html',cardParts(program())),
+  'sx86-race.html':page('page.html',cardParts(race()),controls('road','<button data-h="8">◀</button><button data-h="32">Plyn</button><button data-h="16">▶</button><button data-k="2">Mono</button>','{KeyM:2,ArrowLeft:8,ArrowRight:16,ArrowUp:32}',hold)),
+  'sx86-sound.html':page('page.html',cardParts(sound()),controls('sound',chips,'{Digit4:8,Digit5:16,Digit6:32,Digit7:64,Digit8:128}')),
+  'sx86-dos.html':page('dos-page.html',{DISK:b64(fs.readFileSync(p('../disks/freedos-720k.img')))})};
 }
-module.exports={program,race};
+if(require.main===module){
+ for(const [file,html] of Object.entries(pages())){fs.writeFileSync(p(file),html);console.log(file,html.length);}
+}
+module.exports={program,race,sound,pages};

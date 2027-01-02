@@ -1,0 +1,1838 @@
+<!DOCTYPE html>
+<html lang="cs"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>SuperXT DREAM sound</title>
+<style>body{margin:0;background:#0b0d12;color:#cfd6e4;font:14px/1.5 monospace;text-align:center}canvas{width:100%;max-width:1280px;image-rendering:pixelated;display:block;margin:0 auto;background:#000}button{font:inherit;background:#1c2230;color:#cfd6e4;border:1px solid #3a4458;border-radius:4px;padding:8px 12px;margin:4px}p{margin:6px 10px}</style></head><body>
+<canvas id="c" width="640" height="360"></canvas>
+<div><button id="s">Zvuk</button><button data-m="0">1 COMPAT</button><button data-m="1">2 STANDARD</button><button data-m="2">3 TURBO</button><button data-k="8">OPL2</button><button data-k="16">POKEY 1</button><button data-k="32">POKEY 2</button><button data-k="64">SID 8580</button><button data-k="128">SID 6581</button></div>
+<p id="i"></p>
+<script>
+/* SuperXT DREAM: binary codes of the own instructions, one table for assemblers, disassemblers and processors.
+ * No instruction has written operands: they work with fixed registers, set down for each unit in docs/ABI-ISA.md. GPL-3.0-only. */
+(function(root){'use strict';
+const table=(groups,code)=>{const t={};for(const [base,names] of groups)names.split(' ').forEach((n,i)=>{t[n]=code(base,i);});return Object.freeze(t);};
+/* SX86: 0Fh and this byte */
+const EXTENDED=table([
+ [0x00,'xmov xmovr xfill xzero xcmp xfind xswap xbswap xstrlen xcrc16'],
+ [0x10,'xmin xmax xclamp xabs xsign xsatadd xsatsub xmac xisqrt xmulq xdivq xlerp xrol32 xshl32 xshr32'],
+ [0x20,'xsin xcos xsincos xatan2 xdist2 xdist3 xdot2 xdot3 xcross3 xnorm3 xrot2 xrand'],
+ [0x30,'xwaitirq xwaitgpu xwaitdma xwaitdcc xwaitvbl xwaitmsg xsleep xyield xsignal xsubmit xcall'],
+ [0x50,'xdot4 xaddus4 xsubus4 xlerp4 xrelu4 xmanh xdotv xargmax']],(b,i)=>b+i);
+/* M68000-D: one word of the A line */
+const ALINE=table([
+ [0xa000,'d.matid d.matmul d.matrot d.matinv d.transform d.project d.clip d.cull d.light d.normal d.sortz d.skin d.morph d.instance'],
+ [0xa100,'d.copy d.fill d.swap16 d.swap32 d.planar d.chunky d.submit d.wait'],
+ [0xa200,'col.aabb2 col.aabb3 col.circle col.sphere col.ray2 col.ray3 col.segment col.tri col.mask col.batch col.grid'],
+ [0xa300,'d.fmul d.dot4 d.addus4 d.subus4 d.lerp4 d.relu4 d.manh d.dotv d.argmax']],(b,i)=>b+i);
+const api={EXTENDED,ALINE};if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.SX86ISA=api;
+})(typeof globalThis!=='undefined'?globalThis:this);
+
+;
+/* SuperXT DREAM: operations on four bytes in a register and on byte vectors, the same on SX86 and M68000-D. GPL-3.0-only. */
+(function(root){'use strict';
+const each=(a,b,f)=>(f(a&255,b&255)|f(a>>>8&255,b>>>8&255)<<8|f(a>>>16&255,b>>>16&255)<<16|f(a>>>24,b>>>24)<<24)>>>0;
+const s8=v=>v<<24>>24;
+const api={
+ dot4:(acc,a,b)=>(acc+s8(a)*s8(b)+s8(a>>>8)*s8(b>>>8)+s8(a>>>16)*s8(b>>>16)+s8(a>>>24)*s8(b>>>24))>>>0,
+ addus4:(a,b)=>each(a,b,(x,y)=>Math.min(255,x+y)),
+ subus4:(a,b)=>each(a,b,(x,y)=>Math.max(0,x-y)),
+ lerp4:(a,b,t)=>each(a,b,(x,y)=>x+((y-x)*(t&255)>>8)&255),
+ relu4:a=>each(a,0,x=>x&128?0:x),
+ manh:(ax,ay,bx,by)=>Math.abs((ax<<16>>16)-(bx<<16>>16))+Math.abs((ay<<16>>16)-(by<<16>>16))
+};
+if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.SX86Packed=api;
+})(typeof globalThis!=='undefined'?globalThis:this);
+
+;
+/* SuperXT DREAM: SX86 processor: 8086, the instructions of the 80186 and a door (0Fh) for its own ones. Real mode only. GPL-3.0-only.
+ * Memory: a Uint8Array of 1 MiB; addresses from `device` up go through bus.read8/write8. bus.in8/out8(port, v),
+ * bus.extended(cpu, code) returns true for a handled 0Fh instruction. Timing is a rough count, the specification has none.
+ * chip8086 behaves as the real 8086 where the 80186 differs (shift counts, IDIV of -128): for the tests against the chip. */
+(function(root){'use strict';
+const P=typeof module!=='undefined'&&module.exports?require('./packed.js'):root.SX86Packed;
+const CF=1,PF=4,AF=16,ZF=64,SF=128,TF=256,IF=512,DF=1024,OF=2048;
+const PARITY=new Uint8Array(256);for(let i=0;i<256;i++){let p=i;p^=p>>4;p^=p>>2;p^=p>>1;PARITY[i]=p&1?0:PF;}
+/* CPU clocks of n bytes in one direction: bursts of 16 words, the first word 3 bus clocks, every other 1; bus = clock/2 */
+const burst=n=>{const words=(n+1)>>1;return 2*(words+2*Math.ceil(words/16));};
+class SX86{
+ constructor(memory,bus={},{device=0xa0000,chip8086=false}={}){this.mem=memory;this.bus=bus;this.device=device;this.chip8086=chip8086;
+  this.r=new Uint16Array(8);this.rh=new Uint16Array(8);this.s=new Uint16Array(4);this.base=new Int32Array(4);this.reset();}
+ reset(){this.r.fill(0);this.rh.fill(0);this.o32=false;this.s.fill(0);this.base.fill(0);this.setSeg(1,0xffff);this.ip=0;this.flags=2;this.halted=false;this.cycles=0;this.over=-1;this.rep=0;this.irq=-1;this.hold=false;}
+ setSeg(i,v){this.s[i]=v;this.base[i]=(v&0xffff)<<4;}
+ /* ---- memory: segment base and 16-bit offset */
+ rb(b,o){const a=(b+(o&0xffff))&0xfffff;this.cycles+=4;return a<this.device?this.mem[a]:this.bus.read8(a)&255;}
+ wb(b,o,v){const a=(b+(o&0xffff))&0xfffff;this.cycles+=4;if(a<this.device)this.mem[a]=v;else this.bus.write8(a,v&255);}
+ rw(b,o){return this.rb(b,o)|this.rb(b,o+1)<<8;}
+ ww(b,o,v){this.wb(b,o,v&255);this.wb(b,o+1,v>>8&255);}
+ rd(w,b,o){return w?this.rw(b,o):this.rb(b,o);}
+ wr(w,b,o,v){if(w)this.ww(b,o,v);else this.wb(b,o,v&255);}
+ fetch(){const a=(this.base[1]+this.ip)&0xfffff;this.ip=(this.ip+1)&0xffff;return a<this.device?this.mem[a]:this.bus.read8(a)&255;}
+ fetch16(){const l=this.fetch();return l|this.fetch()<<8;}
+ fetchS(){return this.fetch()<<24>>24;}
+ push(v){const sp=(this.r[4]-2)&0xffff;this.r[4]=sp;this.ww(this.base[2],sp,v);}
+ pop(){const sp=this.r[4],v=this.rw(this.base[2],sp);this.r[4]=sp+2;return v;}
+ /* ---- registers: w 0 byte (al cl dl bl ah ch dh bh), 1 word */
+ get(w,i){return w?this.r[i]:i<4?this.r[i]&255:this.r[i-4]>>8;}
+ set(w,i,v){if(w)this.r[i]=v;else if(i<4)this.r[i]=this.r[i]&0xff00|v&255;else this.r[i-4]=this.r[i-4]&255|(v&255)<<8;}
+ /* ---- mod r/m: sets reg, and either rm (a register) or ea/seg */
+ modrm(){
+  const m=this.fetch(),mod=m>>6,rm=m&7,r=this.r;this.reg=m>>3&7;this.group=this.reg;
+  if(mod===3){this.mreg=rm;return;}
+  this.mreg=-1;let o,seg=3;
+  switch(rm){case 0:o=r[3]+r[6];break;case 1:o=r[3]+r[7];break;case 2:o=r[5]+r[6];seg=2;break;case 3:o=r[5]+r[7];seg=2;break;
+   case 4:o=r[6];break;case 5:o=r[7];break;case 6:if(mod===0)o=this.fetch16();else{o=r[5];seg=2;}break;default:o=r[3];}
+  if(mod===1)o+=this.fetchS();else if(mod===2)o+=this.fetch16();
+  this.ea=o&0xffff;this.seg=this.base[this.over<0?seg:this.over];this.cycles+=3;
+ }
+ load(w){return this.mreg>=0?this.get(w,this.mreg):this.rd(w,this.seg,this.ea);}
+ save(w,v){if(this.mreg>=0)this.set(w,this.mreg,v);else this.wr(w,this.seg,this.ea,v);}
+ /* ---- flags */
+ szp(w,v){this.flags=this.flags&~(ZF|SF|PF)|(v&(w?0xffff:255)?0:ZF)|(v&(w?0x8000:0x80)?SF:0)|PARITY[v&255];}
+ /* 0 add 1 or 2 adc 3 sbb 4 and 5 sub 6 xor 7 cmp */
+ alu(op,w,a,b){
+  const mask=w?0xffff:255,sign=w?0x8000:0x80;let v,f=this.flags&~(CF|AF|OF|ZF|SF|PF);
+  if(op===0||op===2){const t=a+b+(op===2?this.flags&CF:0);v=t&mask;f|=(t>mask?CF:0)|(~(a^b)&(a^v)&sign?OF:0)|((a^b^v)&AF);}
+  else if(op===3||op===5||op===7){const t=a-b-(op===3?this.flags&CF:0);v=t&mask;f|=(t<0?CF:0)|((a^b)&(a^v)&sign?OF:0)|((a^b^v)&AF);}
+  else v=op===1?a|b:op===4?a&b:a^b;
+  this.flags=f|(v?0:ZF)|(v&sign?SF:0)|PARITY[v&255];return v;
+ }
+ inc(w,v,d){const c=this.flags&CF;v=this.alu(d>0?0:5,w,v,1);this.flags=this.flags&~CF|c;return v;}
+ /* 0 rol 1 ror 2 rcl 3 rcr 4 shl 5 shr 6 setmo (undocumented) 7 sar */
+ shift(op,w,v,n){
+  if(!this.chip8086)n&=31;if(!n)return v;
+  const bits=w?16:8,mask=w?0xffff:255,top=bits-1;let c=this.flags&CF,o=0;this.cycles+=n;
+  for(let i=0;i<n;i++){const was=v;
+   switch(op){case 0:c=v>>top&1;v=(v<<1|c)&mask;break;case 1:c=v&1;v=v>>1|c<<top;break;
+    case 2:{const t=v>>top&1;v=(v<<1|c)&mask;c=t;break;}case 3:{const t=v&1;v=v>>1|c<<top;c=t;break;}
+    case 4:c=v>>top&1;v=v<<1&mask;break;case 5:c=v&1;v>>=1;break;case 7:c=v&1;v=v>>1|v&1<<top;break;default:v=mask;c=0;}
+   o=op===1||op===3||op===5||op===7?(v>>top^v>>(top-1))&1:v>>top^c;if(op===5)o=was>>top&1&(i===0?1:0);if(op===7||op===6)o=0;}
+  this.flags=this.flags&~(CF|OF)|c|(o?OF:0);if(op>=4){this.szp(w,v);this.flags&=~AF;}
+  return v;
+ }
+ interrupt(n){
+  this.push(this.flags);this.flags&=~(IF|TF);this.push(this.s[1]);this.push(this.ip);
+  this.ip=this.rw(0,n*4);this.setSeg(1,this.rw(0,n*4+2));this.halted=false;this.cycles+=20;
+ }
+ muldiv(g,w){
+  const v=this.load(w),r=this.r,bits=w?16:8,mod=w?0x10000:256,half=mod/2,s=x=>x>=half?x-mod:x;
+  if(g===4||g===5){const p=g===4?(w?r[0]:r[0]&255)*v:s(w?r[0]:r[0]&255)*s(v),low=p&(mod-1),high=Math.floor(p/mod)&(mod-1);
+   if(w){r[0]=low;r[2]=high;}else r[0]=high<<8|low;
+   const big=g===4?high!==0:high!==(low>=half?mod-1:0);this.flags=this.flags&~(CF|OF|ZF)|(big?CF|OF:0);this.cycles+=70;return;}
+  let n=w?r[2]*65536+r[0]:r[0],d=v;
+  if(g===7){n=w?n|0:n<<16>>16;d=s(d);}
+  const q=Math.trunc(n/d),rest=n-q*d;this.cycles+=80;
+  if(!d||(g===6?q>=mod:q>=half||q<(this.chip8086?1-half:-half))){this.interrupt(0);return;}
+  /* the 8086 turns the quotient of IDIV behind a REP prefix */
+  const out=g===7&&this.rep&&this.chip8086?-q:q;if(w){r[0]=out;r[2]=rest;}else r[0]=(rest&255)<<8|out&255;
+ }
+ string(op){
+  const w=op&1,step=(this.flags&DF?-1:1)*(w+1),r=this.r,src=this.base[this.over<0?3:this.over],es=this.base[0],kind=op&0xfe;
+  if(this.rep&&!r[1])return;
+  if(this.rep&&(kind===0xa4||kind===0xaa)){const n=r[1]*(w+1),t=this.cycles;this.strings(w,kind,step,src,es);this.cycles=t+burst(n)*(kind===0xa4?2:1);return;}
+  this.strings(w,kind,step,src,es);
+ }
+ strings(w,kind,step,src,es){
+  const r=this.r;
+  do{
+   switch(kind){
+    case 0xa4:this.wr(w,es,r[7],this.rd(w,src,r[6]));r[6]+=step;r[7]+=step;break;
+    case 0xa6:{const a=this.rd(w,src,r[6]);this.alu(7,w,a,this.rd(w,es,r[7]));r[6]+=step;r[7]+=step;break;}
+    case 0xaa:this.wr(w,es,r[7],w?r[0]:r[0]&255);r[7]+=step;break;
+    case 0xac:this.set(w,0,this.rd(w,src,r[6]));r[6]+=step;break;
+    case 0xae:this.alu(7,w,w?r[0]:r[0]&255,this.rd(w,es,r[7]));r[7]+=step;break;
+    case 0x6c:this.wr(w,es,r[7],this.input(w,r[2]));r[7]+=step;break;
+    default:this.output(w,r[2],this.rd(w,src,r[6]));r[6]+=step;
+   }
+   if(!this.rep)return;r[1]--;
+   if((kind===0xa6||kind===0xae)&&!!(this.flags&ZF)!==(this.rep===0xf3))return;
+  }while(r[1]);
+ }
+ input(w,port){const a=this.bus.in8?this.bus.in8(port)&255:255;return w?a|(this.bus.in8?this.bus.in8(port+1&0xffff)&255:255)<<8:a;}
+ output(w,port,v){if(!this.bus.out8)return;this.bus.out8(port,v&255);if(w)this.bus.out8(port+1&0xffff,v>>8);}
+ condition(c){const f=this.flags;let v;
+  switch(c>>1){case 0:v=f&OF;break;case 1:v=f&CF;break;case 2:v=f&ZF;break;case 3:v=f&(CF|ZF);break;case 4:v=f&SF;break;case 5:v=f&PF;break;
+   case 6:v=!(f&SF)!==!(f&OF);break;default:v=f&ZF||!(f&SF)!==!(f&OF);}
+  return c&1?!v:!!v;}
+ jumpShort(take){const d=this.fetchS();if(take){this.ip=(this.ip+d)&0xffff;this.cycles+=8;}}
+ setFlags(v){this.flags=v&0x0fd5|2;}
+ step(){
+  if(this.irq>=0&&this.flags&IF&&!this.hold){const n=this.irq;this.irq=-1;this.interrupt(n);return;}
+  this.hold=false;if(this.halted){this.cycles+=4;return;}
+  const trap=this.flags&TF;this.over=-1;this.rep=0;this.o32=false;
+  let op=this.fetch();
+  for(;;){if((op&0xe7)===0x26)this.over=op>>3&3;else if(op===0xf2||op===0xf3)this.rep=op;else if(op===0x66)this.o32=true;else if(op!==0xf0&&op!==0xf1)break;this.cycles+=2;op=this.fetch();}
+  this.execute(op);
+  if(trap&&!this.hold)this.interrupt(1);
+ }
+ execute(op){
+  const r=this.r;this.cycles+=2;
+  if(this.o32)return this.execute32(op);
+  if(op===0x0f)return this.two(this.fetch());
+  if(op<0x40){
+   const low=op&7,g=op>>3;
+   if(low<6){const w=op&1;let v;
+    if(low<2){this.modrm();v=this.alu(g,w,this.load(w),this.get(w,this.reg));if(g!==7)this.save(w,v);}
+    else if(low<4){this.modrm();v=this.alu(g,w,this.get(w,this.reg),this.load(w));if(g!==7)this.set(w,this.reg,v);}
+    else{v=this.alu(g,w,this.get(w,0),w?this.fetch16():this.fetch());if(g!==7)this.set(w,0,v);}
+    return;}
+   if(op<0x20){if(low===6)this.push(this.s[g]);else{this.setSeg(g,this.pop());this.hold=true;}return;}
+   return this.decimal(op);
+  }
+  if(op<0x60){const i=op&7;
+   if(op<0x48)r[i]=this.inc(1,r[i],1);else if(op<0x50)r[i]=this.inc(1,r[i],-1);
+   else if(op<0x58){if(i===4){r[4]-=2;this.ww(this.base[2],r[4],r[4]);}else this.push(r[i]);}
+   else{const v=this.pop();r[i]=v;}
+   return;}
+  if(op>=0x70&&op<0x80)return this.jumpShort(this.condition(op&15));
+  if(op>=0xb0&&op<0xc0){const w=op>>3&1;this.set(w,op&7,w?this.fetch16():this.fetch());return;}
+  if(op>=0x90&&op<0x98){const i=op&7,v=r[0];r[0]=r[i];r[i]=v;return;}
+  if(op>=0xd8&&op<0xe0){this.modrm();if(this.mreg<0)this.load(1);return;} /* ESC: the coprocessor is not here yet */
+  const w=op&1;
+  switch(op){
+   case 0x60:{const sp=r[4];for(let i=0;i<8;i++)this.push(i===4?sp:r[i]);return;}
+   case 0x61:for(let i=7;i>=0;i--){const v=this.pop();if(i!==4)r[i]=v;}return;
+   case 0x62:{this.modrm();const s=x=>x<<16>>16,v=s(r[this.reg]);if(v<s(this.rw(this.seg,this.ea))||v>s(this.rw(this.seg,this.ea+2)))this.interrupt(5);return;}
+   case 0x68:return this.push(this.fetch16());
+   case 0x6a:return this.push(this.fetchS()&0xffff);
+   case 0x69:case 0x6b:{this.modrm();const a=this.load(1)<<16>>16,b=op===0x69?this.fetch16()<<16>>16:this.fetchS(),p=a*b;r[this.reg]=p;this.flags=this.flags&~(CF|OF)|(p<-32768||p>32767?CF|OF:0);this.cycles+=20;return;}
+   case 0x6c:case 0x6d:case 0x6e:case 0x6f:return this.string(op);
+   case 0x80:case 0x81:case 0x82:case 0x83:{this.modrm();const g=this.group,a=this.load(w),b=op===0x81?this.fetch16():op===0x83?this.fetchS()&0xffff:this.fetch(),v=this.alu(g,w,a,b);if(g!==7)this.save(w,v);return;}
+   case 0x84:case 0x85:this.modrm();this.alu(4,w,this.load(w),this.get(w,this.reg));return;
+   case 0x86:case 0x87:{this.modrm();const a=this.load(w),b=this.get(w,this.reg);this.save(w,b);this.set(w,this.reg,a);return;}
+   case 0x88:case 0x89:this.modrm();this.save(w,this.get(w,this.reg));return;
+   case 0x8a:case 0x8b:this.modrm();this.set(w,this.reg,this.load(w));return;
+   case 0x8c:this.modrm();this.save(1,this.s[this.reg&3]);return;
+   case 0x8d:this.modrm();r[this.reg]=this.ea;return;
+   case 0x8e:this.modrm();this.setSeg(this.reg&3,this.load(1));this.hold=true;return;
+   case 0x8f:{const v=this.pop();this.modrm();this.save(1,v);return;}
+   case 0x98:r[0]=r[0]<<24>>24;return;
+   case 0x99:r[2]=r[0]&0x8000?0xffff:0;return;
+   case 0x9a:case 0xea:{const ip=this.fetch16(),cs=this.fetch16();if(op===0x9a){this.push(this.s[1]);this.push(this.ip);}this.ip=ip;this.setSeg(1,cs);return;}
+   case 0x9b:return;
+   case 0x9c:return this.push(this.chip8086?this.flags|0xf002:this.flags);
+   case 0x9d:return this.setFlags(this.pop());
+   case 0x9e:this.flags=this.flags&~0xd5|r[0]>>8&0xd5;return;
+   case 0x9f:r[0]=r[0]&255|(this.flags&0xd5|2)<<8;return;
+   case 0xa0:case 0xa1:{const o=this.fetch16();this.set(w,0,this.rd(w,this.base[this.over<0?3:this.over],o));return;}
+   case 0xa2:case 0xa3:{const o=this.fetch16();this.wr(w,this.base[this.over<0?3:this.over],o,this.get(w,0));return;}
+   case 0xa4:case 0xa5:case 0xa6:case 0xa7:case 0xaa:case 0xab:case 0xac:case 0xad:case 0xae:case 0xaf:return this.string(op);
+   case 0xa8:case 0xa9:this.alu(4,w,this.get(w,0),w?this.fetch16():this.fetch());return;
+   case 0xc0:case 0xc1:{this.modrm();const v=this.load(w);this.save(w,this.shift(this.group,w,v,this.fetch()));return;}
+   case 0xc2:case 0xc3:{const n=op===0xc2?this.fetch16():0;this.ip=this.pop();r[4]+=n;return;}
+   case 0xc4:case 0xc5:this.modrm();r[this.reg]=this.rw(this.seg,this.ea);this.setSeg(op===0xc4?0:3,this.rw(this.seg,this.ea+2));return;
+   case 0xc6:case 0xc7:this.modrm();this.save(w,w?this.fetch16():this.fetch());return;
+   case 0xc8:{const size=this.fetch16(),level=this.fetch()&31;this.push(r[5]);const frame=r[4];
+    if(level){for(let i=1;i<level;i++){r[5]-=2;this.push(this.rw(this.base[2],r[5]));}this.push(frame);}r[5]=frame;r[4]-=size;return;}
+   case 0xc9:r[4]=r[5];r[5]=this.pop();return;
+   case 0xca:case 0xcb:{const n=op===0xca?this.fetch16():0;this.ip=this.pop();this.setSeg(1,this.pop());r[4]+=n;return;}
+   case 0xcc:return this.interrupt(3);
+   case 0xcd:return this.interrupt(this.fetch());
+   case 0xce:if(this.flags&OF)this.interrupt(4);return;
+   case 0xcf:this.ip=this.pop();this.setSeg(1,this.pop());this.setFlags(this.pop());return;
+   case 0xd0:case 0xd1:case 0xd2:case 0xd3:this.modrm();this.save(w,this.shift(this.group,w,this.load(w),op<0xd2?1:r[1]&255));return;
+   case 0xd4:{const b=this.fetch();if(!b){this.szp(0,0);return this.interrupt(0);}const al=r[0]&255;r[0]=(al/b|0)<<8|al%b;this.szp(0,r[0]);return;}
+   case 0xd5:{const b=this.fetch(),v=((r[0]>>8)*b+(r[0]&255))&255;r[0]=v;this.szp(0,v);return;}
+   case 0xd6:this.set(0,0,this.flags&CF?255:0);return;
+   case 0xd7:this.set(0,0,this.rb(this.base[this.over<0?3:this.over],r[3]+(r[0]&255)));return;
+   case 0xe0:case 0xe1:case 0xe2:{r[1]--;return this.jumpShort(r[1]!==0&&(op===0xe2||!!(this.flags&ZF)===(op===0xe1)));}
+   case 0xe3:return this.jumpShort(r[1]===0);
+   case 0xe4:case 0xe5:this.set(w,0,this.input(w,this.fetch()));return;
+   case 0xe6:case 0xe7:this.output(w,this.fetch(),r[0]);return;
+   case 0xec:case 0xed:this.set(w,0,this.input(w,r[2]));return;
+   case 0xee:case 0xef:this.output(w,r[2],r[0]);return;
+   case 0xe8:{const d=this.fetch16();this.push(this.ip);this.ip=(this.ip+d)&0xffff;return;}
+   case 0xe9:{const d=this.fetch16();this.ip=(this.ip+d)&0xffff;return;}
+   case 0xeb:return this.jumpShort(true);
+   case 0xf4:this.halted=true;return;
+   case 0xf5:this.flags^=CF;return;
+   case 0xf8:case 0xf9:this.flags=this.flags&~CF|(op&1);return;
+   case 0xfa:this.flags&=~IF;return;
+   case 0xfb:this.flags|=IF;this.hold=true;return;
+   case 0xfc:this.flags&=~DF;return;
+   case 0xfd:this.flags|=DF;return;
+   case 0xf6:case 0xf7:{this.modrm();const g=this.group;
+    if(g<2)this.alu(4,w,this.load(w),w?this.fetch16():this.fetch());
+    else if(g===2)this.save(w,~this.load(w)&(w?0xffff:255));
+    else if(g===3)this.save(w,this.alu(5,w,0,this.load(w)));
+    else this.muldiv(g,w);return;}
+   case 0xfe:case 0xff:{this.modrm();const g=this.group;
+    if(g<2)return this.save(w,this.inc(w,this.load(w),g?-1:1));
+    if(!w)return this.interrupt(6);
+    if(g===2||g===4){const v=this.load(1);if(g===2)this.push(this.ip);this.ip=v;return;}
+    if(g===3||g===5){const ip=this.rw(this.seg,this.ea),cs=this.rw(this.seg,this.ea+2);if(g===3){this.push(this.s[1]);this.push(this.ip);}this.ip=ip;this.setSeg(1,cs);return;}
+    if(this.mreg===4){r[4]-=2;this.ww(this.base[2],r[4],r[4]);return;}
+    return this.push(this.load(1));}
+   default:return this.interrupt(6);
+  }
+ }
+ /* ---- 32 bits behind the prefix 66h: EAX..EDI are rh (high) and r (low); addresses stay 16-bit */
+ g32(i){return (this.rh[i]*65536+this.r[i])>>>0;}
+ s32r(i,v){this.r[i]=v;this.rh[i]=v>>>16;}
+ rd32(){return this.mreg>=0?this.g32(this.mreg):(this.rw(this.seg,this.ea)+this.rw(this.seg,this.ea+2)*65536)>>>0;}
+ wr32(v){if(this.mreg>=0)this.s32r(this.mreg,v);else{this.ww(this.seg,this.ea,v&0xffff);this.ww(this.seg,this.ea+2,v>>>16);}}
+ fetch32(){const l=this.fetch16();return (l+this.fetch16()*65536)>>>0;}
+ push32(v){this.push(v>>>16);this.push(v&0xffff);}
+ pop32(){const l=this.pop();return (l+this.pop()*65536)>>>0;}
+ alu32(op,a,b){
+  let v,f=this.flags&~(CF|AF|OF|ZF|SF|PF);
+  if(op===0||op===2){const t=a+b+(op===2?this.flags&CF:0);v=t>>>0;f|=(t>0xffffffff?CF:0)|((~(a^b)&(a^v))<0?OF:0)|((a^b^v)&AF);}
+  else if(op===3||op===5||op===7){const t=a-b-(op===3?this.flags&CF:0);v=t>>>0;f|=(t<0?CF:0)|(((a^b)&(a^v))<0?OF:0)|((a^b^v)&AF);}
+  else v=(op===1?a|b:op===4?a&b:a^b)>>>0;
+  this.flags=f|(v?0:ZF)|(v>>>31?SF:0)|PARITY[v&255];return v;
+ }
+ inc32(v,d){const c=this.flags&CF;v=this.alu32(d>0?0:5,v,1);this.flags=this.flags&~CF|c;return v;}
+ shift32(op,v,n){
+  n&=31;if(!n)return v;let c=this.flags&CF,o=0;this.cycles+=2;
+  for(let i=0;i<n;i++){
+   switch(op){case 0:c=v>>>31;v=(v<<1|c)>>>0;break;case 1:c=v&1;v=(v>>>1|c<<31)>>>0;break;case 2:{const t=v>>>31;v=(v<<1|c)>>>0;c=t;break;}case 3:{const t=v&1;v=(v>>>1|c<<31)>>>0;c=t;break;}
+    case 5:c=v&1;v>>>=1;break;case 7:c=v&1;v=(v>>1)>>>0;break;default:c=v>>>31;v=v<<1>>>0;}}
+  o=op===1||op===3?(v>>>31^v>>>30)&1:op===5?(v>>>30)&1:op===7?0:v>>>31^c;
+  this.flags=this.flags&~(CF|OF)|c|(o?OF:0);if(op>=4)this.flags=this.flags&~(ZF|SF|PF|AF)|(v?0:ZF)|(v>>>31?SF:0)|PARITY[v&255];
+  return v;
+ }
+ muldiv32(g){
+  const v=this.rd32();
+  if(g===4||g===5){let a=this.g32(0),b=v,al=a&0xffff,bl=b&0xffff,ah=g===5?a>>16:a>>>16,bh=g===5?b>>16:b>>>16;
+   const hi=(ah*bh+Math.floor((Math.floor(al*bl/65536)+ah*bl+al*bh)/65536))>>>0,lo=Math.imul(a,b)>>>0;this.s32r(0,lo);this.s32r(2,hi);
+   const big=g===4?hi!==0:hi!==(lo>>>31?0xffffffff:0);this.flags=this.flags&~(CF|OF)|(big?CF|OF:0);this.cycles+=40;return;}
+  this.cycles+=80;if(!v){this.interrupt(0);return;}
+  let n=(BigInt(this.g32(2))<<32n)|BigInt(this.g32(0)),d=BigInt(v);if(g===7){n=BigInt.asIntN(64,n);d=BigInt.asIntN(32,d);}
+  const q=n/d;if(g===6?q>0xffffffffn:q>0x7fffffffn||q<-0x80000000n){this.interrupt(0);return;}
+  this.s32r(0,Number(BigInt.asUintN(32,q)));this.s32r(2,Number(BigInt.asUintN(32,n%d)));
+ }
+ imul(a,b){ /* two operands: the low part, CF and OF when it does not fit */
+  if(this.o32){const p=(a|0)*(b|0);this.flags=this.flags&~(CF|OF)|(p<-2147483648||p>2147483647?CF|OF:0);return Math.imul(a,b)>>>0;}
+  const p=(a<<16>>16)*(b<<16>>16);this.flags=this.flags&~(CF|OF)|(p<-32768||p>32767?CF|OF:0);return p&0xffff;
+ }
+ execute32(op){
+  const r=this.r;
+  if(op<0x40&&(op&7)<6&&op&1){const g=op>>3,low=op&7;let v;
+   if(low===1){this.modrm();v=this.alu32(g,this.rd32(),this.g32(this.reg));if(g!==7)this.wr32(v);}
+   else if(low===3){this.modrm();v=this.alu32(g,this.g32(this.reg),this.rd32());if(g!==7)this.s32r(this.reg,v);}
+   else{v=this.alu32(g,this.g32(0),this.fetch32());if(g!==7)this.s32r(0,v);}
+   return;}
+  if(op>=0x40&&op<0x60){const i=op&7;if(op<0x50)this.s32r(i,this.inc32(this.g32(i),op<0x48?1:-1));else if(op<0x58)this.push32(this.g32(i));else this.s32r(i,this.pop32());return;}
+  if(op>=0xb8&&op<0xc0)return this.s32r(op&7,this.fetch32());
+  if(op>=0x90&&op<0x98){const i=op&7,v=this.g32(0);this.s32r(0,this.g32(i));this.s32r(i,v);return;}
+  switch(op){
+   case 0x0f:return this.two(this.fetch());
+   case 0x60:{const sp=r[4];for(let i=0;i<8;i++)this.push32(i===4?sp:this.g32(i));return;}
+   case 0x61:for(let i=7;i>=0;i--){const v=this.pop32();if(i!==4)this.s32r(i,v);}return;
+   case 0x68:return this.push32(this.fetch32());
+   case 0x6a:return this.push32(this.fetchS()>>>0);
+   case 0x69:case 0x6b:{this.modrm();const a=this.rd32(),b=op===0x69?this.fetch32():this.fetchS()>>>0;return this.s32r(this.reg,this.imul(a,b));}
+   case 0x81:case 0x83:{this.modrm();const g=this.group,a=this.rd32(),b=op===0x81?this.fetch32():this.fetchS()>>>0,v=this.alu32(g,a,b);if(g!==7)this.wr32(v);return;}
+   case 0x85:this.modrm();this.alu32(4,this.rd32(),this.g32(this.reg));return;
+   case 0x87:{this.modrm();const a=this.rd32(),b=this.g32(this.reg);this.wr32(b);this.s32r(this.reg,a);return;}
+   case 0x89:this.modrm();return this.wr32(this.g32(this.reg));
+   case 0x8b:this.modrm();return this.s32r(this.reg,this.rd32());
+   case 0x8f:{const v=this.pop32();this.modrm();return this.wr32(v);}
+   case 0x98:return this.s32r(0,(r[0]<<16>>16)>>>0);
+   case 0x99:return this.s32r(2,this.rh[0]&0x8000?0xffffffff:0);
+   case 0x9c:return this.push32(this.flags);
+   case 0x9d:return this.setFlags(this.pop32());
+   case 0xa1:{const o=this.fetch16();this.mreg=-1;this.seg=this.base[this.over<0?3:this.over];this.ea=o;return this.s32r(0,this.rd32());}
+   case 0xa3:{const o=this.fetch16();this.mreg=-1;this.seg=this.base[this.over<0?3:this.over];this.ea=o;return this.wr32(this.g32(0));}
+   case 0xa5:case 0xa7:case 0xab:case 0xad:case 0xaf:return this.string32(op);
+   case 0xa9:this.alu32(4,this.g32(0),this.fetch32());return;
+   case 0xc1:case 0xd1:case 0xd3:{this.modrm();const v=this.rd32(),n=op===0xc1?this.fetch():op===0xd1?1:r[1]&255;return this.wr32(this.shift32(this.group,v,n));}
+   case 0xc7:this.modrm();return this.wr32(this.fetch32());
+   case 0xf7:{this.modrm();const g=this.group;if(g<2)this.alu32(4,this.rd32(),this.fetch32());else if(g===2)this.wr32(~this.rd32()>>>0);else if(g===3)this.wr32(this.alu32(5,0,this.rd32()));else this.muldiv32(g);return;}
+   case 0xff:{this.modrm();const g=this.group;if(g<2)return this.wr32(this.inc32(this.rd32(),g?-1:1));if(g===6)return this.push32(this.rd32());return this.interrupt(6);}
+   default:return this.interrupt(6);
+  }
+ }
+ string32(op){
+  const step=this.flags&DF?-4:4,r=this.r,src=this.base[this.over<0?3:this.over],es=this.base[0],get=(b,o)=>(this.rw(b,o)+this.rw(b,o+2)*65536)>>>0,put=(b,o,v)=>{this.ww(b,o,v&0xffff);this.ww(b,o+2,v>>>16);};
+  if(this.rep&&!r[1])return;
+  const t=this.cycles,n=r[1]*4,fast=this.rep&&(op===0xa5||op===0xab);
+  do{
+   if(op===0xa5){put(es,r[7],get(src,r[6]));r[6]+=step;r[7]+=step;}
+   else if(op===0xab){put(es,r[7],this.g32(0));r[7]+=step;}
+   else if(op===0xad){this.s32r(0,get(src,r[6]));r[6]+=step;}
+   else if(op===0xa7){const a=get(src,r[6]);this.alu32(7,a,get(es,r[7]));r[6]+=step;r[7]+=step;}
+   else{this.alu32(7,this.g32(0),get(es,r[7]));r[7]+=step;}
+   if(!this.rep)return;r[1]--;
+   if((op===0xa7||op===0xaf)&&!!(this.flags&ZF)!==(this.rep===0xf3))return;
+  }while(r[1]);
+  if(fast)this.cycles=t+burst(n)*(op===0xa5?2:1);
+ }
+ /* ---- 0Fh: the instructions of the 80386 that are here, then the own ones */
+ two(code){
+  const o32=this.o32,get=()=>o32?this.rd32():this.load(1),put=v=>o32?this.wr32(v):this.save(1,v),reg=()=>o32?this.g32(this.reg):this.r[this.reg],set=v=>{if(o32)this.s32r(this.reg,v);else this.r[this.reg]=v;},bits=o32?32:16;
+  if(code>=0x80&&code<0x90){const d=o32?this.fetch32():this.fetch16();if(this.condition(code&15))this.ip=(this.ip+d)&0xffff;return;}
+  switch(code){
+   /* block instructions: DS:SI to ES:DI, CX bytes (AL for xfill), forward; xmovr may overlap either way */
+   case 0x00:case 0x01:case 0x02:case 0x03:{const src=this.base[this.over<0?3:this.over],es=this.base[0],n=this.r[1],si=this.r[6],di=this.r[7],t=this.cycles;
+    const back=code===1&&((es+di-src-si)&0xfffff)<n;
+    for(let k=0;k<n;k++){const i=back?n-1-k:k;this.wb(es,di+i,code<2?this.rb(src,si+i):code===2?this.r[0]&255:0);}
+    if(code<2)this.r[6]+=n;this.r[7]+=n;this.r[1]=0;this.cycles=t+burst(n)*(code<2?2:1);return;}
+   case 0xa3:case 0xab:case 0xb3:case 0xbb:{this.modrm();this.bit(code===0xa3?0:code===0xab?1:code===0xb3?2:3,reg()|0,bits,true);return;}
+   case 0xba:{this.modrm();const g=this.group,n=this.fetch();if(g<4)return this.interrupt(6);this.bit(g-4,n&(bits-1),bits,false);return;}
+   case 0xa4:case 0xa5:case 0xac:case 0xad:{this.modrm();const n=(code&1?this.r[1]&255:this.fetch())&31;let d=get(),s=reg(),c=0;if(!n)return;
+    const left=code<0xa8,top=bits-1;for(let i=0;i<n;i++){if(left){c=d>>>top&1;d=(d<<1|s>>>top&1);s=s<<1;}else{c=d&1;d=d>>>1|(s&1)<<top;s=s>>>1;}if(!o32){d&=0xffff;s&=0xffff;}}
+    d>>>=0;put(d);this.flags=this.flags&~(CF|ZF|SF|PF)|c|(d?0:ZF)|(d>>>top&1?SF:0)|PARITY[d&255];return;}
+   case 0xaf:this.modrm();set(this.imul(reg(),get()));return;
+   case 0xb6:case 0xbe:{this.modrm();const v=this.load(0);set(code===0xb6?v:((v<<24>>24)>>>0)&(o32?0xffffffff:0xffff));return;}
+   case 0xb7:case 0xbf:{this.modrm();const v=this.load(1);set(code===0xb7?v:(v<<16>>16)>>>0);return;}
+   case 0xbc:case 0xbd:{this.modrm();const v=get()>>>0;this.flags=this.flags&~ZF|(v?0:ZF);if(v)set(code===0xbc?31-Math.clz32(v&-v):31-Math.clz32(v));return;}
+   case 0x50:this.s32r(2,P.dot4(this.g32(2),this.g32(0),this.g32(3)));return;                 /* EDX += EAX . EBX */
+   case 0x51:this.s32r(0,P.addus4(this.g32(0),this.g32(3)));return;
+   case 0x52:this.s32r(0,P.subus4(this.g32(0),this.g32(3)));return;
+   case 0x53:this.s32r(0,P.lerp4(this.g32(0),this.g32(3),this.r[1]));return;                  /* EAX to EBX by CL */
+   case 0x54:this.s32r(0,P.relu4(this.g32(0)));return;
+   case 0x55:this.r[0]=P.manh(this.r[0],this.r[2],this.r[3],this.r[1]);return;                 /* AX = |AX-BX| + |DX-CX| */
+   case 0x56:{const src=this.base[this.over<0?3:this.over];let acc=this.g32(2)|0;            /* EDX += DS:SI . ES:DI, CX bytes */
+    for(;this.r[1];this.r[1]--){acc=acc+(this.rb(src,this.r[6])<<24>>24)*(this.rb(this.base[0],this.r[7])<<24>>24)|0;this.r[6]++;this.r[7]++;}this.s32r(2,acc>>>0);return;}
+   case 0x57:{const src=this.base[this.over<0?3:this.over];let best=-129,at=0;                 /* AX = index of the largest of CX signed bytes at DS:SI, DX its value */
+    for(let i=0;i<this.r[1];i++){const v=this.rb(src,this.r[6]+i)<<24>>24;if(v>best){best=v;at=i;}}this.r[0]=at;this.r[2]=best;return;}
+   default:if(!(this.bus.extended&&this.bus.extended(this,code)))this.interrupt(6);
+  }
+ }
+ /* 0 bt 1 bts 2 btr 3 btc; a bit number in a register reaches outside the operand in memory */
+ bit(kind,n,bits,far){
+  let v,ea=this.ea;const mem=this.mreg<0;
+  if(mem&&far)ea=(ea+(Math.floor(n/bits)*(bits>>3)))&0xffff;
+  n&=bits-1;this.ea=ea;v=bits===32?this.rd32():this.load(1);
+  this.flags=this.flags&~CF|(v>>>n&1);if(!kind)return;
+  v=(kind===1?v|1<<n:kind===2?v&~(1<<n):v^1<<n)>>>0;if(bits===32)this.wr32(v);else this.save(1,v&0xffff);
+ }
+ decimal(op){
+  let al=this.r[0]&255,ah=this.r[0]>>8,f=this.flags;const cf=f&CF,af=f&AF;
+  if(op===0x27||op===0x2f){const d=op===0x27?1:-1,old=al;let c=0,a=0;
+   if((old&15)>9||af){al=(al+6*d)&255;a=AF;}
+   if(old>(af?0x9f:0x99)||cf){al=(al+0x60*d)&255;c=CF;}
+   this.flags=f&~(CF|AF)|c|a;this.szp(0,al);}
+  else{const d=op===0x37?1:-1;
+   if((al&15)>9||af){al=al+6*d&255;ah=ah+d&255;f|=CF|AF;}else f&=~(CF|AF);
+   al&=15;this.flags=f;}
+  this.r[0]=ah<<8|al;
+ }
+}
+const api={SX86,flags:{CF,PF,AF,ZF,SF,TF,IF,DF,OF}};if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.SX86CPU=api;
+})(typeof globalThis!=='undefined'?globalThis:this);
+
+;
+/* SuperXT DREAM: copy of optional/m68k/M68K-Core.js (commit 5731efd), kept inside sx86. */
+/* MD.js Ultra: Motorola 68000 core shared by 68000 machines. Original code, GPL-3.0-only.
+ * Two-word prefetch, bus access order and T-states follow the real chip; address errors build the full 14-byte frame.
+ * bus: read8(a,fc) read16(a,fc) write8(a,v,fc) write16(a,v,fc), addresses are 24-bit. Optional: resetLine(), ack(level), aline(op) returns true for a handled M68000-D instruction.
+ */
+(function(root){'use strict';
+const C=1,V=2,Z=4,N=8,X=16;
+class AddressError{constructor(){this.address=0;this.read=true;this.fc=0;this.program=false;}}
+const ADDRESS=new AddressError(),TRAPPED={trapped:true};
+class M68000{
+ constructor(bus){
+  this.bus=bus;this.d=new Int32Array(8);this.a=new Int32Array(8);this.usp=0;this.ssp=0;
+  this.s=true;this.t=false;this.mask=7;this.ccr=0;this.pc=0;this.ir=0;this.irc=0;this.op=0;
+  this.cycles=0;this.stopped=false;this.halted=false;this.irq=0;this.nmiSeen=false;this.ea=0;this.fault=false;
+ }
+ get sr(){return (this.t?0x8000:0)|(this.s?0x2000:0)|this.mask<<8|this.ccr;}
+ set sr(v){this.setS(!!(v&0x2000));this.t=!!(v&0x8000);this.mask=v>>8&7;this.ccr=v&31;}
+ setS(on){if(on===this.s)return;if(this.s){this.ssp=this.a[7];this.a[7]=this.usp;}else{this.usp=this.a[7];this.a[7]=this.ssp;}this.s=on;}
+ // --- bus
+ fcData(){return this.s?5:1;}
+ bad(a,read,fc){ADDRESS.address=a|0;ADDRESS.read=read;ADDRESS.fc=fc;throw ADDRESS;}
+ r8(a){this.cycles+=4;return this.bus.read8(a&0xffffff,this.s?5:1)&255;}
+ r16(a){if(a&1)this.bad(a,true,this.s?5:1);this.cycles+=4;return this.bus.read16(a&0xfffffe,this.s?5:1)&0xffff;}
+ r32(a){const h=this.r16(a);return h<<16|this.r16(a+2);}
+ w8(a,v){this.cycles+=4;this.bus.write8(a&0xffffff,v&255,this.s?5:1);}
+ w16(a,v){if(a&1)this.bad(a,false,this.s?5:1);this.cycles+=4;this.bus.write16(a&0xfffffe,v&0xffff,this.s?5:1);}
+ w32(a,v){this.w16(a,v>>>16);this.w16(a+2,v);}
+ w32low(a,v){if(a&1)this.bad(a+2,false,this.s?5:1);this.w16(a+2,v);this.w16(a,v>>>16);} // low word first
+ fetch(a){if(a&1)this.bad(a,true,this.s?6:2);this.cycles+=4;return this.bus.read16(a&0xfffffe,this.s?6:2)&0xffff;}
+ // ir = word at pc, irc = word at pc+2
+ ext(){const v=this.irc;this.pc=this.pc+2|0;this.irc=this.fetch(this.pc+2);return v;}
+ ext32(){const h=this.ext();return h<<16|this.ext();}
+ next(){this.ir=this.irc;this.pc=this.pc+2|0;this.irc=this.fetch(this.pc+2);}
+ jump(a,idle=0){
+  if(a&1){this.pc=a-4|0;this.flow=true;this.bad(a,true,this.s?6:2);} // the frame holds target-4
+  this.pc=a|0;this.ir=this.fetch(a);this.cycles+=idle;this.irc=this.fetch(a+2);}
+ push16(v){this.a[7]-=2;this.w16(this.a[7],v);}
+ push32(v){this.a[7]-=4;this.w32low(this.a[7],v);}
+ // --- exceptions
+ vector(n){const a=this.r32(n*4);this.jump(a,2);}
+ exception(n,pc=this.pc,idle=4){
+  const sr=this.sr;this.cycles+=idle;this.setS(true);this.t=false;this.a[7]-=6;const sp=this.a[7];
+  this.w16(sp+4,pc);this.w16(sp,sr);this.w16(sp+2,pc>>>16);this.vector(n);
+ }
+ addressError(e,vector=3){
+  const {address,read,fc}=e,sr=this.sr,op=this.op;this.fault=true;this.cycles+=4;this.setS(true);this.t=false;
+  this.a[7]-=14;const sp=this.a[7],pc=this.pc;
+  this.w16(sp+12,pc);this.w16(sp+8,sr);this.w16(sp+10,pc>>>16);this.w16(sp+6,op);this.w16(sp+4,address);
+  this.w16(sp,(op&0xffe0)|(read?16:0)|(this.flow?8:0)|fc);this.w16(sp+2,address>>>16);this.vector(vector);this.fault=false;
+ }
+ busError(address,read,fc){ADDRESS.address=address;ADDRESS.read=read;ADDRESS.fc=fc;ADDRESS.bus=true;throw ADDRESS;}
+ trap(n,pc,idle){this.exception(n,pc,idle);throw TRAPPED;}
+ illegal(n=4){this.trap(n,this.pc);}
+ privileged(){if(!this.s)this.trap(8,this.pc);}
+ reset(){
+  this.s=true;this.t=false;this.mask=7;this.stopped=this.halted=false;this.nmiSeen=false;
+  this.a[7]=this.r32(0);this.jump(this.r32(4));
+ }
+ interrupt(level){
+  const sr=this.sr;this.stopped=false;this.cycles+=6;this.setS(true);this.t=false;this.mask=level;this.a[7]-=6;const sp=this.a[7];
+  this.w16(sp+4,this.pc);this.cycles+=4;const n=this.bus.ack?this.bus.ack(level):24+level;this.cycles+=4;
+  this.w16(sp,sr);this.w16(sp+2,this.pc>>>16);this.vector(n);
+ }
+ step(){
+  const before=this.cycles;
+  if(this.halted){this.cycles+=4;return 4;}
+  try{
+   if(this.irq>this.mask||(this.irq===7&&!this.nmiSeen)){this.nmiSeen=this.irq===7;this.flow=false;this.interrupt(this.irq);return this.cycles-before;}
+   if(this.irq!==7)this.nmiSeen=false;
+   if(this.stopped){this.cycles+=4;return 4;}
+   const trace=this.t;this.op=this.ir;this.flow=false;this.execute(this.op);
+   if(trace)this.exception(9);
+  }catch(e){
+   if(e===ADDRESS){
+    const bus=ADDRESS.bus;ADDRESS.bus=false;
+    if(this.fault){this.halted=true;this.fault=false;return this.cycles-before;}
+    try{this.addressError(e,bus?2:3);}catch(e2){if(e2!==ADDRESS)throw e2;ADDRESS.bus=false;this.fault=false;this.halted=true;}
+   }else if(e!==TRAPPED)throw e;
+  }
+  return this.cycles-before;
+ }
+ // --- effective addresses; size 1, 2, 4
+ index(base){const w=this.ext(),r=w>>12&7,x=w&0x8000?this.a[r]:this.d[r];return base+(w<<24>>24)+(w&0x800?x:x<<16>>16)|0;}
+ address(mode,reg,size){
+  const a=this.a;
+  switch(mode){
+   case 2:return a[reg];
+   case 3:{const v=a[reg];return v;}
+   case 4:this.cycles+=2;return a[reg]-this.inc(reg,size)|0;
+   case 5:{const b=a[reg];return b+(this.ext()<<16>>16)|0;}
+   case 6:this.cycles+=2;return this.index(a[reg]);
+   case 7:switch(reg){
+    case 0:return this.ext()<<16>>16;
+    case 1:return this.ext32();
+    case 2:{const b=this.pc+2|0;return b+(this.ext()<<16>>16)|0;}
+    case 3:{this.cycles+=2;const b=this.pc+2|0;return this.index(b);}
+   }
+  }
+  this.illegal();
+ }
+ /* M68000-D: MULS.L, MULU.L, DIVS.L, DIVU.L in the form of the 68020, results of 32 bits */
+ long32(op,mode,reg){
+  const w=this.ext(),q=w>>12&7,rem=w&7,signed=!!(w&0x800),d=this.d;if(w&0x8400)this.illegal();
+  const v=this.read(mode,reg,4);let res;
+  if(!(op&0x40)){const a=signed?d[q]:d[q]>>>0,b=signed?v|0:v>>>0;res=Math.imul(a,b);const exact=Number(BigInt(a)*BigInt(b));this.ccr=this.ccr&X|this.nz(res,4)|((signed?exact!==res:exact!==res>>>0)?V:0);d[q]=res;this.cycles+=36;}
+  else{if(!(v|0))this.trap(5,this.pc+2|0);const a=signed?d[q]:d[q]>>>0,b=signed?v|0:v>>>0,quot=Math.trunc(a/b),over=signed&&quot>0x7fffffff;this.cycles+=76;
+   if(over)this.ccr=this.ccr&X|V;else{const left=a-quot*b;if(rem!==q)d[rem]=left|0;d[q]=quot|0;this.ccr=this.ccr&X|this.nz(quot|0,4);}}
+  this.next();
+ }
+ inc(reg,size){return size===1&&reg===7?2:size;}
+ commit(mode,reg,size){if(mode===3)this.a[reg]+=this.inc(reg,size);else if(mode===4)this.a[reg]-=this.inc(reg,size);}
+ // Read an operand; its address stays in this.ea for a later write.
+ read(mode,reg,size){
+  if(mode===0)return size===1?this.d[reg]&255:size===2?this.d[reg]&0xffff:this.d[reg];
+  if(mode===1)return size===2?this.a[reg]&0xffff:this.a[reg];
+  if(mode===7&&reg===4)return size===4?this.ext32():size===1?this.ext()&255:this.ext();
+  const ea=this.ea=this.address(mode,reg,size);
+  if(mode===7&&(reg===2||reg===3))return this.readProgram(ea,size);
+  this.commit(mode,reg,size);
+  const v=size===1?this.r8(ea):size===2?this.r16(ea):this.r32(ea);
+  return v;
+ }
+ readProgram(a,size){
+  if(size===1){this.cycles+=4;return this.bus.read8(a&0xffffff,this.s?6:2)&255;}
+  const h=this.fetch(a);return size===2?h:h<<16|this.fetch(a+2);
+ }
+ store(mode,reg,size,v){ // back to the place the operand came from
+  if(mode===0)this.setD(reg,size,v);else if(size===1)this.w8(this.ea,v);else if(size===2)this.w16(this.ea,v);else this.w32low(this.ea,v);
+ }
+ setD(r,size,v){const d=this.d;d[r]=size===4?v:size===2?d[r]&~0xffff|v&0xffff:d[r]&~255|v&255;}
+ // --- flags
+ nz(v,size){const s=size===1?v<<24:size===2?v<<16:v|0;return (s<0?N:0)|(s===0?Z:0);}
+ logic(v,size){this.ccr=this.ccr&X|this.nz(v,size);return v;}
+ add(d,s,size,x=0,keepZ=false){
+  const sh=32-size*8,r=(d+s+x)|0,dd=d<<sh,ss=s<<sh,rr=r<<sh,carry=(dd&ss|(dd|ss)&~rr)<0,over=((dd^rr)&(ss^rr))<0;
+  this.ccr=(carry?C|X:0)|(over?V:0)|(rr<0?N:0)|(rr===0?(keepZ?this.ccr&Z:Z):0);return r;
+ }
+ sub(d,s,size,x=0,keepZ=false){
+  const r=this.compare(d,s,size,x);const f=this.ccr;this.ccr=f&(N|V|C)|(f&C?X:0)|(f&Z?(keepZ?this.oldZ:Z):0);return r;
+ }
+ compare(d,s,size,x=0){
+  const sh=32-size*8,r=(d-s-x)|0,dd=d<<sh,ss=s<<sh,rr=r<<sh,carry=(ss&rr|(ss|rr)&~dd)<0,over=((dd^ss)&(dd^rr))<0;
+  this.oldZ=this.ccr&Z;this.ccr=this.ccr&X|(carry?C:0)|(over?V:0)|(rr<0?N:0)|(rr===0?Z:0);return r;
+ }
+ test(c){
+  const f=this.ccr;
+  switch(c){
+   case 0:return true;case 1:return false;case 2:return !(f&(C|Z));case 3:return !!(f&(C|Z));
+   case 4:return !(f&C);case 5:return !!(f&C);case 6:return !(f&Z);case 7:return !!(f&Z);
+   case 8:return !(f&V);case 9:return !!(f&V);case 10:return !(f&N);case 11:return !!(f&N);
+   case 12:return !(f&N)===!(f&V);case 13:return !(f&N)!==!(f&V);
+   case 14:return !(f&Z)&&!(f&N)===!(f&V);default:return !!(f&Z)||!(f&N)!==!(f&V);
+  }
+ }
+ // Allowed addressing modes: a = data alterable etc. m is a bit set of 0..11 (7.0-7.4 are 7..11).
+ allow(mode,reg,set){const k=mode<7?mode:7+reg;if(k>11||!(set>>k&1))this.illegal();}
+ // --- instructions
+ execute(op){
+  const mode=op>>3&7,reg=op&7,rx=op>>9&7;
+  switch(op>>12){
+   case 0:return this.immediate(op,mode,reg,rx);
+   case 1:return this.move(op,1);case 2:return this.move(op,4);case 3:return this.move(op,2);
+   case 4:if((op&0xff80)===0x4c00&&mode!==1)return this.long32(op,mode,reg);return this.misc(op,mode,reg,rx);
+   case 5:return this.quick(op,mode,reg,rx);
+   case 6:return this.branch(op);
+   case 7:if(op&0x100)this.illegal();this.d[rx]=op<<24>>24;this.logic(this.d[rx],4);return this.next();
+   case 8:return this.or(op,mode,reg,rx);
+   case 9:return this.arith(op,mode,reg,rx,false);
+   case 10:if(this.bus.aline&&this.bus.aline(op))return this.next();return this.illegal(10);
+   case 11:return this.cmpEor(op,mode,reg,rx);
+   case 12:return this.and(op,mode,reg,rx);
+   case 13:return this.arith(op,mode,reg,rx,true);
+   case 14:return this.shift(op,mode,reg,rx);
+   default:return this.illegal(11);
+  }
+ }
+ immediate(op,mode,reg,rx){
+  if(op&0x100||rx===4){
+   if((op&0x138)===0x108)return this.movep(op,reg,rx);
+   return this.bit(op,mode,reg,rx);
+  }
+  const k=op>>6&3,size=1<<k;if(k===3||rx===7)this.illegal();
+  if(op===0x003c||op===0x007c||op===0x023c||op===0x027c||op===0x0a3c||op===0x0a7c){
+   const sr=k===1;if(sr)this.privileged();
+   const v=this.ext();this.cycles+=8;const cur=sr?this.sr:this.ccr,r=rx===0?cur|v:rx===1?cur&v:cur^v;
+   if(sr)this.sr=r&0xa71f;else this.ccr=r&31;
+   this.irc=this.fetch(this.pc+2);return this.next();
+  }
+  this.allow(mode,reg,rx===6?0x1fd:0x1fd);
+  const imm=size===4?this.ext32():size===1?this.ext()&255:this.ext(),d=this.read(mode,reg,size);
+  if(rx===6){this.compare(d,imm,size);this.next();if(size===4&&mode===0)this.cycles+=2;return;}
+  let r;
+  if(rx===0)r=this.logic(d|imm,size);else if(rx===1)r=this.logic(d&imm,size);else if(rx===5)r=this.logic(d^imm,size);
+  else r=rx===2?this.sub(d,imm,size):this.add(d,imm,size);
+  this.next();if(mode===0&&size===4)this.cycles+=4;this.store(mode,reg,size,r);
+ }
+ bit(op,mode,reg,rx){
+  const kind=op>>6&3,dynamic=op&0x100;
+  this.allow(mode,reg,kind?0x1fd:dynamic?0xffd:0x7fd);
+  let n=dynamic?this.d[rx]:this.ext();
+  if(mode===0){
+   n&=31;const m=1<<n,v=this.d[reg];this.ccr=this.ccr&~Z|(v&m?0:Z);this.next();
+   if(kind===0){this.cycles+=2;return;}
+   this.cycles+=(n>15?4:2)+(kind===2?2:0);this.d[reg]=kind===1?v^m:kind===2?v&~m:v|m;return;
+  }
+  n&=7;const v=this.read(mode,reg,1),m=1<<n;this.ccr=this.ccr&~Z|(v&m?0:Z);this.next();
+  if(kind===0){if(mode===7&&reg===4)this.cycles+=2;return;}
+  this.store(mode,reg,1,kind===1?v^m:kind===2?v&~m:v|m);
+ }
+ movep(op,reg,rx){
+  const kind=op>>6&3,a=this.a[reg]+(this.ext()<<16>>16)|0,n=kind&1?4:2;
+  if(kind<2){let v=0;for(let i=0;i<n;i++)v=v<<8|this.r8(a+i*2);this.setD(rx,n,v);}
+  else for(let i=0;i<n;i++)this.w8(a+i*2,this.d[rx]>>>(n-1-i)*8);
+  this.next();
+ }
+ move(op,size){
+  const sm=op>>3&7,sr=op&7,dm=op>>6&7,dr=op>>9&7;
+  if(size===1&&(sm===1||dm===1))this.illegal();
+  if(sm===7&&sr>4)this.illegal();if(dm===7&&dr>1)this.illegal();
+  const v=this.read(sm,sr,size),memory=sm>1&&!(sm===7&&sr===4);
+  if(dm===1){this.a[dr]=size===2?v<<16>>16:v;return this.next();}
+  if(dm===0){this.setD(dr,size,v);this.logic(v,size);return this.next();}
+  if(dm===4){
+   const a=this.a[dr]-this.inc(dr,size)|0;this.logic(v,size);this.next();
+   this.a[dr]=size===4&&a&1?a+2:a;if(size===1)this.w8(a,v);else if(size===2)this.w16(a,v);else this.w32low(a,v);return;
+  }
+  let a,late=false;
+  if(dm===7&&dr===1&&memory){const h=this.ext();a=h<<16|this.irc;late=true;}
+  else a=dm===3?this.a[dr]:this.address(dm,dr,size);
+  this.logic(v,size);
+  if(size===1)this.w8(a,v);else if(size===2)this.w16(a,v);else this.w32(a,v);
+  if(dm===3)this.a[dr]+=this.inc(dr,size);
+  if(late)this.ext();
+  this.next();
+ }
+ misc(op,mode,reg,rx){
+  const k=op>>6&3,size=1<<k;
+  if(op&0x100){
+   if(k===3){ // LEA
+    this.allow(mode,reg,0x7e4);const a=this.control(mode,reg);this.a[rx]=a;if(mode===6||mode===7&&reg===3)this.cycles+=2;return this.next();
+   }
+   if(k===2){ // CHK
+    this.allow(mode,reg,0xffd);const s=this.read(mode,reg,2)<<16>>16,d=this.d[rx]<<16>>16;this.next();
+    const n=this.ccr&N;this.ccr=this.ccr&X|(d===0?Z:0);
+    if(d<0||d>s){this.ccr|=d<0?N:0;this.trap(6,this.pc,d>s?4:6);}
+    this.ccr|=n;this.cycles+=6;return;
+   }
+   this.illegal();
+  }
+  switch(rx){
+   case 0:case 1:case 2:case 3:{
+    if(k===3){
+     if(rx===0){this.allow(mode,reg,0x1fd);if(mode===0){this.setD(reg,2,this.sr);this.next();this.cycles+=2;}else{this.read(mode,reg,2);this.next();this.store(mode,reg,2,this.sr);}return;}
+     if(rx===1)this.illegal();
+     if(rx===3)this.privileged();
+     this.allow(mode,reg,0xffd);const v=this.read(mode,reg,2);this.cycles+=4;
+     if(rx===2)this.ccr=v&31;else this.sr=v&0xa71f;
+     this.irc=this.fetch(this.pc+2);return this.next();
+    }
+    this.allow(mode,reg,0x1fd);const v=this.read(mode,reg,size);let r;
+    if(rx===0)r=this.sub(0,v,size,this.ccr>>4&1,true);
+    else if(rx===1){r=0;this.ccr=this.ccr&X|Z;}
+    else if(rx===2)r=this.sub(0,v,size);
+    else r=this.logic(~v,size);
+    this.next();if(mode===0&&size===4)this.cycles+=2;return this.store(mode,reg,size,r);
+   }
+   case 4:{
+    if(k===0){ // NBCD
+     this.allow(mode,reg,0x1fd);const v=this.read(mode,reg,1),r=this.sbcd(0,v);this.next();if(mode===0)this.cycles+=2;return this.store(mode,reg,1,r);
+    }
+    if(k===1){
+     if(mode===0){const v=this.d[reg];this.d[reg]=v<<16|v>>>16;this.logic(this.d[reg],4);return this.next();}
+     this.allow(mode,reg,0x7e4);const a=this.control(mode,reg);if(mode===6||mode===7&&reg===3)this.cycles+=2;
+     if(mode===7&&reg<2){this.a[7]-=4;this.w32(this.a[7],a);return this.next();}
+     this.next();this.a[7]-=4;this.w32(this.a[7],a);return;
+    }
+    if(mode===0){const v=k===2?this.d[reg]<<24>>24:this.d[reg]<<16>>16;this.setD(reg,k===2?2:4,v);this.logic(v,k===2?2:4);return this.next();}
+    return this.movem(op,mode,reg,k===3?4:2,false);
+   }
+   case 5:{
+    if(k===3){
+     if(op===0x4afc)this.illegal();
+     this.allow(mode,reg,0x1fd);const v=this.read(mode,reg,1);this.logic(v,1);if(mode===0){this.setD(reg,1,v|128);return this.next();}
+     this.cycles+=2;this.w8(this.ea,v|128);return this.next();
+    }
+    this.allow(mode,reg,0x1fd);this.logic(this.read(mode,reg,size),size);return this.next();
+   }
+   case 6:if(k<2)this.illegal();return this.movem(op,mode,reg,k===3?4:2,true);
+   default:return this.control7(op,mode,reg,k);
+  }
+ }
+ control(mode,reg){return this.address(mode,reg,4);}
+ movem(op,mode,reg,size,load){
+  this.allow(mode,reg,load?0x7ec:0x1f4);
+  let list=this.ext();const get=i=>i<8?this.d[i]:this.a[i-8];
+  if(mode===4){
+   let a=this.a[reg];const start=a;
+   for(let i=0;i<16;i++)if(list>>i&1){const r=15-i,v=r===8+reg?start:get(r);
+    if(size===2){a=a-2|0;this.w16(a,v);}else{a=a-4|0;this.w32low(a,v);}}
+   this.a[reg]=a;return this.next();
+  }
+  let a=mode===3?this.a[reg]:this.address(mode,reg,size);const program=mode===7&&reg>1;
+  const rd=program?x=>this.fetch(x):x=>this.r16(x);
+  if(load&&mode===3&&a&1)this.a[reg]+=2;
+  for(let i=0;i<16;i++)if(list>>i&1){
+   if(load){let v=rd(a);if(size===4)v=v<<16|rd(a+2|0);else v=v<<16>>16;if(i<8)this.d[i]=v;else this.a[i-8]=v;}
+   else if(size===2)this.w16(a,get(i));else this.w32(a,get(i));
+   a=a+size|0;
+  }
+  if(load){rd(a);if(mode===3)this.a[reg]=a;}
+  this.next();
+ }
+ control7(op,mode,reg,k){
+  if(k===2||k===3){ // JSR, JMP
+   this.allow(mode,reg,0x7e4);let a;
+   if(mode===2)a=this.a[reg];
+   else if(mode===7&&reg===1)a=this.ext()<<16|this.irc;
+   else{ // the extension word is already in irc, nothing more is fetched
+    this.cycles+=mode===6||mode===7&&reg===3?6:2;const w=this.irc;
+    if(mode===5)a=this.a[reg]+(w<<16>>16);else if(mode===7&&reg===0)a=w<<16>>16;else if(mode===7&&reg===2)a=this.pc+2+(w<<16>>16);
+    else{const r=w>>12&7,x=w&0x8000?this.a[r]:this.d[r];a=(mode===6?this.a[reg]:this.pc+2)+(w<<24>>24)+(w&0x800?x:x<<16>>16);}
+   }
+   a|=0;const back=this.pc+(mode===2?2:4);
+   if(k===3)return this.jump(a);
+   if(a&1)this.jump(a);this.pc=back|0; // JSR reads the first target word before pushing
+   const first=this.fetch(a);this.a[7]-=4;this.w32(this.a[7],back);this.pc=a;this.ir=first;this.irc=this.fetch(a+2);return;
+  }
+  if(k!==1)this.illegal();
+  switch(mode){
+   case 0:case 1:this.trap(32+(op&15),this.pc+2);break;
+   case 2:{const w=this.ext();this.a[7]-=4;const sp=this.a[7],v=reg===7?sp:this.a[reg];this.w32(sp,v);this.a[reg]=sp;this.a[7]+=w<<16>>16;return this.next();}
+   case 3:{const sp=this.a[reg];const v=this.r32(sp);this.a[7]=sp+4;this.a[reg]=v;return this.next();}
+   case 4:this.privileged();this.usp=this.a[reg];return this.next();
+   case 5:this.privileged();this.a[reg]=this.usp;return this.next();
+   case 6:switch(reg){
+    case 0:this.privileged();this.cycles+=128;if(this.bus.resetLine)this.bus.resetLine();return this.next();
+    case 1:return this.next();
+    case 2:this.privileged();this.sr=this.irc&0xa71f;this.pc=this.pc+2|0;this.ir=this.irc;this.jump(this.pc+2|0);this.cycles-=4;this.stopped=true;return;
+    case 3:{this.privileged();const sp=this.a[7],h=this.r16(sp+2),sr=this.r16(sp),pc=h<<16|this.r16(sp+4);this.a[7]+=6;this.sr=sr&0xa71f;return this.jump(pc);}
+    case 5:{const pc=this.r32(this.a[7]);this.a[7]+=4;return this.jump(pc);}
+    case 6:if(this.ccr&V)this.trap(7,this.pc+2);return this.next();
+    case 7:{const sp=this.a[7],h=this.r16(sp+2),f=this.r16(sp),pc=h<<16|this.r16(sp+4);this.a[7]+=6;this.ccr=f&31;return this.jump(pc);}
+   }
+  }
+  this.illegal();
+ }
+ quick(op,mode,reg,rx){
+  const k=op>>6&3,size=1<<k;
+  if(k===3){
+   const ok=this.test(op>>8&15);
+   if(mode===1){
+    this.cycles+=2;const base=this.pc+2|0;
+    if(ok){this.cycles+=2;this.ext();return this.next();}
+    const n=this.d[reg]-1&0xffff;
+    if(n!==0xffff){const a=base+(this.irc<<16>>16)|0;this.setD(reg,2,n);return this.jump(a);}
+    this.setD(reg,2,n);this.fetch(base+(this.irc<<16>>16)|0);this.ext();return this.next();
+   }
+   this.allow(mode,reg,0x1fd);
+   if(mode===0){this.setD(reg,1,ok?255:0);this.next();if(ok)this.cycles+=2;return;}
+   this.read(mode,reg,1);this.next();return this.store(mode,reg,1,ok?255:0);
+  }
+  const n=rx||8;
+  if(mode===1){if(k===0)this.illegal();this.a[reg]+=op&0x100?-n:n;this.next();this.cycles+=size===4?2:4;return;}
+  this.allow(mode,reg,0x1fd);const d=this.read(mode,reg,size),r=op&0x100?this.sub(d,n,size):this.add(d,n,size);
+  this.next();if(mode===0&&size===4)this.cycles+=4;this.store(mode,reg,size,r);
+ }
+ branch(op){
+  const c=op>>8&15,base=this.pc+2|0,small=op<<24>>24;
+  if(c===1){
+   this.cycles+=2;const back=small?base:base+2|0;this.a[7]-=4;this.w32(this.a[7],back);
+   return this.jump(base+(small||this.irc<<16>>16)|0);
+  }
+  if(this.test(c)){this.cycles+=2;return this.jump(base+(small||this.irc<<16>>16)|0);}
+  this.cycles+=4;if(!small)this.ext();this.next();
+ }
+ or(op,mode,reg,rx){
+  const k=op>>6&3;
+  if(k===3)return this.divide(op,mode,reg,rx,!!(op&0x100));
+  if(op&0x100&&k===0&&mode<2)return this.bcd(mode,reg,rx,false);
+  if(op&0x100)return this.toMemory(mode,reg,rx,1<<k,(d,s,z)=>this.logic(d|s,z));
+  this.allow(mode,reg,0xffd);this.toRegister(mode,reg,rx,1<<k,(d,s,z)=>this.logic(d|s,z));
+ }
+ and(op,mode,reg,rx){
+  const k=op>>6&3;
+  if(k===3){
+   this.allow(mode,reg,0xffd);const s=this.read(mode,reg,2);let r,n=0;
+   if(op&0x100){r=Math.imul(s<<16>>16,this.d[rx]<<16>>16);for(let b=(s<<1^s)&0xffff;b;b&=b-1)n++;}
+   else{r=Math.imul(s,this.d[rx]&0xffff);for(let b=s;b;b&=b-1)n++;}
+   this.next();this.cycles+=34+2*n;this.d[rx]=r;this.logic(r,4);return;
+  }
+  if(op&0x100){
+   if(mode<2){
+    if(k===0)return this.bcd(mode,reg,rx,true);
+    const {d,a}=this;let t;
+    if(k===1&&mode===0){t=d[rx];d[rx]=d[reg];d[reg]=t;}else if(k===1){t=a[rx];a[rx]=a[reg];a[reg]=t;}
+    else if(mode===1){t=d[rx];d[rx]=a[reg];a[reg]=t;}else this.illegal();
+    this.next();this.cycles+=2;return;
+   }
+   return this.toMemory(mode,reg,rx,1<<k,(d,s,z)=>this.logic(d&s,z));
+  }
+  this.allow(mode,reg,0xffd);this.toRegister(mode,reg,rx,1<<k,(d,s,z)=>this.logic(d&s,z));
+ }
+ toRegister(mode,reg,rx,size,f){
+  const s=this.read(mode,reg,size),r=f(this.d[rx],s,size);this.next();
+  if(size===4)this.cycles+=mode<2||mode===7&&reg===4?4:2;this.setD(rx,size,r);
+ }
+ toMemory(mode,reg,rx,size,f){
+  this.allow(mode,reg,0x1fc);const d=this.read(mode,reg,size),r=f(d,this.d[rx],size);this.next();this.store(mode,reg,size,r);
+ }
+ arith(op,mode,reg,rx,plus){
+  const k=op>>6&3;
+  if(k===3){
+   const size=op&0x100?4:2;this.allow(mode,reg,0xfff);let s=this.read(mode,reg,size);if(size===2)s=s<<16>>16;
+   this.next();this.cycles+=size===2||mode<2||mode===7&&reg===4?4:2;this.a[rx]+=plus?s:-s;return;
+  }
+  const size=1<<k,f=plus?(d,s,z)=>this.add(d,s,z):(d,s,z)=>this.sub(d,s,z);
+  if(!(op&0x100)){this.allow(mode,reg,size===1?0xffd:0xfff);return this.toRegister(mode,reg,rx,size,f);}
+  if(mode>1)return this.toMemory(mode,reg,rx,size,f);
+  const x=this.ccr>>4&1,g=plus?(d,s)=>this.add(d,s,size,x,true):(d,s)=>this.sub(d,s,size,x,true);
+  if(mode===0){const r=g(this.d[rx],this.d[reg]);this.next();if(size===4)this.cycles+=4;return this.setD(rx,size,r);}
+  this.cycles+=2;
+  const s=this.predec(reg,size),d=this.predec(rx,size),a=this.a[rx],r=g(d,s);
+  if(size===4){this.w16(a+2,r);this.next();this.w16(a,r>>>16);}
+  else{this.next();if(size===1)this.w8(a,r);else this.w16(a,r);}
+ }
+ predec(r,size){
+  if(size!==4){this.a[r]-=this.inc(r,size);return size===1?this.r8(this.a[r]):this.r16(this.a[r]);}
+  this.a[r]-=2;const l=this.r16(this.a[r]);this.a[r]-=2;return this.r16(this.a[r])<<16|l;
+ }
+ bcd(mode,reg,rx,plus){
+  if(mode===0){const r=plus?this.abcd(this.d[rx]&255,this.d[reg]&255):this.sbcd(this.d[rx]&255,this.d[reg]&255);this.next();this.cycles+=2;return this.setD(rx,1,r);}
+  this.cycles+=2;const s=this.predec(reg,1),d=this.predec(rx,1),r=plus?this.abcd(d,s):this.sbcd(d,s);this.next();this.w8(this.a[rx],r);
+ }
+ abcd(d,s){
+  const x=this.ccr>>4&1,raw=d+s+x,half=(d&15)+(s&15)+x>9?6:0;let r=raw+half;const carry=r>0x9f||raw>0x9f;if(carry)r+=0x60;
+  this.ccr=(carry?C|X:0)|(~raw&r&128?V:0)|(r&128?N:0)|(r&255?0:this.ccr&Z);return r&255;
+ }
+ sbcd(d,s){
+  const x=this.ccr>>4&1,raw=d-s-x,half=(d&15)-(s&15)-x<0?6:0;let r=raw-half;const borrow=raw<0;if(borrow)r-=0x60;
+  const carry=borrow||raw-half<0;
+  this.ccr=(carry?C|X:0)|(raw&~r&128?V:0)|(r&128?N:0)|(r&255?0:this.ccr&Z);return r&255;
+ }
+ cmpEor(op,mode,reg,rx){
+  const k=op>>6&3;
+  if(k===3){
+   const size=op&0x100?4:2;this.allow(mode,reg,0xfff);let s=this.read(mode,reg,size);if(size===2)s=s<<16>>16;
+   this.next();this.cycles+=2;this.compare(this.a[rx],s,4);return;
+  }
+  const size=1<<k;
+  if(!(op&0x100)){this.allow(mode,reg,size===1?0xffd:0xfff);const s=this.read(mode,reg,size);this.next();if(size===4)this.cycles+=2;this.compare(this.d[rx],s,size);return;}
+  if(mode===1){const s=this.read(3,reg,size),d=this.read(3,rx,size);this.compare(d,s,size);return this.next();}
+  this.allow(mode,reg,0x1fd);const r=this.logic(this.read(mode,reg,size)^this.d[rx],size);this.next();
+  if(mode===0&&size===4)this.cycles+=4;this.store(mode,reg,size,r);
+ }
+ divide(op,mode,reg,rx,signed){
+  this.allow(mode,reg,0xffd);const s=this.read(mode,reg,2),n=this.d[rx];
+  if(s===0){this.ccr&=X;this.cycles+=4;this.trap(5,this.pc+2,4);}
+  if(!signed){
+   const u=n>>>0;
+   if((u>>>16)>=s){this.ccr=this.ccr&~C|V;this.cycles+=6;return this.next();}
+   const q=Math.floor(u/s),r=u-q*s;let t=38,h=u;const ds=s*65536;
+   for(let i=0;i<15;i++){const top=h>=0x80000000;h=h*2%4294967296;if(top)h=(h-ds)%4294967296;else{t+=2;if(h>=ds){h-=ds;t--;}}if(h<0)h+=4294967296;}
+   this.cycles+=t*2-4;this.d[rx]=r<<16|q;this.ccr=this.ccr&X|this.nz(q,2);this.cycles+=0;return this.next();
+  }
+  const ss=s<<16>>16,an=Math.abs(n),as=Math.abs(ss);let t=6;if(n<0)t++;
+  if(Math.floor(an/65536)>=as){this.ccr=this.ccr&~C|V;this.cycles+=(t+2)*2-4;return this.next();}
+  const aq=Math.floor(an/as);t+=55;if(ss>=0)t+=n>=0?-1:1;
+  for(let i=0,b=aq;i<15;i++){if(!(b&0x8000))t++;b=b<<1&0xffff;}
+  this.cycles+=t*2-4;const q=(n<0)!==(ss<0)?-aq:aq,r=n%ss;
+  if(q>32767||q<-32768){this.ccr=this.ccr&~C|V;return this.next();}
+  this.d[rx]=(r&0xffff)<<16|q&0xffff;this.ccr=this.ccr&X|this.nz(q,2);this.next();
+ }
+ shift(op,mode,reg,rx){
+  const k=op>>6&3,left=!!(op&0x100);
+  if(k===3){
+   if(op&0x800)this.illegal();this.allow(mode,reg,0x1fc);
+   const r=this.shifted(rx&3,left,this.read(mode,reg,2),1,2);this.next();return this.store(mode,reg,2,r);
+  }
+  const size=1<<k,n=op&0x20?this.d[rx]&63:rx||8,v=size===4?this.d[reg]:this.d[reg]&(size===1?255:0xffff);
+  const r=this.shifted(op>>3&3,left,v,n,size);this.next();this.cycles+=(size===4?4:2)+2*n;this.setD(reg,size,r);
+ }
+ shifted(kind,left,v,n,size){
+  const bits=size*8,top=bits-1,m=size===4?-1:(1<<bits)-1;let x=this.ccr>>4&1,c=0,over=0;v&=m;
+  if(kind===2&&n===0)c=x;
+  for(let i=0;i<n;i++){
+   if(left){c=v>>>top&1;const old=v;v=v<<1;if(kind===2){v|=x;x=c;}else if(kind===3)v|=c;else{x=c;if(kind===0&&(old^v)>>>top&1)over=V;}v&=m;}
+   else{c=v&1;const sign=v>>>top&1;v=v>>>1;if(kind===0){if(sign)v|=1<<top;x=c;}else if(kind===1)x=c;else if(kind===2){if(x)v|=1<<top;x=c;}else if(c)v|=1<<top;}
+  }
+  this.ccr=(x?X:0)|(c?C:0)|over|this.nz(v,size);return v;
+ }
+}
+const api={M68000,flags:{C,V,Z,N,X}};if(typeof module!=='undefined'&&module.exports)module.exports=api;root.MDM68K=api;
+})(typeof window!=='undefined'?window:globalThis);
+
+;
+/* SuperXT DREAM: copy of optional/m6502/POKEY.js (commit 5731efd), kept inside sx86. */
+/* MD.js Ultra: POKEY sound, timers and random numbers, clocked at 1.79 MHz. Jumps from event to event. Original code, GPL-3.0-only. */
+(function(root){'use strict';
+const poly=(bits,tap)=>{const n=(1<<bits)-1,a=new Uint8Array(n);let r=n;for(let i=0;i<n;i++){a[i]=r&1;r=r>>1|((r^r>>tap)&1)<<bits-1;}return a;};
+const P4=poly(4,1),P5=poly(5,2),P9=poly(9,4),P17=poly(17,5);
+class POKEY{
+ constructor({sampleRate=44100,clock=1789773,irq=null,keys=null,stereoTaps=false}={}){if(stereoTaps)this.taps=Array.from({length:4},()=>({buf:new Float32Array(16384),amp:0,sum:0}));this.rate=sampleRate/clock;this.setIrq=irq;this.readKeys=keys;this.buffer=new Float32Array(16384);this.reset();}
+ reset(){if(this.taps)for(const t of this.taps)t.amp=t.sum=0;this.freq=new Uint8Array(4);this.ctrl=new Uint8Array(4);this.audctl=0;this.skctl=0;this.enable=0;this.status=0xff;this.time=0;this.next=[0,0,0,0].fill(Infinity);this.period=[28,28,28,28];this.out=[1,1,1,1];this.latch=[0,0];this.level=0;this.frac=0;this.sum=0;this.length=0;this.kbcode=0xff;this.line=false;this.base=0;this.update(true);}
+ periods(){
+  const c=this.audctl,f=this.freq,slow=c&1?114:28,p=this.period;
+  p[0]=c&0x40?f[0]+4:(f[0]+1)*slow;p[1]=c&0x10?(c&0x40?(f[1]<<8|f[0])+7:((f[1]<<8|f[0])+1)*slow):(f[1]+1)*slow;
+  p[2]=c&0x20?f[2]+4:(f[2]+1)*slow;p[3]=c&8?(c&0x20?(f[3]<<8|f[2])+7:((f[3]<<8|f[2])+1)*slow):(f[3]+1)*slow;
+ }
+ update(all){this.periods();for(let i=0;i<4;i++)if(all||this.next[i]===Infinity||this.next[i]-this.time>this.period[i])this.next[i]=this.time+this.period[i];this.mix();}
+ mix(){
+  let s=0;const c=this.audctl,k=this.ctrl;for(let i=0;i<4;i++){if(this.taps)this.taps[i].amp=0;const v=k[i]&15;if(!v)continue;let o=k[i]&16?1:this.out[i];if(!(k[i]&16)&&(i===0&&c&4||i===1&&c&2))o^=this.latch[i];if(o){s+=v;if(this.taps)this.taps[i].amp=v;}}
+  this.level=s;
+ }
+ write(a,v){
+  a&=15;if(a<8){if(a&1)this.ctrl[a>>1]=v;else this.freq[a>>1]=v;this.update();}
+  else if(a===8){this.audctl=v;this.update();}else if(a===9){this.out.fill(1);this.latch.fill(0);this.update(true);}
+  else if(a===14){this.enable=v;this.status|=~v&255;this.raise();}else if(a===15){this.skctl=v;if(!(v&3)){this.base=this.time;}}
+ }
+ raise(){const l=(~this.status&this.enable&0xff)!==0;if(l!==this.line){this.line=l;if(this.setIrq)this.setIrq(l);}}
+ request(bit){if(this.enable&bit){this.status&=~bit;this.raise();}}
+ read(a){a&=15;if(a===10){if(!(this.skctl&3))return 255;const t=this.time-this.base,p=this.audctl&128?P9:P17;let v=0,i=t%p.length;for(let b=0;b<8;b++){v|=p[i]<<b;if(++i===p.length)i=0;}return v;}
+  if(a===14)return this.status;if(a===9)return this.kbcode;if(a===15)return this.readKeys?this.readKeys():0xff;if(a<8)return 228;return 0xff;}
+ // advance by n cycles of 1.79 MHz
+ run(n){
+  const end=this.time+n,next=this.next;
+  while(this.time<end){
+   const at=Math.min(end,next[0],next[1],next[2],next[3]);this.integrate(at-this.time);this.time=at;let changed=false;
+   for(let i=0;i<4;i++)if(next[i]===at){next[i]=at+this.period[i];changed=true;this.pulse(i);}
+   if(changed)this.mix();
+  }
+ }
+ pulse(i){
+  const c=this.audctl,k=this.ctrl[i],t=this.time-i;
+  if(i!==0&&i!==2||!(c&(i?8:16))){if(k&128||P5[(t%31+31)%31]){if(k&32)this.out[i]^=1;else if(k&64)this.out[i]=P4[(t%15+15)%15];else{const p=c&128?P9:P17,m=p.length;this.out[i]=p[(t%m+m)%m];}}}
+  if(i===2)this.latch[0]=this.out[0];if(i===3)this.latch[1]=this.out[1];if(i!==2)this.request([1,2,0,4][i]);
+ }
+ integrate(n){
+  while(n>0){const need=(1-this.frac)/this.rate;if(n<need){if(this.taps)for(let i=0;i<4;i++)this.taps[i].sum+=this.taps[i].amp*n;this.sum+=this.level*n;this.frac+=n*this.rate;return;}if(this.taps)for(let i=0;i<4;i++){
+    const t=this.taps[i];
+    if(this.length<t.buf.length)t.buf[this.length]=(t.sum+t.amp*need)*this.rate/60;
+    t.sum=0;
+   }
+   this.sum+=this.level*need;n-=need;if(this.length<this.buffer.length)this.buffer[this.length++]=this.sum*this.rate/60;this.sum=0;this.frac=0;}
+ }
+ takeSplit(){const n=this.length;this.length=0;return [this.buffer.subarray(0,n),this.taps.map(t=>t.buf.subarray(0,n))];}
+ take(){const b=this.buffer.slice(0,this.length);this.length=0;return b;}
+}
+const api={POKEY};if(typeof module!=='undefined'&&module.exports)module.exports=api;root.MDPOKEY=api;
+})(typeof window!=='undefined'?window:globalThis);
+
+;
+/* SuperXT DREAM: copy of optional/c64/SID.js (commit 5731efd), kept inside sx86. */
+/* MD.js Ultra: MOS 6581/8580 SID. Oscillators, noise and envelopes per cycle, filter as a state variable one. Original code, GPL-3.0-only. */
+(function(root){'use strict';
+const RATE=[9,32,63,95,149,220,267,313,392,977,1954,3126,3907,11720,19532,31251],SUSTAIN=[...Array(16)].map((_,i)=>i*17);
+class SID{
+ constructor({clock=985248,sampleRate=44100,model=6581,stereoTaps=false}={}){this.stereoTaps=stereoTaps;this.clock=clock;this.sampleRate=sampleRate;this.model=model;this.buffer=new Float32Array(16384);this.reset();}
+ reset(){
+  if(this.stereoTaps)this.taps=Array.from({length:3},()=>({low:0,band:0,sum:0,dc:0,data:new Float32Array(this.buffer.length)}));
+  this.voices=[0,1,2].map(()=>({acc:0,freq:0,pw:0,ctrl:0,noise:0x7ffff8,ad:0,sr:0,state:2,rate:0,exp:0,level:0,hold:true,out:0,msb:false,rose:false}));
+  this.fc=0;this.res=0;this.route=0;this.mode=0;this.low=this.band=0;this.phase=0;this.sum=0;this.count=0;this.length=0;this.dc=0;this.last=0;this.setFilter();
+ }
+ setFilter(){const x=this.fc/2047,hz=this.model===6581?220+Math.pow(x,2.6)*11800+x*1200:30+x*12000;this.f=2*Math.sin(Math.PI*Math.min(hz,16000)/this.clock);this.q=1/(0.707+(this.res>>4)/15*(this.model===6581?1.1:1.9));}
+ write(a,v){
+  if(a<21){const o=this.voices[a/7|0];switch(a%7){
+   case 0:o.freq=o.freq&0xff00|v;break;case 1:o.freq=o.freq&255|v<<8;break;case 2:o.pw=o.pw&0xf00|v;break;case 3:o.pw=o.pw&255|(v&15)<<8;break;
+   case 4:if(v&1&&!(o.ctrl&1)){o.state=0;o.hold=false;}else if(!(v&1)&&o.ctrl&1)o.state=2;if(v&8){o.acc=0;o.noise=0x7ffff8;}o.ctrl=v;break;case 5:o.ad=v;break;case 6:o.sr=v;break;}return;}
+  if(a===21){this.fc=this.fc&0x7f8|v&7;this.setFilter();}else if(a===22){this.fc=this.fc&7|v<<3;this.setFilter();}else if(a===23){this.res=v&0xf0;this.route=v&15;this.setFilter();}else if(a===24)this.mode=v;
+ }
+ read(a){if(a===25||a===26)return 0xff;if(a===27)return this.wave(2)>>4;if(a===28)return this.voices[2].level;return 0;}
+ wave(n){
+  const o=this.voices[n],w=o.ctrl>>4;if(!w)return o.held||0;let v=0xfff;
+  if(w&1){let t=o.acc;if(o.ctrl&4)t^=this.voices[(n+2)%3].acc&0x800000;v&=((t&0x800000?~o.acc:o.acc)>>11)&0xfff;}
+  if(w&2){v&=o.acc>>12;if(w&1)v&=v>>1;}
+  if(w&4)v&=o.ctrl&8||(o.acc>>12)>=o.pw?0xfff:0;
+  if(w&8){const s=o.noise;v&=(s>>9&0x800)|(s>>8&0x400)|(s>>5&0x200)|(s>>3&0x100)|(s>>2&0x80)|(s<<1&0x40)|(s<<3&0x20)|(s<<4&0x10);}
+  return o.held=v;
+ }
+ run(cycles){
+  const V=this.voices,step=this.sampleRate/this.clock;
+  while(cycles-->0){
+   for(let i=0;i<3;i++){
+    const o=V[i],before=o.acc;
+    if(!(o.ctrl&8)){o.acc=before+o.freq&0xffffff;if(~before&o.acc&0x080000)o.noise=(o.noise<<1|(o.noise>>22^o.noise>>17)&1)&0x7fffff;}o.rose=!!(~before&o.acc&0x800000);
+    const st=o.state,p=RATE[st===0?o.ad>>4:st===1?o.ad&15:o.sr&15];
+    if(++o.rate&0x8000)o.rate=1;
+    if(o.rate===p){
+     o.rate=0;
+     if(st===0){o.exp=0;o.level=o.level+1&255;if(o.level===255)o.state=1;}
+     else{const l=o.level,div=l>=94?1:l>=55?2:l>=27?4:l>=15?8:l>=7?16:30;if(++o.exp>=div){o.exp=0;if(!o.hold&&(st===2||l!==SUSTAIN[o.sr>>4])){o.level=l-1&255;if(!o.level)o.hold=true;}}}
+    }
+   }
+   for(let i=0;i<3;i++)if(V[i].ctrl&2&&V[(i+2)%3].rose)V[i].acc=0;
+   // mix at a quarter of the clock, enough above hearing
+   if(!(++this.phase&3)){
+    let direct=0,filtered=0;const r=this.route,m=this.mode;for(let i=0;i<3;i++){if(!this.taps&&!V[i].level&&this.model!==6581)continue;const s=(this.wave(i)-(this.model===6581?0x380:0x800))*V[i].level;if(this.taps){
+     // Linear decomposition of the shared filter with identical coefficients.
+     const a=this.taps[i],routed=r>>i&1,f=this.f*4;
+     a.low+=f*a.band;
+     const hi=(routed?s:0)-a.low-this.q*a.band;
+     a.band+=f*hi;
+     let value=!routed&&(i<2||!(m&128))?s:0;
+     if(m&16)value+=a.low;if(m&32)value+=a.band;if(m&64)value+=hi;
+     a.sum+=value*(m&15);
+    }
+    if(r>>i&1)filtered+=s;else if(i<2||!(m&0x80))direct+=s;}
+    const f=this.f*4;this.low+=f*this.band;const high=filtered-this.low-this.q*this.band;this.band+=f*high;
+    let v=direct;if(m&16)v+=this.low;if(m&32)v+=this.band;if(m&64)v+=high;this.sum+=(v+(this.model===6581?400000:0))*(m&15);this.count++;
+   }
+   this.last+=step;if(this.last>=1){this.last-=1;
+    if(this.taps)for(const a of this.taps){
+     const x=this.count?a.sum/this.count/60000000:0;
+     a.sum=0;a.dc+=(x-a.dc)*.0008;
+     if(this.length<a.data.length)a.data[this.length]=x-a.dc;
+    }
+    const v=this.count?this.sum/this.count/60000000:0;this.sum=0;this.count=0;this.dc+=(v-this.dc)*0.0008;if(this.length<this.buffer.length)this.buffer[this.length++]=Math.max(-1,Math.min(1,v-this.dc));}
+  }
+ }
+ takeTaps(){const n=this.length;this.length=0;return this.taps.map(a=>a.data.slice(0,n));}
+ take(){const b=this.buffer.slice(0,this.length);this.length=0;return b;}
+}
+if(typeof module!=='undefined'&&module.exports)module.exports={SID};root.MDSID={SID};
+})(typeof window!=='undefined'?window:globalThis);
+
+;
+/* SuperXT DREAM: Yamaha YM3812 (OPL2): 9 channels of two operators, rhythm mode, vibrato, tremolo, timers. Integer
+ * arithmetic with the chip's log-sine and exponential tables, 49716 samples a second, resampled to the asked rate.
+ * Written from the register-level behaviour of the chip, not checked against a real one. GPL-3.0-only. */
+(function(root){'use strict';
+const NATIVE=49716;
+const LOGSIN=new Uint16Array(256),EXP=new Uint16Array(256);
+for(let i=0;i<256;i++){LOGSIN[i]=Math.round(-Math.log2(Math.sin((i+.5)*Math.PI/512))*256);EXP[i]=Math.round((Math.pow(2,(255-i)/256)-1)*1024);}
+const MULT=[1,2,4,6,8,10,12,14,16,18,20,20,24,24,30,30],KSL=[0,32,40,45,48,51,53,55,56,58,59,60,61,62,63,64],KSLSHIFT=[8,1,2,0];
+const STEPS=[[0,1,0,1,0,1,0,1],[0,1,0,1,1,1,0,1],[0,1,1,1,0,1,1,1],[0,1,1,1,1,1,1,1]];
+const ATTACK=1,DECAY=2,SUSTAIN=3,RELEASE=4;
+/* register offset of an operator -> channel*2 + (0 modulator, 1 carrier) */
+const SLOT=new Int8Array(32).fill(-1);for(let ch=0;ch<9;ch++){const o=(ch/3|0)*8+ch%3;SLOT[o]=ch*2;SLOT[o+3]=ch*2+1;}
+class OPL2{
+ constructor(sampleRate=48000){this.rate=sampleRate;this.reset();}
+ reset(){
+  this.reg=new Uint8Array(256);this.addr=0;this.time=0;this.noise=1;this.used=false;this.phase=0;this.last=0;this.now=0;
+  this.op=Array.from({length:18},()=>({phase:0,env:511,state:RELEASE,key:0,out:0,prev:0}));
+  this.flags=0;this.started=[0,0];
+ }
+ /* ---- ports; the time in seconds runs the two timers */
+ timers(t){for(let i=0;i<2;i++){if(!(this.reg[4]&1<<i))continue;const period=(256-this.reg[2+i])*(i?.00032:.00008);if(t-this.started[i]>=period){if(!(this.reg[4]&0x40>>i))this.flags|=0x40>>i;this.started[i]=t;}}}
+ status(t){this.timers(t);return this.flags?this.flags|0x80:0;}
+ address(v){this.addr=v&255;}
+ write(v,t=0){
+  const a=this.addr;v&=255;this.used=true;
+  if(a===4){if(v&0x80){this.flags=0;return;}for(let i=0;i<2;i++)if(v&1<<i&&!(this.reg[4]&1<<i))this.started[i]=t;}
+  this.reg[a]=v;
+  if(a>=0xb0&&a<=0xb8){const ch=a-0xb0;for(let k=0;k<2;k++)this.key(ch*2+k,1,v&32);}
+  else if(a===0xbd){const on=v&32;for(const [slot,bit] of [[12,16],[13,16],[14,1],[15,8],[16,4],[17,2]])this.key(slot,2,on&&v&bit);}
+ }
+ /* source 1: the channel, 2: the drum */
+ key(n,source,on){
+  const o=this.op[n],before=o.key;o.key=on?before|source:before&~source;
+  if(!before&&o.key){o.state=ATTACK;o.phase=0;}else if(before&&!o.key)o.state=RELEASE;
+ }
+ /* one operator: the envelope and phase move, returns its phase before the move */
+ step(n){
+  const o=this.op[n],r=this.reg,ch=n>>1,off=(ch/3|0)*8+ch%3+(n&1)*3,flags=r[0x20+off],block=r[0xb0+ch]>>2&7;
+  let fnum=r[0xa0+ch]|(r[0xb0+ch]&3)<<8;
+  const scale=block<<1|fnum>>(r[8]&0x40?8:9)&1,ksr=flags&16?scale:scale>>2;
+  let R;
+  if(o.state===ATTACK){if(o.env===0){o.state=DECAY;R=r[0x60+off]&15;}else R=r[0x60+off]>>4;}
+  else if(o.state===DECAY){let sl=r[0x80+off]>>4;if(sl===15)sl=31;if(o.env>=sl<<4){o.state=SUSTAIN;R=flags&32?0:r[0x80+off]&15;}else R=r[0x60+off]&15;}
+  else if(o.state===SUSTAIN)R=flags&32?0:r[0x80+off]&15;
+  else R=r[0x80+off]&15;
+  if(R){
+   const rate=Math.min(63,R*4+ksr),high=rate>>2,low=rate&3;let inc=0;
+   if(o.state===ATTACK&&high===15)o.env=0;
+   else{
+    if(high<12){const shift=12-high;if(!(this.time&(1<<shift)-1))inc=STEPS[low][this.time>>shift&7];}
+    else inc=high===15?8:(1+STEPS[low][this.time&7])<<(high-12);
+    if(inc){if(o.state===ATTACK)o.env=Math.max(0,o.env+(~o.env*inc>>3));else o.env=Math.min(511,o.env+inc);}
+   }
+  }
+  if(flags&64){const pos=this.time>>10&7;let range=fnum>>7&7;if(!(pos&3))range=0;else if(pos&1)range>>=1;if(!(r[0xbd]&64))range>>=1;fnum+=pos&4?-range:range;}
+  const p=o.phase>>9&1023;o.phase=(o.phase+((((fnum<<block)>>1)*MULT[flags&15])>>1))&0x7ffff;return p;
+ }
+ /* the sample of operator n at phase p (10 bits) */
+ wave(n,p){
+  const o=this.op[n],r=this.reg,ch=n>>1,off=(ch/3|0)*8+ch%3+(n&1)*3,block=r[0xb0+ch]>>2&7,fnum=r[0xa0+ch]|(r[0xb0+ch]&3)<<8;
+  let att=o.env+((r[0x40+off]&63)<<2)+(Math.max(0,(KSL[fnum>>6]<<2)-((8-block)<<5))>>KSLSHIFT[r[0x40+off]>>6]);
+  if(r[0x20+off]&128){const pos=(this.time>>6)%210;att+=(pos<105?pos:210-pos)>>(r[0xbd]&128?2:4);}
+  const form=r[1]&32?r[0xe0+off]&3:0;p&=1023;let negate=false;
+  if(p&512){if(form===0)negate=true;else if(form===1)att=511;}
+  if(form===3&&p&256)att=511;
+  const level=LOGSIN[p&256?~p&255:p&255]+(Math.min(511,att)<<3),v=(EXP[level&255]+1024)<<1>>Math.min(31,level>>8);
+  return negate?-v:v;
+ }
+ sample(){
+  const r=this.reg,op=this.op,rhythm=r[0xbd]&32;let sum=0;
+  const phases=[];for(let n=0;n<18;n++)phases[n]=this.step(n);
+  for(let ch=0;ch<9;ch++){
+   if(rhythm&&ch>6)break;
+   const m=ch*2,c=m+1,mod=op[m],connection=r[0xc0+ch]&1,feedback=r[0xc0+ch]>>1&7;
+   const a=this.wave(m,phases[m]+(feedback?(mod.out+mod.prev)>>(9-feedback):0));mod.prev=mod.out;mod.out=a;
+   const drum=rhythm&&ch===6,b=this.wave(c,phases[c]+(connection?0:a));
+   sum+=drum?b*2:connection?a+b:b;
+  }
+  if(rhythm){
+   for(const m of [7,8]){op[m*2].prev=op[m*2].out=0;}
+   const hh=phases[14],tc=phases[17],noise=this.noise&1,rm=((hh>>2^hh>>7)|(hh>>3^tc>>5)|(tc>>3^tc>>5))&1;
+   sum+=2*(this.wave(14,rm<<9|(rm^noise?0xd0:0x34))                 /* hi-hat */
+    +this.wave(15,(hh>>8&1)<<9|((hh>>8^noise)&1)<<8)                /* snare */
+    +this.wave(16,phases[16])+this.wave(17,rm<<9|0x80));            /* tom, cymbal */
+  }
+  this.noise=this.noise>>1|((this.noise>>14^this.noise)&1)<<22;this.time=(this.time+1)&0x3ffffff;
+  return Math.max(-32768,Math.min(32767,sum));
+ }
+ /* fills out with samples of the asked rate, -1..1 */
+ render(out){
+  if(!this.used){out.fill(0);return out;}
+  const step=NATIVE/this.rate;
+  for(let i=0;i<out.length;i++){this.phase+=step;while(this.phase>=1){this.phase-=1;this.last=this.now;this.now=this.sample();}out[i]=(this.last+(this.now-this.last)*this.phase)/32768;}
+  return out;
+ }
+}
+const api={OPL2,NATIVE};if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.SX86OPL2=api;
+})(typeof globalThis!=='undefined'?globalThis:this);
+
+;
+/* SuperXT DREAM: SuperDMA (SPEC 14), eight channels, burst transfers. Registers: docs/DMA.md. GPL-3.0-only. */
+(function(root){'use strict';
+const CHANNELS=8,BURST=32,ORDER=[6,7,4,5,2,3,0,1],FAIR=8;
+const SPACE={HOST:0,FAST:2,VRAM:3,ROM:7,FDD:9,OAM:12},OP={COPY:0,MOVE:1,FILL:2,ZERO:3,COPY2D:4,SWAP16:5,SWAP32:6};
+/* bus clocks of one burst: the first word 3, every other 1 */
+const cost=bytes=>2+((bytes+1)>>1);
+class DMA{
+ constructor(card){this.card=card;this.reg=new Uint8Array(CHANNELS*32);this.job=new Array(CHANNELS).fill(null);this.credit=0;this.last=-1;this.row=0;}
+ in8(a){return this.reg[a&255];}
+ out8(a,v){a&=255;const at=a&31;if(at===2||at===3||at===28||at===29)return;this.reg[a]=v;if(at===1&&v&128)this.start(a>>5);}
+ w(c,i){return this.reg[c*32+i]|this.reg[c*32+i+1]<<8;}
+ long(c,i){return this.w(c,i)+this.w(c,i+2)*65536;}
+ set(c,i,v){this.reg[c*32+i]=v;this.reg[c*32+i+1]=v>>8;}
+ /* the bytes of a space, or null */
+ space(id){
+  const c=this.card,h=c.host;
+  switch(id){case SPACE.HOST:return h?h.mem:null;case SPACE.FAST:return c.ram;case SPACE.VRAM:return c.fb[c.back];case SPACE.ROM:return c.rom;case SPACE.FDD:return h?h.disk:null;case SPACE.OAM:return c.video.oam;}
+  return null;
+ }
+ start(n){
+  this.reg[n*32+1]&=127;
+  const op=this.reg[n*32],from=this.reg[n*32+4],to=this.reg[n*32+5],fills=op===OP.FILL||op===OP.ZERO,src=fills?null:this.space(from),dst=this.space(to);
+  const length=this.long(n,14),rows=op===OP.COPY2D?this.w(n,18):1,sa=this.long(n,6),da=this.long(n,10),ss=op===OP.COPY2D?this.w(n,20):0,ds=op===OP.COPY2D?this.w(n,22):0;
+  const fits=(m,a,stride)=>m&&a+stride*(rows-1)+length<=m.length,unit=op===OP.SWAP32?4:op===OP.SWAP16?2:1;
+  this.job[n]=null;
+  /* nothing writes the ROM or the host firmware */
+  if(op>6||!fits(dst,da,ds)||(!fills&&!fits(src,sa,ss))||to===SPACE.ROM||(to===SPACE.HOST&&da+ds*(rows-1)+length>0xf0000)||length%unit)return this.set(n,2,2);
+  if(!length||!rows)return this.finish(n);
+  this.job[n]={op,src,dst,sa,da,ss,ds,length,rows,row:0,done:0,value:op===OP.ZERO?0:this.reg[n*32+24],back:op===OP.MOVE&&src===dst&&da>sa};
+  this.set(n,2,1);
+ }
+ finish(n){this.job[n]=null;this.set(n,2,0);this.set(n,28,this.w(n,26));}
+ /* the channel of the next burst: by priority, but after FAIR bursts in a row another waiting one gets a turn */
+ pick(){
+  let first=-1;
+  for(const n of ORDER){if(!this.job[n])continue;if(first<0)first=n;if(n!==this.last||this.row<FAIR)return n;}
+  return first;
+ }
+ burst(n){
+  const j=this.job[n],size=Math.min(BURST,j.length-j.done),at=j.back?j.length-j.done-size:j.done,d=j.da+j.row*j.ds+at;
+  if(!j.src)j.dst.fill(j.value,d,d+size);
+  else{const s=j.sa+j.row*j.ss+at,part=j.src.slice(s,s+size),k=j.op===OP.SWAP16?1:j.op===OP.SWAP32?3:0;
+   if(k)for(let i=0;i<size;i++)j.dst[d+i]=part[i^k];else j.dst.set(part,d);}
+  j.done+=size;if(j.done>=j.length){j.done=0;if(++j.row>=j.rows)this.finish(n);}
+  return cost(size);
+ }
+ busy(){return this.job.some(Boolean);}
+ /* clocks of the bus; an idle controller saves nothing */
+ run(clocks){
+  this.credit+=clocks;
+  while(this.credit>0){const n=this.pick();if(n<0){this.credit=0;return;}if(n===this.last&&this.row<FAIR)this.row++;else{this.last=n;this.row=1;}this.credit-=this.burst(n);}
+ }
+}
+const api={DMA,SPACE,OP,cost};if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.SX86DMA=api;
+})(typeof globalThis!=='undefined'?globalThis:this);
+
+;
+/* SuperXT DREAM: DreamCodec DCC-1 (SPEC 16-20): RAW, RLE8, RLE16, LZSS, the DCC1 header, a queue of eight jobs and the
+ * services of INT 60h. Registers: docs/DCC.md. The codecs are plain functions, build scripts use them too. GPL-3.0-only. */
+(function(root){'use strict';
+const CODEC={RAW:0,RLE8:1,RLE16:2,LZSS:3},OP={COPY:0,ENCODE:1,DECODE:2,SIZE:3,VALIDATE:4},FLAG={IRQ:1,FALLBACK:2,HEADER:4,TRANSPARENT:8,TWOD:16,SWAP_IN:32,SWAP_OUT:64,WRITEBACK:128};
+const ERR={OK:0,COMMAND:1,CODEC:2,DESCRIPTOR:3,SOURCE:4,TARGET:5,SOURCE_RANGE:6,TARGET_RANGE:7,OVERFLOW:8,CORRUPT:9,REFERENCE:10,ALIGN:11,MODE:12,FULL:13,BUSY:14,ABORTED:18,JOB:19,HEADER:20,SELFTEST:21};
+const MAX=65536,MAGIC=[0x44,0x43,0x43,0x31];
+/* bus clocks per raw byte: [encode, decode], from the TURBO targets of SPEC 20.4 */
+const CLOCKS=[[9/16,9/16],[2,1],[1,.5],[10,2]];
+class CodecError extends Error{constructor(code){super('DCC error '+code);this.code=code;}}
+const fail=code=>{throw new CodecError(code);};
+
+function rleEncode(src,unit){
+ if(src.length%unit)fail(ERR.ALIGN);
+ const out=[],n=src.length/unit,same=(a,b)=>src[a*unit]===src[b*unit]&&(unit===1||src[a*2+1]===src[b*2+1]),run=i=>{let k=1;while(i+k<n&&k<128&&same(i,i+k))k++;return k;};
+ const put=(i,k)=>{for(let j=i*unit;j<(i+k)*unit;j++)out.push(src[j]);};
+ for(let i=0;i<n;){
+  const r=run(i);
+  if(r>=3){out.push(128|r-1);put(i,1);i+=r;continue;}
+  let k=0;while(i+k<n&&k<128&&run(i+k)<3)k++;out.push(k-1);put(i,k);i+=k;
+ }
+ return Uint8Array.from(out);
+}
+/* raw: the size that has to come out, or undefined for as much as the stream holds */
+function rleDecode(src,unit,raw){
+ const out=new Uint8Array(raw??MAX);let i=0,o=0;
+ while(i<src.length&&(raw===undefined||o<raw)){
+  const c=src[i++],k=(c&127)+1,bytes=c&128?unit:k*unit;
+  if(i+bytes>src.length)fail(ERR.CORRUPT);if(o+k*unit>out.length)fail(ERR.OVERFLOW);
+  if(c&128)for(let j=0;j<k*unit;j++)out[o++]=src[i+j%unit];else for(let j=0;j<bytes;j++)out[o++]=src[i+j];
+  i+=bytes;
+ }
+ if(raw!==undefined&&(o!==raw||i!==src.length))fail(ERR.CORRUPT);
+ return out.slice(0,o);
+}
+function lzssEncode(src){
+ const out=[],table=new Uint16Array(2048).fill(0xffff),n=src.length;
+ const hash=p=>((src[p]*251)^(src[p+1]*31)^src[p+2])&0x7ff,note=p=>{if(p+2<n&&p<0xffff)table[hash(p)]=p;};
+ for(let i=0,flags=0,bit=8;i<n;){
+  if(bit===8){flags=out.push(0)-1;bit=0;}
+  let len=0,dist=0;
+  if(i+2<n){const c=table[hash(i)];if(c!==0xffff&&i-c<=4096){while(len<18&&i+len<n&&src[c+len]===src[i+len])len++;dist=i-c;}}
+  if(len>=3){const ref=(dist-1)|(len-3)<<12;out.push(ref&255,ref>>8);for(let j=0;j<len;j++)note(i+j);i+=len;}
+  else{out[flags]|=1<<bit;out.push(src[i]);note(i);i++;}
+  bit++;
+ }
+ return Uint8Array.from(out);
+}
+function lzssDecode(src,raw){
+ const out=new Uint8Array(raw??MAX);let i=0,o=0;
+ while(i<src.length){
+  const flags=src[i++];
+  for(let bit=0;bit<8&&i<src.length;bit++){
+   if(flags>>bit&1){if(o>=out.length)fail(ERR.OVERFLOW);out[o++]=src[i++];continue;}
+   if(i+2>src.length)fail(ERR.CORRUPT);const ref=src[i]|src[i+1]<<8,dist=(ref&0xfff)+1,len=(ref>>12)+3;i+=2;
+   if(dist>o)fail(ERR.REFERENCE);if(o+len>out.length)fail(ERR.OVERFLOW);for(let j=0;j<len;j++,o++)out[o]=out[o-dist];
+  }
+ }
+ if(raw!==undefined&&o!==raw)fail(ERR.CORRUPT);
+ return out.slice(0,o);
+}
+function encode(codec,src){switch(codec){case 0:return src.slice();case 1:return rleEncode(src,1);case 2:return rleEncode(src,2);case 3:return lzssEncode(src);}return fail(ERR.CODEC);}
+function decode(codec,src,raw){switch(codec){case 0:if(raw!==undefined&&src.length!==raw)fail(ERR.CORRUPT);return src.slice();case 1:return rleDecode(src,1,raw);case 2:return rleDecode(src,2,raw);case 3:return lzssDecode(src,raw);}return fail(ERR.CODEC);}
+const le32=(b,o)=>(b[o]|b[o+1]<<8|b[o+2]<<16|b[o+3]<<24)>>>0;
+/* a DCC1 block: 16 bytes of header and the data; RAW is kept when packing saves nothing */
+function pack(codec,src,fallback=true){
+ let data=encode(codec,src);if(fallback&&data.length>=src.length){codec=0;data=src;}
+ const out=new Uint8Array(16+data.length),v=new DataView(out.buffer);out.set(MAGIC);out[4]=codec;v.setUint32(8,src.length,true);v.setUint32(12,data.length,true);out.set(data,16);return out;
+}
+function header(b){
+ if(b.length<16||MAGIC.some((c,i)=>b[i]!==c))fail(ERR.HEADER);
+ const h={codec:b[4],raw:le32(b,8),packed:le32(b,12)};if(h.codec>3||h.raw>MAX||h.packed+16>b.length)fail(ERR.HEADER);return h;
+}
+const swap16=b=>{if(b.length&1)fail(ERR.ALIGN);for(let i=0;i<b.length;i+=2){const t=b[i];b[i]=b[i+1];b[i+1]=t;}return b;};
+
+class DCC{
+ constructor(card){this.card=card;this.reg=new Uint8Array(32);this.queue=[];this.clocks=0;this.ready=false;this.error=0;this.result=0;this.job=0;}
+ w(r){return this.reg[r]|this.reg[r+1]<<8;}
+ /* one descriptor of 48 bytes in a space: what it says, or an error code */
+ read(space,at){
+  const m=this.card.dma.space(space);if(!m||at+48>m.length)return null;
+  const b=m.slice(at,at+48),u16=o=>b[o]|b[o+1]<<8;
+  return {mem:m,at,space,op:b[0],codec:b[1],flags:u16(2),from:u16(4),to:u16(6),src:le32(b,8),dst:le32(b,12),size:le32(b,16),capacity:le32(b,20),raw:le32(b,24),row:u16(28),height:u16(30),stride:le32(b,32),key:u16(36),id:u16(38)};
+ }
+ /* does the job at once; returns {size, error, fallback} and its time in bus clocks */
+ run1(d){
+  let size=0,clocks=16,fallback=false;
+  try{
+   if(d.op>4)fail(ERR.COMMAND);if(d.codec>3)fail(ERR.CODEC);
+   const source=this.card.dma.space(d.from);if(!source)fail(ERR.SOURCE);if(d.src+d.size>source.length)fail(ERR.SOURCE_RANGE);
+   if(d.size>MAX+MAX/8+16)fail(ERR.DESCRIPTOR);
+   let data=source.slice(d.src,d.src+d.size),codec=d.op===OP.COPY?0:d.codec,out;
+   if(d.flags&FLAG.SWAP_IN)swap16(data);
+   const encoding=d.op===OP.ENCODE||d.op===OP.SIZE;
+   if(encoding){
+    if(data.length>MAX)fail(ERR.DESCRIPTOR);
+    if(d.flags&FLAG.HEADER)out=pack(codec,data,!!(d.flags&FLAG.FALLBACK));
+    else{out=encode(codec,data);if(d.flags&FLAG.FALLBACK&&out.length>=data.length){out=data;fallback=true;}}
+    clocks+=data.length*CLOCKS[d.codec][0];
+   }else{
+    let raw=d.raw||undefined;
+    if(d.flags&FLAG.HEADER){const h=header(data);codec=h.codec;raw=h.raw;data=data.slice(16,16+h.packed);}
+    if(raw>MAX)fail(ERR.DESCRIPTOR);
+    out=decode(codec,data,raw);if(out.length>MAX)fail(ERR.DESCRIPTOR);clocks+=out.length*CLOCKS[codec][1];
+   }
+   size=out.length;
+   if(d.flags&FLAG.SWAP_OUT)swap16(out);
+   if(d.op===OP.SIZE||d.op===OP.VALIDATE)return {size,error:0,clocks,fallback};
+   this.write(d,out,codec);
+   return {size,error:0,clocks,fallback};
+  }catch(e){if(!(e instanceof CodecError))throw e;return {size:0,error:e.code,clocks,fallback};}
+ }
+ write(d,out,codec){
+  const to=this.card.dma.space(d.to);if(!to||d.to===7)fail(ERR.TARGET);
+  const two=d.flags&FLAG.TWOD,row=two?d.row:out.length,rows=two?d.height:1,stride=two?d.stride:0;
+  if(two&&(!row||row*rows!==out.length))fail(ERR.DESCRIPTOR);if(out.length>d.capacity)fail(ERR.OVERFLOW);
+  const end=d.dst+(rows?stride*(rows-1)+row:0);if(end>to.length||d.to===0&&end>0xf0000)fail(ERR.TARGET_RANGE);
+  const clear=d.flags&FLAG.TRANSPARENT,unit=codec===2?2:1,lo=d.key&255,hi=d.key>>8;
+  for(let y=0,i=0;y<rows;y++)for(let x=0,p=d.dst+y*stride;x<row;x+=unit,i+=unit){
+   if(clear&&out[i]===lo&&(unit===1||out[i+1]===hi))continue;
+   to[p+x]=out[i];if(unit===2)to[p+x+1]=out[i+1];
+  }
+ }
+ finish(d,r){
+  this.result=r.size;this.error=r.error;this.job=d.id;this.ready=true;
+  if(d.flags&FLAG.WRITEBACK){const v=new DataView(new ArrayBuffer(8));v.setUint32(0,r.size,true);v.setUint16(4,(r.error?2:1)|(r.fallback?4:0),true);v.setUint16(6,r.error,true);d.mem.set(new Uint8Array(v.buffer),d.at+40);}
+ }
+ submit(d){
+  if(!d)return ERR.DESCRIPTOR;if(this.queue.length>=8)return ERR.FULL;
+  this.queue.push({d,left:null,result:null});return 0;
+ }
+ busy(){return this.queue.length>0;}
+ /* clocks of the unit (the clock of the bus); jobs in the order they came */
+ run(clocks){
+  while(this.queue.length&&clocks>0){
+   const j=this.queue[0];if(j.left===null){j.result=this.run1(j.d);j.left=j.result.clocks;}
+   const used=Math.min(clocks,j.left);j.left-=used;clocks-=used;if(j.left<=0){this.queue.shift();this.finish(j.d,j.result);}
+  }
+ }
+ selfTest(){const src=Uint8Array.from({length:600},(_,i)=>i<300?7:i%13);return [1,2,3].every(c=>{const back=decode(c,encode(c,src),600);return back.every((v,i)=>v===src[i]);});}
+ in8(port){
+  const r=port&31,v={0:0xdcc1,4:(this.queue.length?1:0)|(this.ready?2:0),14:this.queue.length,16:this.result&65535,18:this.result>>>16,20:this.error,22:this.job,28:this.queue[0]?.left!=null?Math.max(0,100-(this.queue[0].left*100/this.queue[0].result.clocks|0)):0,30:0x0100}[r&~1];
+  const word=v??this.w(r&~1);return r&1?word>>8&255:word&255;
+ }
+ out8(port,v){
+  const r=port&31;this.reg[r]=v;
+  if(r!==7)return; /* the high byte of the command ends the write */
+  const c=this.w(6);
+  if(c===1){const e=this.submit(this.read(this.w(8),this.w(10)+this.w(12)*65536));if(e)this.error=e;}
+  else if(c===2)this.queue.shift();
+  else if(c===3)this.queue.length=Math.min(1,this.queue.length);
+  else if(c===4){this.ready=false;this.error=0;}
+  else if(c===5){this.queue.length=0;this.ready=false;this.error=this.result=this.job=0;}
+  else if(c===6)this.error=this.selfTest()?0:ERR.SELFTEST;
+  else this.error=ERR.COMMAND;
+ }
+ /* INT 60h, SPEC 36.4: AH the service, DS:SI the descriptor; returns the SX86 clocks it took */
+ service(cpu){
+  const r=cpu.r,ah=r[0]>>8,at=(cpu.s[3]*16+r[6])&0xfffff;let clocks=0;
+  const done=(value,error=0)=>{if(error){r[0]=error;cpu.flags|=1;}else{r[0]=value&65535;r[2]=value>>>16;cpu.flags&=~1;}};
+  const now=op=>{const d=this.read(0,at);if(!d)return done(0,ERR.DESCRIPTOR);if(this.queue.length)return done(0,ERR.BUSY);
+   if(op!==undefined){d.op=op;}const res=this.run1(d);this.finish(d,res);clocks=res.clocks*2;done(res.size,res.error);};
+  if(ah===0x00)done(0xdcc1);
+  else if(ah===0x01)done(0x0100);
+  else if(ah===0x02)done(0x000e);                       /* RLE8, RLE16, LZSS */
+  else if(ah===0x03)done(this.queue.length);
+  else if(ah===0x04){this.queue.length=0;this.ready=false;done(0);}
+  else if(ah===0x05)done(0,this.selfTest()?0:ERR.SELFTEST);
+  else if(ah>=0x10&&ah<=0x14)now([OP.ENCODE,OP.DECODE,OP.SIZE,OP.VALIDATE,OP.COPY][ah-0x10]);
+  else if(ah===0x20){const e=this.submit(this.read(0,at));done(0,e);}
+  else if(ah===0x21)done(this.queue.length?1:0);
+  else if(ah===0x26)done(this.result,this.error);
+  else done(0,ERR.COMMAND);
+  return clocks;
+ }
+}
+const api={DCC,CODEC,OP,FLAG,ERR,encode,decode,pack,header};if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.SX86DCC=api;
+})(typeof globalThis!=='undefined'?globalThis:this);
+
+;
+/* SuperXT DREAM: scanout unit of the card (SPEC 10-12): eight layers, 256 sprites, Copper. Registers: docs/VIDEO.md.
+ * All coordinates are in the 640×360 space, in every clock mode; COMPAT samples every second pixel. GPL-3.0-only. */
+(function(root){'use strict';
+const BASE=0x300,END=0x500,LAYER=0x400,W=640,H=360,SPRITES=256,BUDGET=64;
+class Video{
+ constructor(card){
+  this.card=card;this.reg=new Uint16Array((END-BASE)/2);this.oam=new Uint8Array(SPRITES*32);this.work=new Uint32Array(256);
+  this.line=new Uint8Array(W);this.group=new Uint8Array(W);this.owner=new Int16Array(W);
+ }
+ get(r){return this.reg[(r-BASE)>>1];}
+ set(r,v){this.reg[(r-BASE)>>1]=v;}
+ active(){if(this.get(0x300)&1||this.get(0x302)&1)return true;for(let n=0;n<8;n++)if(this.get(LAYER+n*32))return true;return false;}
+ /* called 60 times a second: the age of the animated sprites */
+ tick(){const o=this.oam;for(let i=0;i<SPRITES*32;i+=32)if(o[i+1]&1){const a=(o[i+30]<<8|o[i+31])+1;if(a<65536){o[i+30]=a>>8;o[i+31]=a;}}}
+ /* one texel of a picture width w: RAW8, DTC2, DTC4 */
+ texel(fmt,base,w,u,v){
+  const m=this.card.ram;if(fmt===0)return m[(base+v*w+u)&0xfffff];
+  const bytes=fmt===1?4:6,b=base+((v>>2)*((w+3)>>2)+(u>>2))*bytes,i=(v&3)*4+(u&3),bits=fmt===1?1:2,A=m[b&0xfffff],B=m[(b+1)&0xfffff],sel=m[(b+2+(i*bits>>3))&0xfffff]>>(i*bits&7)&(fmt===1?1:3);
+  return sel===0?A:fmt===1||sel===3?B:sel===1?this.card.mixColour(A,B):this.card.mixColour(B,A);
+ }
+ layer(n,y,w,step,fb){
+  const r=this.reg,k=(LAYER-BASE>>1)+n*16,type=r[k];if(!type)return;
+  const line=this.line,m=this.card.ram,add=r[k+3]&255,flags=r[k+12];
+  if(type===3){for(let x=0,i=y*W;x<w;x++,i++){const c=fb[i];if(c)line[x]=c;}return;}
+  const oy=r[k+5]<<16>>16;let sx=r[k+4],sy=oy+y*step;const table=r[k+10]*65536+r[k+11];
+  if(table){const a=(table+y*step*2)&0xffffe;sx+=m[a]<<8|m[a+1];}
+  const wide=r[k+2]&31,high=r[k+2]>>8&31,data=r[k+6]*65536+r[k+7],gfx=r[k+8]*65536+r[k+9];
+  if(type===2){ /* bitmap of 2^wide × 2^high */
+   const mx=(1<<wide)-1,my=(1<<high)-1;if(flags&1&&(sy<0||sy>my))return;const row=data+(sy&my)*(mx+1);
+   for(let x=0,X=sx<<16>>16;x<w;x++,X+=step){if(flags&2&&(X<0||X>mx))continue;const c=m[(row+(X&mx))&0xfffff];if(c)line[x]=(c+add)&255;}
+   return;
+  }
+  /* tile map of 2^wide × 2^high entries: tile 0..1023, 4000h flip x, 8000h flip y */
+  const t=r[k+1]&7,size=1<<t,tm=size-1,mx=(size<<wide)-1,my=(size<<high)-1;
+  if(flags&1&&(sy<0||sy>my))return;sy&=my;const row=data+((sy>>t)<<wide)*2,ty=sy&tm;
+  let at=-1,entry=0,base=0;
+  for(let x=0,X=(sx<<16>>16);x<w;x++,X+=step){
+   if(flags&2&&(X<0||X>mx))continue;const px=X&mx,col=px>>t;
+   if(col!==at){at=col;const a=(row+col*2)&0xffffe;entry=m[a]<<8|m[a+1];base=gfx+(entry&1023)*size*size+(entry&0x8000?tm-ty:ty)*size;}
+   const u=px&tm,c=m[(base+(entry&0x4000?tm-u:u))&0xfffff];if(c)line[x]=(c+add)&255;
+  }
+ }
+ /* the visible sprites with what is needed to walk them line by line */
+ sprites(){
+  const o=this.oam,list=[];
+  for(let n=0;n<SPRITES;n++){const i=n*32,s=j=>o[i+j]<<8|o[i+j+1],flags=s(0);o[i+28]=0;o[i+29]=0;if(!(flags&1))continue;
+   const w=Math.min(256,s(6)),h=Math.min(256,s(8));if(!w||!h)continue;
+   const frames=s(18)||1,period=s(20);let frame=0;
+   if(period&&frames>1){let f=s(30)/period|0;
+    if(flags&16){if(f>=frames){if(flags&32)continue;f=frames-1;}}
+    else if(flags&8){const p=frames*2-2;f%=p;if(f>=frames)f=p-f;}else f%=frames;frame=f;}
+   const fmt=flags>>8&3,stride=fmt===0?w*h:((w+3)>>2)*((h+3)>>2)*(fmt===1?4:6),scale=(s(22)||256)/256,angle=s(24)*Math.PI/32768,cos=Math.cos(angle),sin=Math.sin(angle);
+   const hw=w*scale/2,hh=h*scale/2,cx=(s(2)<<16>>16)+hw,cy=(s(4)<<16>>16)+hh,ex=Math.abs(cos)*hw+Math.abs(sin)*hh,ey=Math.abs(sin)*hw+Math.abs(cos)*hh;
+   list.push({n,flags,fmt,w,h,cx,cy,x0:cx-ex,x1:cx+ex,y0:cy-ey,y1:cy+ey,du:cos/scale,dv:-sin/scale,eu:sin/scale,ev:cos/scale,data:(s(12)*65536+s(14))+frame*stride,add:s(16)&255,priority:s(10)&15,group:o[i+27],mask:o[i+26]});
+  }
+  return list.sort((a,b)=>a.priority-b.priority||a.n-b.n);
+ }
+ sprite(p,y,w,step){
+  const Y=(y+.5)*step;if(Y<p.y0||Y>=p.y1)return;
+  const from=Math.max(0,Math.ceil(p.x0/step-.5)),to=Math.min(w,Math.ceil(p.x1/step-.5)),o=this.oam,line=this.line;
+  const dx=(from+.5)*step-p.cx,dy=Y-p.cy;let u=dx*p.du+dy*p.eu+p.w/2,v=dx*p.dv+dy*p.ev+p.h/2;
+  for(let x=from;x<to;x++,u+=p.du*step,v+=p.dv*step){
+   if(u<0||v<0||u>=p.w||v>=p.h)continue;let a=u|0,b=v|0;if(p.flags&2)a=p.w-1-a;if(p.flags&4)b=p.h-1-b;
+   const c=this.texel(p.fmt,p.data,p.w,a,b);if(!c)continue;line[x]=(c+p.add)&255;
+   if(p.group||p.mask){const other=this.group[x];if(other&p.mask)o[p.n*32+29]|=other&p.mask;const q=this.owner[x];if(q>=0&&o[q*32+26]&p.group)o[q*32+29]|=o[q*32+26]&p.group;if(p.group){this.group[x]=p.group;this.owner[x]=p.n;}}
+  }
+ }
+ colour(index,rgb565){
+  let r=(rgb565>>11)*255/31|0,g=(rgb565>>5&63)*255/63|0,b=(rgb565&31)*255/31|0;const card=this.card;
+  if(card.mono){const t=card.tintColour(),l=(r*3+g*6+b)/2550;r=t[0]*l;g=t[1]*l;b=t[2]*l;}
+  this.work[index]=(0xff000000|b<<16|g<<8|r)>>>0;
+ }
+ compose(m,fb,lut,over,out){
+  const step=W/m.w,half=step===2,line=this.line,m8=this.card.ram,work=this.work;work.set(lut);
+  const list=this.get(0x300)&1?this.sprites():[];
+  let pc=this.get(0x304)*65536+this.get(0x306),wait=0,running=!!(this.get(0x302)&1),loop=0,loopAt=0;
+  for(let y=0;y<m.h;y++){
+   const beam=y*step;
+   for(let budget=BUDGET;running&&wait<=beam&&budget--;){
+    const op=m8[pc&0xfffff]<<8|m8[(pc+1)&0xfffff],v=m8[(pc+2)&0xfffff]<<8|m8[(pc+3)&0xfffff],arg=op&0xfff;pc+=4;
+    switch(op>>12){
+     case 1:wait=arg;break;
+     case 2:if(arg>=BASE&&arg<END)this.set(arg,v);break;
+     case 3:this.colour(arg&255,v);break;
+     case 4:if(loopAt!==pc){loopAt=pc;loop=arg;}if(loop){loop--;pc-=(v+1)*4;}else loopAt=0;break;
+     case 5:if(beam>=arg)pc+=v*4;break;
+     default:running=false;
+    }
+   }
+   line.fill(this.get(0x308)&255,0,m.w);this.group.fill(0,0,m.w);this.owner.fill(-1,0,m.w);
+   let s=0;
+   for(let n=0;n<8;n++){this.layer(n,y,m.w,step,fb);while(s<list.length&&list[s].priority<=n*2+1)this.sprite(list[s++],y,m.w,step);}
+   let o=beam*W;for(let x=0;x<m.w;x++){const c=work[line[x]];out[o++]=c;if(half)out[o++]=c;}
+   for(let k=0;k<step;k++){const row=(beam+k)*W;if(k)out.copyWithin(row,row-W,row);if(over)for(let x=0;x<W;x++)if(over[row+x])out[row+x]=work[over[row+x]];}
+  }
+ }
+}
+const api={Video,BASE,END,LAYER};if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.SX86Video=api;
+})(typeof globalThis!=='undefined'?globalThis:this);
+
+;
+/* SuperXT DREAM: reference model of the Dream Game Card, first slice: M68000-D with geometry instructions, part of G3P
+ * (clear, triangles with depth and light, textures RAW8/DTC2/DTC4, overlay text), DREAM MONO, DAC with ADPCM, POKEY, SID.
+ * Register layout is provisional (docs/DEMO.md). GPL-3.0-only. */
+(function(root){'use strict';
+const node=typeof module!=='undefined'&&module.exports;
+const {M68000}=node?require('./m68k-core.js'):root.MDM68K,{POKEY}=node?require('./pokey.js'):root.MDPOKEY,{SID}=node?require('./sid.js'):root.MDSID;
+const P=node?require('./packed.js'):root.SX86Packed;
+const {Video,BASE,END}=node?require('./video.js'):root.SX86Video;
+const {DMA}=node?require('./dma.js'):root.SX86DMA;
+const {OPL2}=node?require('./opl2.js'):root.SX86OPL2;
+const {DCC}=node?require('./dcc.js'):root.SX86DCC;
+const {ALINE}=node?require('../development/isa.js'):root.SX86ISA;
+const W=640,H=360,RATE=48000,IO=0xf00000;
+const MODES=[{name:'COMPAT',mhz:16,bus:8,w:320,h:180,every:2},{name:'STANDARD',mhz:33,bus:16,w:640,h:360,every:2},{name:'TURBO',mhz:50,bus:25,w:640,h:360,every:1}];
+const SIN=new Int32Array(1024);for(let i=0;i<1024;i++)SIN[i]=Math.round(Math.sin(i*Math.PI/512)*65536);
+const STEP=[7,8,9,10,11,12,13,14,16,17,19,21,23,25,28,31,34,37,41,45,50,55,60,66,73,80,88,97,107,118,130,143,157,173,190,209,230,253,279,307,337,371,408,449,494,544,598,658,724,796,876,963,1060,1166,1282,1411,1552,1707,1878,2066,2272,2499,2749,3024,3327,3660,4026,4428,4871,5358,5894,6484,7132,7845,8630,9493,10442,11487,12635,13899,15289,16818,18500,20350,22385,24623,27086,29794,32767];
+const ADJUST=[-1,-1,-1,-1,2,4,6,8];
+/* 3x5 font, 15 bits a glyph, top row first */
+const FONT={A:'25755',B:'65656',C:'34443',D:'65556',E:'74647',F:'74644',G:'34553',H:'55755',I:'72227',J:'11152',K:'55655',L:'44447',M:'57755',N:'65555',O:'25552',P:'65644',Q:'25561',R:'65655',S:'34216',T:'72222',U:'55557',V:'55552',W:'55775',X:'55255',Y:'55222',Z:'71247',0:'75557',1:'26227',2:'61247',3:'61216',4:'55711',5:'74616',6:'34757',7:'71222',8:'75757',9:'75716','-':'00700','.':'00002','/':'11244',':':'02020','+':'02720',' ':'00000'};
+function palette(){
+ const hues=[[255,255,255],[255,96,80],[255,160,64],[255,224,96],[144,224,96],[64,208,160],[80,200,240],[96,144,255],[160,120,255],[232,112,216],[200,152,112],[152,168,184],[120,136,96],[255,192,168],[96,112,160],[200,64,64]];
+ const p=new Uint32Array(256);
+ for(let h=0;h<16;h++)for(let s=0;s<16;s++){const k=(s+1)/16,c=hues[h].map(v=>Math.round(v*k));p[h*16+s]=(0xff000000|c[2]<<16|c[1]<<8|c[0])>>>0;}
+ return p;
+}
+class Card{
+ constructor(program,rom){
+  this.ram=new Uint8Array(1<<20);this.rom=new Uint8Array(1<<20);this.rom.set(rom);
+  this.fb=[new Uint8Array(W*H),new Uint8Array(W*H)];this.over=new Uint8Array(W*H);this.z=new Uint16Array(W*H);this.back=0;
+  this.pal=palette();this.pixels=new Uint32Array(W*H);
+  this.mode=1;this.nextMode=1;this.frames=0;this.flips=0;this.flip=false;this.mono=0;this.tint=2;this.overlayOn=1;this.keys=0;this.port=new Uint16Array(64);this.tris=0;
+  this.dac=[0,1].map(()=>({on:false,adpcm:false,loop:false,addr:0,len:0,rate:11025,vol:0,pan:128,pos:0,phase:0,sample:0,pred:0,index:0}));
+  this.pokey=new POKEY({sampleRate:RATE});this.sid=new SID({sampleRate:RATE,model:8580});this.frac=[0,0,0,0];
+  this.pokey2=new POKEY({sampleRate:RATE});this.sid2=new SID({sampleRate:RATE,model:6581});this.opl=new OPL2(RATE);this.oplOut=new Float32Array(800);
+  /* mixer: volume and pan of OPL2, POKEY 1, POKEY 2, SID 8580, SID 6581; used: the chips that were ever written */
+  this.mix=[0,1,2,3,4].map(()=>({vol:255,pan:128}));this.used=0;
+  this.host=null;this.dma=new DMA(this);this.dcc=new DCC(this);this.video=new Video(this);this.cpu=new M68000(this);this.budget=0;this.running=false;if(program){this.ram.set(program,0);this.start();}
+ }
+ start(){this.cpu.reset();this.running=true;this.budget=0;}
+ /* ---- bus */
+ read8(a){if(a<0x100000)return this.ram[a];if(a>=0x200000&&a<0x300000)return this.rom[a-0x200000];if(a>=0x1d0000&&a<0x1d2000)return this.video.oam[a-0x1d0000];if(a>=IO){const v=this.read16(a&~1);return a&1?v&255:v>>8;}return 0xff;}
+ read16(a){
+  if(a<0x100000)return this.ram[a]<<8|this.ram[a+1];
+  if(a>=0x200000&&a<0x300000)return this.rom[a-0x200000]<<8|this.rom[a-0x1fffff];
+  if(a>=0x1d0000&&a<0x1d2000)return this.video.oam[a-0x1d0000]<<8|this.video.oam[a-0x1cffff];
+  if(a>=IO+BASE&&a<IO+END)return this.video.get(a-IO);
+  if(a>=IO+0x500&&a<IO+0x600)return this.dma.in8(a-IO)<<8|this.dma.in8(a-IO+1);
+  if(a>=IO+0x600&&a<IO+0x620)return this.dcc.in8(a-IO)<<8|this.dcc.in8(a-IO+1);
+  if(a===IO+0x140)return this.opl.status(this.seconds())<<8|this.opl.status(this.seconds());
+  if(a>=IO){const m=MODES[this.mode];switch(a-IO){case 0:return this.mode;case 2:return m.w;case 4:return m.h;case 6:return this.frames&0xffff;case 8:return this.keys;case 10:return this.dac[0].on|this.dac[1].on<<1;}}
+  return 0xffff;
+ }
+ write8(a,v){if(a<0x100000)this.ram[a]=v;else if(a>=0x1d0000&&a<0x1d2000)this.video.oam[a-0x1d0000]=v;else if(a>=IO)this.out(a-IO&~1,v);}
+ write16(a,v){if(a<0x100000){this.ram[a]=v>>8;this.ram[a+1]=v;}else if(a>=0x1d0000&&a<0x1d2000){this.video.oam[a-0x1d0000]=v>>8;this.video.oam[a-0x1cffff]=v;}else if(a>=IO)this.out(a-IO,v);}
+ out(r,v){
+  if(r>=0x500&&r<0x600){this.dma.out8(r,v&255);this.dma.out8(r+1,v>>8);} /* registers are little-endian words on both sides */
+  else if(r>=0x600&&r<0x620){this.dcc.out8(r,v&255);this.dcc.out8(r+1,v>>8);}
+  else if(r>=BASE&&r<END)this.video.set(r,v);
+  else if(r<0x80){this.port[r>>1]=v;
+   if(r===0x10)this.command(v);
+   else if(r===0x12){this.mono=v&1;this.tint=v>>8&15;}
+   else if(r===0x14)this.overlayOn=v&1;
+  }else if(r<0xc0){const c=this.dac[(r-0x80)>>5],n=(r&31)>>1,p=0x80+((r-0x80)&0xe0);
+   const long=i=>this.port[(p+i)>>1&63]*65536+this.port[(p+i+2)>>1&63];
+   this.port[r>>1&63]=v;
+   if(n===4)c.rate=v;else if(n===5)c.vol=v&255;else if(n===6)c.pan=v&255;
+   else if(n===7){c.on=!!(v&1);if(v&1){c.adpcm=!!(v&2);c.loop=!!(v&4);c.addr=long(0);c.len=long(4);c.pos=0;c.phase=0;c.pred=0;c.index=0;c.sample=0;}}
+  }else if(r>=0x100&&r<0x120){this.used|=2;this.pokey.write((r-0x100)>>1,v&255);}
+  else if(r>=0x120&&r<0x140){this.used|=4;this.pokey2.write((r-0x120)>>1,v&255);}
+  else if(r===0x140)this.opl.address(v);else if(r===0x142)this.opl.write(v,this.seconds());
+  else if(r>=0x200&&r<0x240){this.used|=8;this.sid.write((r-0x200)>>1,v&255);}
+  else if(r>=0x240&&r<0x280){this.used|=16;this.sid2.write((r-0x240)>>1,v&255);}
+  else if(r>=0x700&&r<0x70a){const m=this.mix[(r-0x700)>>1];m.vol=v>>8&255;m.pan=v&255;}
+ }
+ seconds(){return this.cpu.cycles/(MODES[this.mode].mhz*1e6);}
+ w(i){return this.port[i>>1];}
+ long(i){return (this.port[i>>1]*65536+this.port[(i>>1)+1])>>>0;}
+ /* ---- own instructions, fixed registers (docs/DEMO.md) */
+ s16(a){return this.read16(a)<<16>>16;}
+ s32(a){return this.read16(a)<<16|this.read16(a+2);}
+ w32(a,v){this.write16(a,v>>>16&0xffff);this.write16(a+2,v&0xffff);}
+ matrix(a){const m=new Array(12);for(let i=0;i<12;i++)m[i]=this.s32(a+i*4);return m;}
+ store(a,m){for(let i=0;i<12;i++)this.w32(a+i*4,m[i]|0);}
+ mul(a,b){const r=new Array(12);for(let y=0;y<3;y++)for(let x=0;x<4;x++){let s=a[y*4]*b[x]+a[y*4+1]*b[4+x]+a[y*4+2]*b[8+x];if(x===3)s+=a[y*4+3]*65536;r[y*4+x]=Math.floor(s/65536);}return r;}
+ aline(op){
+  const d=this.cpu.d,a=this.cpu.a;
+  switch(op){
+   case ALINE['d.matid']:this.store(a[0],[65536,0,0,0,0,65536,0,0,0,0,65536,0]);this.cpu.cycles+=24;return true;
+   case ALINE['d.matrot']:{ /* a0 out, a1 three angles (65536 = a turn), a2 pivot */
+    const sin=i=>SIN[(this.read16(a[1]+i*2)>>6)&1023],cos=i=>SIN[((this.read16(a[1]+i*2)>>6)+256)&1023],[px,py,pz]=[0,2,4].map(o=>this.s16(a[2]+o));
+    const x=[65536,0,0,0,0,cos(0),-sin(0),0,0,sin(0),cos(0),0],y=[cos(1),0,sin(1),0,0,65536,0,0,-sin(1),0,cos(1),0],z=[cos(2),-sin(2),0,0,sin(2),cos(2),0,0,0,0,65536,0];
+    const r=this.mul(z,this.mul(y,x));r[3]=px*65536-(r[0]*px+r[1]*py+r[2]*pz);r[7]=py*65536-(r[4]*px+r[5]*py+r[6]*pz);r[11]=pz*65536-(r[8]*px+r[9]*py+r[10]*pz);this.store(a[0],r);this.cpu.cycles+=90;return true;}
+   case ALINE['d.matmul']:this.store(a[0],this.mul(this.matrix(a[1]),this.matrix(a[2])));this.cpu.cycles+=60;return true; /* a0 = a1 * a2 */
+   case ALINE['d.skin']: /* a0 vertices x,y,z,bone; a1 bone matrices of 48 bytes; a2 out x,y,z; d0 count */
+   case ALINE['d.transform']:{ /* the same with one matrix at a1 and vertices of 3 words */
+    const skin=op===ALINE['d.skin'],n=d[0]&0xffff,cache=[];
+    for(let i=0;i<n;i++){const s=a[0]+i*(skin?8:6),b=skin?this.read16(s+6):0,m=cache[b]||(cache[b]=this.matrix(a[1]+b*48)),x=this.s16(s),y=this.s16(s+2),z=this.s16(s+4);
+     for(let k=0;k<3;k++)this.write16(a[2]+i*6+k*2,Math.floor((m[k*4]*x+m[k*4+1]*y+m[k*4+2]*z+m[k*4+3])/65536)&0xffff);}
+    this.cpu.cycles+=8+n*(skin?18:14);return true;}
+   case ALINE['d.fill']:{for(let i=0;i<(d[0]&0xffff);i++)this.write16(a[0]+i*2,d[1]&0xffff);this.cpu.cycles+=8+(d[0]&0xffff)*2;return true;}
+   case ALINE['d.copy']:{for(let i=0;i<(d[0]&0xffff);i++)this.write16(a[1]+i*2,this.read16(a[0]+i*2));this.cpu.cycles+=8+(d[0]&0xffff)*2;return true;}
+   case ALINE['d.fmul']:d[0]=Number(BigInt.asIntN(32,BigInt(d[0])*BigInt(d[1])>>16n));this.cpu.cycles+=20;return true; /* 16.16 */
+   case ALINE['d.dot4']:d[2]=P.dot4(d[2],d[0],d[1]);this.cpu.cycles+=8;return true;
+   case ALINE['d.addus4']:d[0]=P.addus4(d[0]>>>0,d[1]>>>0);return true;
+   case ALINE['d.subus4']:d[0]=P.subus4(d[0]>>>0,d[1]>>>0);return true;
+   case ALINE['d.lerp4']:d[0]=P.lerp4(d[0]>>>0,d[1]>>>0,d[2]);return true;
+   case ALINE['d.relu4']:d[0]=P.relu4(d[0]>>>0);return true;
+   case ALINE['d.manh']:d[0]=P.manh(d[0],d[2],d[1],d[3]);return true; /* |d0-d1| + |d2-d3| */
+   case ALINE['d.dotv']:{let n=d[0]&0xffff,acc=d[2];for(let i=0;i<n;i++)acc=acc+(this.read8(a[0]+i)<<24>>24)*(this.read8(a[1]+i)<<24>>24)|0;a[0]+=n;a[1]+=n;d[2]=acc;d[0]&=~0xffff;this.cpu.cycles+=8+n*2;return true;}
+   case ALINE['d.argmax']:{let n=d[0]&0xffff,best=-129,at=0;for(let i=0;i<n;i++){const v=this.read8(a[0]+i)<<24>>24;if(v>best){best=v;at=i;}}d[1]=at;d[2]=best;this.cpu.cycles+=8+n*2;return true;}
+   default:return false;
+  }
+ }
+ /* ---- G3P: parameters in the ports, a write of the command starts it */
+ command(c){
+  const m=MODES[this.mode],sx=m.w/W,fb=this.fb[this.back];
+  if(c===1){fb.fill(0);for(let y=0;y<m.h;y++){const v=this.w(0x20)+(y*(this.w(0x22)-this.w(0x20))/m.h|0);fb.fill(v,y*W,y*W+m.w);}this.z.fill(0xffff);this.over.fill(0);this.tris=0;}
+  else if(c===2){ /* mesh: 20h vertices, 24h faces (a,b,c,colour), 28h count, 2Ah x, 2Ch y, 2Eh distance, 30h turn */
+   const v=this.long(0x20),f=this.long(0x24),n=this.w(0x28),ox=this.w(0x2a)<<16>>16,oy=this.w(0x2c)<<16>>16,dist=this.w(0x2e),ang=this.w(0x30)>>6,s=SIN[ang&1023]/65536,co=SIN[(ang+256)&1023]/65536,focal=560;
+   const point=i=>{const x=this.s16(v+i*6),y=this.s16(v+i*6+2),z=this.s16(v+i*6+4),rx=x*co+z*s+ox,rz=-x*s+z*co+dist,ry=y+oy,k=focal/rz;return {x:(W/2+rx*k)*sx,y:(H/2-ry*k)*sx,z:rz,X:rx,Y:ry};};
+   for(let i=0;i<n;i++){const p=[0,2,4].map(o=>point(this.read16(f+i*8+o))),[A,B,C]=p;
+    if((B.x-A.x)*(C.y-A.y)-(B.y-A.y)*(C.x-A.x)>=0)continue;
+    const ux=B.X-A.X,uy=B.Y-A.Y,uz=B.z-A.z,vx=C.X-A.X,vy=C.Y-A.Y,vz=C.z-A.z,nx=uy*vz-uz*vy,ny=uz*vx-ux*vz,nz=ux*vy-uy*vx,len=Math.hypot(nx,ny,nz)||1,light=Math.max(0,-(nx*-.4+ny*.6+nz*-.7)/len);
+    const col=this.read16(f+i*8+6),shade=col&0x100?col&255:(col&0xf0)|Math.min(15,4+(light*11|0));this.triangle(p,shade,true);this.tris++;}
+  }else if(c===3){ /* DTC compress: 20h source RAW8 64x64, 24h out, 28h kind 2 or 4 */
+   const src=this.long(0x20),out=this.long(0x24),kind=this.w(0x28);let o=out;
+   for(let by=0;by<16;by++)for(let bx=0;bx<16;bx++){const px=[];for(let i=0;i<16;i++)px.push(this.read8(src+(by*4+(i>>2))*64+bx*4+(i&3)));
+    const A=Math.min(...px),B=Math.max(...px),pal=kind===2?[A,B]:[A,this.mixColour(A,B),this.mixColour(B,A),B];
+    let mask=0;for(let i=0;i<16;i++){let best=0;for(let k=1;k<pal.length;k++)if(Math.abs(pal[k]-px[i])<Math.abs(pal[best]-px[i]))best=k;mask=(mask|best<<(i*(kind===2?1:2)))>>>0;}
+    this.write8(o++,A);this.write8(o++,B);for(let i=0;i<kind;i++)this.write8(o++,mask>>>(8*i)&255);}
+  }else if(c===4){ /* textured quad: 20h texture, 24h format 1 RAW8, 2 DTC2, 4 DTC4; 26h x, 28h y, 2Ah size, 2Ch turn */
+   const t=this.long(0x20),fmt=this.w(0x24),cx=this.w(0x26),cy=this.w(0x28),r=this.w(0x2a),ang=this.w(0x2c)>>6,s=SIN[ang&1023]/65536,co=SIN[(ang+256)&1023]/65536;
+   const q=[[-1,-1,0,0],[1,-1,63,0],[1,1,63,63],[-1,1,0,63]].map(([x,y,u,v])=>({x:(cx+(x*co-y*s)*r)*sx,y:(cy+(x*s+y*co)*r)*sx,z:1,u,v}));
+   const tex=(u,v)=>{if(fmt===1)return this.read8(t+v*64+u);const b=t+((v>>2)*16+(u>>2))*(fmt+2),i=(v&3)*4+(u&3),A=this.read8(b),B=this.read8(b+1),sel=this.read8(b+2+(i*(fmt===2?1:2)>>3))>>(i*(fmt===2?1:2)&7)&(fmt===2?1:3);return sel===0?A:fmt===2||sel===3?B:sel===1?this.mixColour(A,B):this.mixColour(B,A);};
+   this.triangle([q[0],q[1],q[2]],tex,false);this.triangle([q[0],q[2],q[3]],tex,false);
+  }else if(c===5){ /* overlay text, 640x360: 20h string, 24h x, 26h y, 28h colour, 2Ah scale */
+   let a=this.long(0x20),x=this.w(0x24);const y=this.w(0x26),col=this.w(0x28),k=this.w(0x2a)||1;
+   for(let ch;(ch=this.read8(a++));x+=4*k){const g=FONT[String.fromCharCode(ch)]||FONT[' '];for(let r=0;r<5;r++)for(let b=0;b<3;b++)if(+g[r]&4>>b)for(let j=0;j<k;j++)for(let i=0;i<k;i++){const X=x+b*k+i,Y=y+r*k+j;if(X<W&&Y<H)this.over[Y*W+X]=col;}}
+  }else if(c===6)this.flip=true;
+ }
+ mixColour(a,b){return (a&0xf0)===(b&0xf0)?(2*a+b+1)/3|0:((2*(a&15)+(b&15)+1)/3|0)|(a&0xf0);}
+ /* edge functions stepped along the row; depth: colour is an index, otherwise a texture function */
+ triangle([A,B,C],colour,depth){
+  const m=MODES[this.mode],fb=this.fb[this.back],zb=this.z,area=(B.x-A.x)*(C.y-A.y)-(B.y-A.y)*(C.x-A.x);if(!area)return;
+  const x0=Math.max(0,Math.floor(Math.min(A.x,B.x,C.x))),x1=Math.min(m.w-1,Math.ceil(Math.max(A.x,B.x,C.x))),y0=Math.max(0,Math.floor(Math.min(A.y,B.y,C.y))),y1=Math.min(m.h-1,Math.ceil(Math.max(A.y,B.y,C.y)));
+  const inv=1/area,ax=(B.y-C.y)*inv,bx=(C.y-A.y)*inv,px=x0+.5,zx=depth?8*(ax*(A.z-C.z)+bx*(B.z-C.z)):0;
+  for(let y=y0;y<=y1;y++){const py=y+.5;let a=((B.x-px)*(C.y-py)-(B.y-py)*(C.x-px))*inv,b=((C.x-px)*(A.y-py)-(C.y-py)*(A.x-px))*inv,i=y*W+x0,inside=false;
+   let z=depth?8*(C.z+a*(A.z-C.z)+b*(B.z-C.z)):0;
+   for(let x=x0;x<=x1;x++,i++,a+=ax,b+=bx,z+=zx){const c=1-a-b;
+    if(a<0||b<0||c<0){if(inside)break;continue;}inside=true;
+    if(depth){const d=z|0;if(d<zb[i]){zb[i]=d;fb[i]=colour;}}
+    else fb[i]=colour(Math.max(0,Math.min(63,a*A.u+b*B.u+c*C.u|0)),Math.max(0,Math.min(63,a*A.v+b*B.v+c*C.v|0)));}}
+ }
+ /* ---- one 1/60 s: the processor, the picture, the sound */
+ tintColour(){return [[255,176,0],[64,255,96],[96,224,255],[255,255,255]][this.tint&3];}
+ compose(){
+  const m=MODES[this.mode],fb=this.fb[this.back^1],over=this.over,out=this.pixels,half=m.w!==W,key=this.mono?this.tint&3:4;
+  if(key!==this.lutKey){this.lutKey=key;const tint=this.tintColour();
+   this.lut=key===4?this.pal:this.pal.map(c=>{const l=((c&255)*3+(c>>8&255)*6+(c>>16&255))/10/255;return (0xff000000|(tint[2]*l)<<16|(tint[1]*l)<<8|(tint[0]*l))>>>0;});}
+  const lut=this.lut,show=this.overlayOn;
+  if(this.video.active()){this.video.compose(m,fb,lut,show?over:null,out);return;}
+  for(let y=0,i=0;y<H;y++){const row=(half?y>>1:y)*W;for(let x=0;x<W;x++,i++){const o=show?over[i]:0;out[i]=lut[o||fb[row+(half?x>>1:x)]];}}
+ }
+ adpcm(c,n){
+  const byte=this.read8(c.addr+(n>>1)),code=n&1?byte>>4:byte&15,step=STEP[c.index];let diff=step>>3;if(code&1)diff+=step>>2;if(code&2)diff+=step>>1;if(code&4)diff+=step;
+  c.pred=Math.max(-32768,Math.min(32767,c.pred+(code&8?-diff:diff)));c.index=Math.max(0,Math.min(88,c.index+ADJUST[code&7]));return c.pred;
+ }
+ audio(left,right){
+  const n=left.length;if(this.oplOut.length!==n)this.oplOut=new Float32Array(n);
+  const chips=[[this.pokey,1789773,.35],[this.pokey2,1789773,.35],[this.sid,985248,.9],[this.sid2,985248,.9]],out=[[this.opl.render(this.oplOut),1.5,0]];
+  chips.forEach(([chip,clock,gain],i)=>{if(!(this.used&2<<i))return;this.frac[i]+=clock/60;const c=this.frac[i]|0;this.frac[i]-=c;chip.run(c);out.push([chip.take(),gain,i+1]);});
+  const gains=out.map(([,gain,k])=>{const m=this.mix[k],v=gain*m.vol/255;return [v*Math.min(255,510-m.pan*2)/255,v*Math.min(255,m.pan*2)/255];});
+  for(let i=0;i<n;i++){let l=0,r=0;for(let k=0;k<out.length;k++){const v=out[k][0][i]||0;l+=v*gains[k][0];r+=v*gains[k][1];}
+   for(const c of this.dac){if(!c.on)continue;c.phase+=c.rate;
+    while(c.phase>=RATE){c.phase-=RATE;if(c.pos>=c.len){if(!c.loop){c.on=false;c.sample=0;break;}c.pos=0;c.pred=0;c.index=0;}c.sample=c.adpcm?this.adpcm(c,c.pos):(this.read8(c.addr+c.pos)<<24>>24)*256;c.pos++;}
+    const v=c.sample/32768*c.vol/255;l+=v*Math.min(255,510-c.pan*2)/255;r+=v*Math.min(255,c.pan*2)/255;}
+   left[i]=Math.max(-1,Math.min(1,l));right[i]=Math.max(-1,Math.min(1,r));}
+ }
+ frame(){
+  if(this.nextMode!==this.mode){this.mode=this.nextMode;for(const f of this.fb)f.fill(0);this.over.fill(0);}
+  const m=MODES[this.mode];this.frames++;this.video.tick();
+  if(this.frames%m.every===0){this.cpu.irq=6;}
+  if(!this.running){this.dma.run(m.bus*1e6/60);this.dcc.run(m.bus*1e6/60);return false;}
+  /* sixteen slices, so that a program waiting for a transfer sees it end within a picture */
+  for(let s=0;s<16;s++){this.dma.run(m.bus*1e6/960);this.dcc.run(m.bus*1e6/960);this.budget+=m.mhz*1e6/960;
+   while(this.budget>0){this.budget-=this.cpu.step();if(this.cpu.irq&&this.cpu.mask>=6)this.cpu.irq=0;if(this.cpu.halted)throw new Error('M68000-D halted');if(this.cpu.stopped&&!this.cpu.irq){this.budget=0;}}}
+  if(this.flip){this.flip=false;this.back^=1;this.flips++;this.compose();return true;}
+  return false;
+ }
+}
+const api={Card,MODES,RATE,W,H,IO,STEP,ADJUST};if(node)module.exports=api;else root.SX86Card=api;
+})(typeof globalThis!=='undefined'?globalThis:this);
+
+;
+/* SuperXT DREAM: the firmware of the board, in JS: text screen (INT 10h), keyboard (16h), one 720K floppy (13h, 19h),
+ * memory and time (11h, 12h, 15h, 1Ah, 08h). Every handled vector points to "out n,al; iret" at F000:E000+8n; a write of
+ * that port from segment F000 is the call. GPL-3.0-only. */
+(function(root){'use strict';
+const VECTORS=[0x08,0x10,0x11,0x12,0x13,0x15,0x16,0x19,0x1a],COLS=80,ROWS=25,SCREEN=0xb8000,CYL=80,HEADS=2,SECTORS=9;
+class BIOS{
+ constructor(machine,disk){this.m=machine;this.disk=disk;this.clock=0;this.waiting=false;}
+ w16(a,v){this.m.mem[a]=v&255;this.m.mem[a+1]=v>>8&255;}
+ r16(a){return this.m.mem[a]|this.m.mem[a+1]<<8;}
+ boot(){
+  const {mem,cpu}=this.m;
+  for(let n=0;n<256;n++){this.w16(n*4,0xffff&0xdff0);this.w16(n*4+2,0xf000);}mem[0xfdff0]=0xcf;
+  for(const n of VECTORS){const at=0xfe000+n*8;mem.set(n===8?[0xe6,8,0xcd,0x1c,0xcf]:[0xe6,n,0xcf],at);this.w16(n*4,0xe000+n*8);}
+  /* INT 60h (video mode) and 61h (card), so that programs started from DOS reach the card */
+  for(const [n,port] of [[0x60,0xe0],[0x61,0xe1]]){mem.set([0xe6,port,0xcf],0xfe000+n*8);this.w16(n*4,0xe000+n*8);}
+  this.w16(0x410,0x0021);this.w16(0x413,640);this.w16(0x41a,0x1e);this.w16(0x41c,0x1e);this.w16(0x480,0x1e);this.w16(0x482,0x3e);
+  mem[0x449]=3;this.w16(0x44a,COLS);mem[0x484]=ROWS-1;this.clear(0,0,ROWS-1,COLS-1,7);this.cursor(0,0);
+  cpu.reset();this.load();
+ }
+ load(){ /* the first sector to 0000:7C00 */
+  const {mem,cpu}=this.m;mem.set(this.disk.subarray(0,512),0x7c00);
+  for(let s=0;s<4;s++)cpu.setSeg(s,0);cpu.ip=0x7c00;cpu.r[4]=0x7c00;cpu.r[2]=0;cpu.flags=0x202;
+ }
+ /* ---- screen */
+ at(r,c){return SCREEN+(r*COLS+c)*2;}
+ position(){const v=this.r16(0x450);return [v>>8,v&255];}
+ cursor(r,c){this.w16(0x450,r<<8|c);}
+ clear(top,left,bottom,right,attr){for(let r=top;r<=bottom;r++)for(let c=left;c<=right;c++){this.m.mem[this.at(r,c)]=32;this.m.mem[this.at(r,c)+1]=attr;}}
+ scroll(lines,attr,top,left,bottom,right,up){
+  bottom=Math.min(bottom,ROWS-1);right=Math.min(right,COLS-1);const h=bottom-top+1,mem=this.m.mem;
+  if(!lines||lines>=h)return this.clear(top,left,bottom,right,attr);
+  for(let i=0;i<h-lines;i++){const to=up?top+i:bottom-i,from=up?to+lines:to-lines;mem.copyWithin(this.at(to,left),this.at(from,left),this.at(from,right)+2);}
+  if(up)this.clear(bottom-lines+1,left,bottom,right,attr);else this.clear(top,left,top+lines-1,right,attr);
+ }
+ teletype(ch){
+  let [r,c]=this.position();
+  if(ch===13)c=0;else if(ch===10)r++;else if(ch===8){if(c)c--;}else if(ch!==7){this.m.mem[this.at(r,c)]=ch;if(++c===COLS){c=0;r++;}}
+  if(r>=ROWS){this.scroll(1,this.m.mem[this.at(ROWS-1,0)+1],0,0,ROWS-1,COLS-1,true);r=ROWS-1;}
+  this.cursor(r,c);
+ }
+ video(r){
+  const ah=r[0]>>8,al=r[0]&255,mem=this.m.mem,[row,col]=this.position();
+  switch(ah){
+   case 0x00:mem[0x449]=al&127;if(!(al&128))this.clear(0,0,ROWS-1,COLS-1,7);this.cursor(0,0);break;
+   case 0x02:this.cursor(Math.min(r[2]>>8,ROWS-1),Math.min(r[2]&255,COLS-1));break;
+   case 0x03:r[2]=this.r16(0x450);r[1]=0x0607;break;
+   case 0x06:case 0x07:this.scroll(al,r[3]>>8,r[1]>>8,r[1]&255,r[2]>>8,r[2]&255,ah===6);break;
+   case 0x08:r[0]=this.r16(this.at(row,col));break;
+   case 0x09:case 0x0a:for(let i=0,p=this.at(row,col);i<r[1]&&p<this.at(ROWS,0);i++,p+=2){mem[p]=al;if(ah===9)mem[p+1]=r[3]&255;}break;
+   case 0x0e:this.teletype(al);break;
+   case 0x0f:r[0]=COLS<<8|mem[0x449];r[3]&=255;break;
+  }
+ }
+ /* ---- keyboard: the ring of the BIOS data area */
+ key(scan,ascii){const tail=this.r16(0x41c),next=tail+2>=0x3e?0x1e:tail+2;if(next===this.r16(0x41a))return false;this.w16(0x400+tail,scan<<8|ascii);this.w16(0x41c,next);return true;}
+ /* ---- floppy */
+ diskService(r,status){
+  const ah=r[0]>>8,count=r[0]&255,drive=r[2]&255,es=this.m.cpu.s[0],fail=code=>{r[0]=code<<8;status(1,true);};
+  if(ah===0){r[0]=0;return status(1,false);}
+  if(drive!==0)return fail(1);
+  if(ah===1){r[0]=0;return status(1,false);}
+  if(ah===8){r[0]=0;r[1]=(CYL-1)<<8|SECTORS;r[2]=(HEADS-1)<<8|1;r[3]=3;return status(1,false);}
+  if(ah===0x15){r[0]=0x0100;return status(1,false);}
+  if(ah!==2&&ah!==3&&ah!==4)return fail(1);
+  const cyl=r[1]>>8|(r[1]&0xc0)<<2,sector=r[1]&63,head=r[2]>>8,lba=(cyl*HEADS+head)*SECTORS+sector-1;
+  if(!sector||sector>SECTORS||head>=HEADS||cyl>=CYL||(lba+count)*512>this.disk.length)return fail(4);
+  for(let i=0;i<count*512;i++){const a=(es*16+((r[3]+i)&0xffff))&0xfffff;if(ah===2)this.m.write8(a,this.disk[lba*512+i]);else if(ah===3)this.disk[lba*512+i]=this.m.mem[a];}
+  r[0]=count;status(1,false);
+ }
+ /* ---- the call; n is the vector */
+ call(n){
+  const cpu=this.m.cpu,r=cpu.r,ah=r[0]>>8,frame=(cpu.s[2]*16+((r[4]+4)&0xffff))&0xfffff;
+  /* CF (1) or ZF (64) of the caller: in the flags the INT pushed */
+  const status=(bit,on)=>{const f=this.r16(frame);this.w16(frame,on?f|bit:f&~bit);};
+  switch(n){
+   case 0x08:{this.clock+=1193182/60;while(this.clock>=65536){this.clock-=65536;let t=(this.r16(0x46c)+this.r16(0x46e)*65536+1)>>>0;if(t>=0x1800b0){t=0;this.m.mem[0x470]=1;}this.w16(0x46c,t&0xffff);this.w16(0x46e,t>>>16);}break;}
+   case 0x10:this.video(r);break;
+   case 0x11:r[0]=this.r16(0x410);break;
+   case 0x12:r[0]=640;break;
+   case 0x13:this.diskService(r,status);break;
+   case 0x15:r[0]=r[0]&255|0x8600;status(1,true);break;
+   case 0x16:{const head=this.r16(0x41a),empty=head===this.r16(0x41c),key=this.r16(0x400+head),fn=ah&0xef;
+    if(fn===0){if(empty){cpu.ip=(cpu.ip-2)&0xffff;cpu.flags|=512;cpu.halted=true;break;}r[0]=key;this.w16(0x41a,head+2>=0x3e?0x1e:head+2);}
+    else if(fn===1){status(64,empty);if(!empty)r[0]=key;}
+    else if(ah===2)r[0]=r[0]&0xff00;
+    break;}
+   case 0x19:this.load();break;
+   case 0x1a:if(ah===0){r[2]=this.r16(0x46c);r[1]=this.r16(0x46e);r[0]=this.m.mem[0x470];this.m.mem[0x470]=0;status(1,false);}else status(1,true);break;
+  }
+ }
+}
+const api={BIOS,COLS,ROWS,SCREEN};if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.SX86BIOS=api;
+})(typeof globalThis!=='undefined'?globalThis:this);
+
+;
+/* SuperXT DREAM: the computer: SX86 host with 1 MiB of memory and the Dream Game Card. The firmware is here in JS behind
+ * INT 60h (AX=0D001h: clock mode) and INT 61h (card services, SPEC 36.5A). Machine.boot() adds the BIOS of bios.js and starts a floppy. GPL-3.0-only. */
+(function(root){'use strict';
+const node=typeof module!=='undefined'&&module.exports;
+const {SX86}=node?require('./sx86-core.js'):root.SX86CPU,{Card,MODES}=node?require('./card.js'):root.SX86Card;
+const {BIOS}=node?require('./bios.js'):root.SX86BIOS;
+class Machine{
+ /* host: a .COM program, loaded at 1000:0100; cardImage: the program of M68000-D, put at 2000:0000 behind its length */
+ constructor(host,cardImage,rom){
+  this.mem=new Uint8Array(1<<20);this.card=new Card(null,rom);this.keys=0;this.wantMode=255;this.budget=0;this.bios=null;
+  const cpu=this.cpu=new SX86(this.mem,this);this.card.host={mem:this.mem,disk:null};
+  /* firmware: INT n is "out port,al; iret" in the ROM area */
+  [[8,[0xcf]],[0x60,[0xe6,0xe0,0xcf]],[0x61,[0xe6,0xe1,0xcf]]].forEach(([n,code],i)=>{this.mem.set(code,0xf0000+i*8);this.mem.set([i*8,0,0,0xf0],n*4);});
+  this.mem.set(host,0x10100);const n=cardImage.length;this.mem.set([n&255,n>>8&255,n>>16&255,n>>24&255],0x20000);this.mem.set(cardImage,0x20004);
+  for(let s=0;s<4;s++)cpu.setSeg(s,0x1000);cpu.ip=0x100;cpu.r[4]=0xfffe;
+ }
+ /* a machine that boots a floppy instead of running a program */
+ static boot(disk){const m=new Machine(new Uint8Array(0),new Uint8Array(0),new Uint8Array(0));m.mem.fill(0);m.bios=new BIOS(m,disk);m.card.host.disk=disk;m.bios.boot();return m;}
+ read8(a){return this.mem[a];}
+ write8(a,v){if(a<0xf0000)this.mem[a]=v;}
+ seconds(){return this.cpu.cycles/(MODES[this.card.mode].mhz*1e6);}
+ in8(port){if(port===0x388)return this.card.opl.status(this.seconds());if(port>=0x400&&port<0x500)return this.card.dma.in8(port);if(port>=0x320&&port<0x340)return this.card.dcc.in8(port);return port===0x60?this.keys&255:port===0x64?this.wantMode:255;}
+ out8(port,v){if(port===0x388)return this.card.opl.address(v);if(port===0x389)return this.card.opl.write(v,this.seconds());if(port>=0x320&&port<0x340)return this.card.dcc.out8(port,v);if(port>=0x400&&port<0x500)return this.card.dma.out8(port,v);if(this.bios){if(this.cpu.s[1]!==0xf000)return;if(port<0xe0){this.bios.call(port);return;}}if(port===0xe0)this.video();else if(port===0xe1)this.cardService();}
+ video(){const r=this.cpu.r;if(r[0]>>8<0x30){this.cpu.cycles+=this.card.dcc.service(this.cpu);this.returnCarry();return;}if(r[0]===0xd001&&r[3]<MODES.length){this.card.nextMode=r[3];if(this.wantMode===r[3])this.wantMode=255;}}
+ /* the stub ends with iret: the carry of the service goes into the flags the INT pushed */
+ returnCarry(){const c=this.cpu,at=(c.s[2]*16+((c.r[4]+4)&0xffff))&0xfffff;this.mem[at]=this.mem[at]&~1|c.flags&1;}
+ cardService(){
+  const r=this.cpu.r,card=this.card,done=ax=>{r[0]=ax;};
+  switch(r[0]>>8){
+   case 0x00:return done(1);                                 /* CARD_DETECT */
+   case 0x02:card.running=false;return done(0);              /* CARD_RESET */
+   case 0x03:return done(card.running?1:0);                  /* CARD_GET_STATUS */
+   case 0x05:{const a=(this.cpu.s[0]*16+r[6])&0xfffff,n=this.mem[a]|this.mem[a+1]<<8|this.mem[a+2]<<16;if(n>card.ram.length||a+4+n>this.mem.length)return done(0xffff);card.ram.set(this.mem.subarray(a+4,a+4+n),0);return done(0);} /* CARD_LOAD, ES:SI = length (4 bytes) and image */
+   case 0x06:card.start();return done(0);                    /* CARD_START */
+   case 0x07:card.running=false;return done(0);              /* CARD_STOP */
+   case 0x08:card.keys=r[3];return done(0);                  /* CARD_SUBMIT: BX = the keys */
+   default:return done(0xffff);
+  }
+ }
+ frame(){
+  const cpu=this.cpu;cpu.irq=8;this.budget+=MODES[this.card.mode].mhz*1e6/60;
+  while(this.budget>0){const from=cpu.cycles;cpu.step();this.budget-=cpu.cycles-from;if(cpu.halted&&(cpu.irq<0||!(cpu.flags&512))){this.budget=0;}}
+  return this.card.frame();
+ }
+ audio(left,right){this.card.audio(left,right);}
+}
+const api={Machine};if(node)module.exports=api;else root.SX86Machine=api;
+})(typeof globalThis!=='undefined'?globalThis:this);
+
+</script><script>
+'use strict';
+const bytes=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
+const machine=new SX86Machine.Machine(bytes('/OgDAPTr/VWJ5YPsALgAII7AMfa0Bc1htAbNYfvrAPS4YACJwuy0AKN1AbhkAInC7LQAo3cBoXcBuQMAOch8AuscoXcBiw5zATnIdQLrD6F3AaNzAYsecwG4AdDNYIsedQG0CM1h67W4AADrAjHAiexdwwEAAAAAAA=='),bytes('AAQAAAAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAE5zAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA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'),bytes('')),card=machine.card;
+const canvas=document.getElementById('c'),g=canvas.getContext('2d'),img=g.createImageData(640,360),px=new Uint32Array(img.data.buffer),info=document.getElementById('i');
+let audio=null,when=0,last=0,acc=0,shown=0,since=0,busy=0;
+document.getElementById('s').onclick=()=>{if(!audio){audio=new AudioContext({sampleRate:48000});when=0;}audio.resume();};
+const bit={Digit4:8,Digit5:16,Digit6:32,Digit7:64,Digit8:128};
+addEventListener('keydown',e=>{if(bit[e.code]){machine.keys|=bit[e.code];e.preventDefault();}const m=['Digit1','Digit2','Digit3'].indexOf(e.code);if(m>=0)machine.wantMode=m;});
+addEventListener('keyup',e=>{if(bit[e.code])machine.keys&=~bit[e.code];});
+for(const b of document.querySelectorAll('[data-m]'))b.onclick=()=>machine.wantMode=+b.dataset.m;
+for(const b of document.querySelectorAll('[data-k]'))b.onclick=()=>{machine.keys|=+b.dataset.k;setTimeout(()=>machine.keys&=~b.dataset.k,150);};
+const L=new Float32Array(800),R=new Float32Array(800);
+function tick(){
+ const t=performance.now();if(machine.frame()){px.set(card.pixels);g.putImageData(img,0,0);shown++;}
+ machine.audio(L,R);busy+=performance.now()-t;
+ if(audio&&audio.state==='running'){const b=audio.createBuffer(2,800,48000);b.copyToChannel(L,0);b.copyToChannel(R,1);const s=audio.createBufferSource();s.buffer=b;s.connect(audio.destination);if(when<audio.currentTime||when>audio.currentTime+.2)when=audio.currentTime+.05;s.start(when);when+=800/48000;}
+}
+function loop(now){
+ acc+=Math.min(100,now-(last||now));last=now;let n=0;while(acc>=1000/60&&n<4){tick();acc-=1000/60;n++;}if(n===4)acc=0;
+ if(now-since>1000){const m=SX86Card.MODES[card.mode];info.textContent=`${m.name}: ${m.w}x${m.h}, ${shown} snímků/s, host SX86 + karta M68000-D, výpočet ${(busy/10|0)} % času`;shown=0;busy=0;since=now;}
+ requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+</script></body></html>

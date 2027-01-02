@@ -7,6 +7,7 @@ const {M68000}=node?require('./m68k-core.js'):root.MDM68K,{POKEY}=node?require('
 const P=node?require('./packed.js'):root.SX86Packed;
 const {Video,BASE,END}=node?require('./video.js'):root.SX86Video;
 const {DMA}=node?require('./dma.js'):root.SX86DMA;
+const {OPL2}=node?require('./opl2.js'):root.SX86OPL2;
 const {DCC}=node?require('./dcc.js'):root.SX86DCC;
 const {ALINE}=node?require('../development/isa.js'):root.SX86ISA;
 const W=640,H=360,RATE=48000,IO=0xf00000;
@@ -29,7 +30,10 @@ class Card{
   this.pal=palette();this.pixels=new Uint32Array(W*H);
   this.mode=1;this.nextMode=1;this.frames=0;this.flips=0;this.flip=false;this.mono=0;this.tint=2;this.overlayOn=1;this.keys=0;this.port=new Uint16Array(64);this.tris=0;
   this.dac=[0,1].map(()=>({on:false,adpcm:false,loop:false,addr:0,len:0,rate:11025,vol:0,pan:128,pos:0,phase:0,sample:0,pred:0,index:0}));
-  this.pokey=new POKEY({sampleRate:RATE});this.sid=new SID({sampleRate:RATE,model:8580});this.frac=[0,0];
+  this.pokey=new POKEY({sampleRate:RATE});this.sid=new SID({sampleRate:RATE,model:8580});this.frac=[0,0,0,0];
+  this.pokey2=new POKEY({sampleRate:RATE});this.sid2=new SID({sampleRate:RATE,model:6581});this.opl=new OPL2(RATE);this.oplOut=new Float32Array(800);
+  /* mixer: volume and pan of OPL2, POKEY 1, POKEY 2, SID 8580, SID 6581; used: the chips that were ever written */
+  this.mix=[0,1,2,3,4].map(()=>({vol:255,pan:128}));this.used=0;
   this.host=null;this.dma=new DMA(this);this.dcc=new DCC(this);this.video=new Video(this);this.cpu=new M68000(this);this.budget=0;this.running=false;if(program){this.ram.set(program,0);this.start();}
  }
  start(){this.cpu.reset();this.running=true;this.budget=0;}
@@ -42,6 +46,7 @@ class Card{
   if(a>=IO+BASE&&a<IO+END)return this.video.get(a-IO);
   if(a>=IO+0x500&&a<IO+0x600)return this.dma.in8(a-IO)<<8|this.dma.in8(a-IO+1);
   if(a>=IO+0x600&&a<IO+0x620)return this.dcc.in8(a-IO)<<8|this.dcc.in8(a-IO+1);
+  if(a===IO+0x140)return this.opl.status(this.seconds())<<8|this.opl.status(this.seconds());
   if(a>=IO){const m=MODES[this.mode];switch(a-IO){case 0:return this.mode;case 2:return m.w;case 4:return m.h;case 6:return this.frames&0xffff;case 8:return this.keys;case 10:return this.dac[0].on|this.dac[1].on<<1;}}
   return 0xffff;
  }
@@ -60,9 +65,14 @@ class Card{
    this.port[r>>1&63]=v;
    if(n===4)c.rate=v;else if(n===5)c.vol=v&255;else if(n===6)c.pan=v&255;
    else if(n===7){c.on=!!(v&1);if(v&1){c.adpcm=!!(v&2);c.loop=!!(v&4);c.addr=long(0);c.len=long(4);c.pos=0;c.phase=0;c.pred=0;c.index=0;c.sample=0;}}
-  }else if(r>=0x100&&r<0x120)this.pokey.write((r-0x100)>>1,v&255);
-  else if(r>=0x200&&r<0x240)this.sid.write((r-0x200)>>1,v&255);
+  }else if(r>=0x100&&r<0x120){this.used|=2;this.pokey.write((r-0x100)>>1,v&255);}
+  else if(r>=0x120&&r<0x140){this.used|=4;this.pokey2.write((r-0x120)>>1,v&255);}
+  else if(r===0x140)this.opl.address(v);else if(r===0x142)this.opl.write(v,this.seconds());
+  else if(r>=0x200&&r<0x240){this.used|=8;this.sid.write((r-0x200)>>1,v&255);}
+  else if(r>=0x240&&r<0x280){this.used|=16;this.sid2.write((r-0x240)>>1,v&255);}
+  else if(r>=0x700&&r<0x70a){const m=this.mix[(r-0x700)>>1];m.vol=v>>8&255;m.pan=v&255;}
  }
+ seconds(){return this.cpu.cycles/(MODES[this.mode].mhz*1e6);}
  w(i){return this.port[i>>1];}
  long(i){return (this.port[i>>1]*65536+this.port[(i>>1)+1])>>>0;}
  /* ---- own instructions, fixed registers (docs/DEMO.md) */
@@ -156,9 +166,11 @@ class Card{
   c.pred=Math.max(-32768,Math.min(32767,c.pred+(code&8?-diff:diff)));c.index=Math.max(0,Math.min(88,c.index+ADJUST[code&7]));return c.pred;
  }
  audio(left,right){
-  const n=left.length;for(const chip of [[this.pokey,0,1789773],[this.sid,1,985248]]){const [k,i,clock]=chip;this.frac[i]+=clock/60;const c=this.frac[i]|0;this.frac[i]-=c;k.run(c);}
-  const p=this.pokey.take(),s=this.sid.take();
-  for(let i=0;i<n;i++){let l=(p[i]||0)*.35+(s[i]||0)*.9,r=l;
+  const n=left.length;if(this.oplOut.length!==n)this.oplOut=new Float32Array(n);
+  const chips=[[this.pokey,1789773,.35],[this.pokey2,1789773,.35],[this.sid,985248,.9],[this.sid2,985248,.9]],out=[[this.opl.render(this.oplOut),1.5,0]];
+  chips.forEach(([chip,clock,gain],i)=>{if(!(this.used&2<<i))return;this.frac[i]+=clock/60;const c=this.frac[i]|0;this.frac[i]-=c;chip.run(c);out.push([chip.take(),gain,i+1]);});
+  const gains=out.map(([,gain,k])=>{const m=this.mix[k],v=gain*m.vol/255;return [v*Math.min(255,510-m.pan*2)/255,v*Math.min(255,m.pan*2)/255];});
+  for(let i=0;i<n;i++){let l=0,r=0;for(let k=0;k<out.length;k++){const v=out[k][0][i]||0;l+=v*gains[k][0];r+=v*gains[k][1];}
    for(const c of this.dac){if(!c.on)continue;c.phase+=c.rate;
     while(c.phase>=RATE){c.phase-=RATE;if(c.pos>=c.len){if(!c.loop){c.on=false;c.sample=0;break;}c.pos=0;c.pred=0;c.index=0;}c.sample=c.adpcm?this.adpcm(c,c.pos):(this.read8(c.addr+c.pos)<<24>>24)*256;c.pos++;}
     const v=c.sample/32768*c.vol/255;l+=v*Math.min(255,510-c.pan*2)/255;r+=v*Math.min(255,c.pan*2)/255;}
