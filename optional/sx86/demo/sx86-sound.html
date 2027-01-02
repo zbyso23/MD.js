@@ -26,6 +26,83 @@ const api={EXTENDED,ALINE};if(typeof module!=='undefined'&&module.exports)module
 })(typeof globalThis!=='undefined'?globalThis:this);
 
 ;
+/* SuperXT DREAM: disk images (SPEC 30, 31): the geometry of floppies, hard disks and the Game Disk, and a formatter for
+ * the partitioned ones (MBR, FAT12 or FAT16, files in the root). GPL-3.0-only. */
+(function(root){'use strict';
+const SECTOR=512;
+const geometry=(image,kind)=>{const n=image.length/SECTOR;
+ if(kind==='floppy')return n===2880?{cylinders:80,heads:2,sectors:18}:{cylinders:80,heads:2,sectors:9};
+ const sectors=kind==='game'?32:63,heads=16;return {cylinders:n/(heads*sectors)|0,heads,sectors};};
+/* files: {NAME.EXT: bytes or text} */
+function format(total,{kind='hdd',fat=16,cluster=4,label='SUPERXT',files={}}={}){
+ const image=new Uint8Array(total*SECTOR),v=new DataView(image.buffer),g=geometry(image,kind),start=g.sectors,count=total-start,roots=512,rootSectors=roots*32/SECTOR;
+ const text=(at,s,n)=>{for(let i=0;i<n;i++)image[at+i]=i<s.length?s.charCodeAt(i):32;};
+ /* sectors of one FAT, large enough for the clusters that are left beside it */
+ let spf=1;while((spf*SECTOR*8/fat|0)<((count-1-rootSectors-2*spf)/cluster|0)+2)spf++;
+ const clusters=(count-1-rootSectors-2*spf)/cluster|0;if(fat===12?clusters>=4085:clusters<4085||clusters>=65525)throw new Error(clusters+' clusters are not FAT'+fat);
+ /* MBR: one partition */
+ const chs=lba=>{const c=lba/(g.heads*g.sectors)|0;return [(lba/g.sectors|0)%g.heads,(lba%g.sectors+1)|(c>>8)<<6,c&255];};
+ image.set([0x80,...chs(start),fat===12?1:count<65536?4:6,...chs(total-1)],446);v.setUint32(454,start,true);v.setUint32(458,count,true);image.set([0x55,0xaa],510);image.set([0xcd,0x18],0);
+ const b=start*SECTOR;
+ image.set([0xeb,0x3c,0x90],b);text(b+3,'SUPERXT ',8);v.setUint16(b+11,SECTOR,true);image[b+13]=cluster;v.setUint16(b+14,1,true);image[b+16]=2;v.setUint16(b+17,roots,true);
+ if(count<65536)v.setUint16(b+19,count,true);else v.setUint32(b+32,count,true);image[b+21]=0xf8;v.setUint16(b+22,spf,true);v.setUint16(b+24,g.sectors,true);v.setUint16(b+26,g.heads,true);v.setUint32(b+28,start,true);
+ image[b+36]=0x80;image[b+38]=0x29;v.setUint32(b+39,0x53583836,true);text(b+43,label,11);text(b+54,'FAT'+fat,8);image.set([0xcd,0x18],b+62);image.set([0x55,0xaa],b+510);
+ const table=b+SECTOR,dir=table+2*spf*SECTOR,data=dir+rootSectors*SECTOR;
+ const set=(c,value)=>{if(fat===16){v.setUint16(table+c*2,value,true);return;}const at=table+(c*3>>1);if(c&1){image[at]=image[at]&15|value<<4&0xf0;image[at+1]=value>>4;}else{image[at]=value&255;image[at+1]=image[at+1]&0xf0|value>>8&15;}};
+ set(0,0xfff8);set(1,0xffff);
+ let free=2,entry=dir;text(entry,label,11);image[entry+11]=8;entry+=32;
+ for(const [name,content] of Object.entries(files)){
+  const bytes=typeof content==='string'?Uint8Array.from(content,c=>c.charCodeAt(0)&255):content,size=cluster*SECTOR,n=Math.ceil(bytes.length/size),[base,ext='']=name.toUpperCase().split('.');
+  if(free+n>clusters+2)throw new Error('the disk is full at '+name);
+  text(entry,base,8);text(entry+8,ext,3);image[entry+11]=0x20;v.setUint16(entry+24,(2027-1980)<<9|1<<5|1,true);v.setUint16(entry+26,n?free:0,true);v.setUint32(entry+28,bytes.length,true);entry+=32;
+  image.set(bytes,data+(free-2)*size);for(let i=0;i<n;i++)set(free+i,i<n-1?free+i+1:0xffff);free+=n;
+ }
+ image.copyWithin(table+spf*SECTOR,table,table+spf*SECTOR);
+ return image;
+}
+const README='SuperXT DREAM Game Disk\r\n8 MiB of storage on the Dream Game Card.\r\n';
+const hardDisk=(files={})=>format(32*16*63,{files});
+const gameDisk=(files={'README.TXT':README})=>format(16384,{kind:'game',fat:12,cluster:8,label:'GAMEDISK',files});
+const api={SECTOR,geometry,format,hardDisk,gameDisk};if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.SX86Disks=api;
+})(typeof globalThis!=='undefined'?globalThis:this);
+
+;
+/* SuperXT DREAM: EMS (SPEC 7.2): 4 MiB in 256 pages of 16 KiB, four windows at E0000h, ports 0290h-0294h and the subset
+ * of LIM EMS 4.0 behind INT 67h. GPL-3.0-only. */
+(function(root){'use strict';
+const PAGE=16384,PAGES=256,FRAME=0xe000;
+class EMS{
+ constructor(){this.ram=new Uint8Array(PAGE*PAGES);this.map=[-1,-1,-1,-1];this.handles=new Map();this.saved=new Map();}
+ offset(a){const page=this.map[(a-0xe0000)>>14];return page<0?-1:page*PAGE+(a&PAGE-1);}
+ /* ports: 0-3 the page of a window, 4 the enabled windows */
+ in8(port){const n=port&15;if(n<4)return this.map[n]&255;if(n===4)return this.map.reduce((m,p,i)=>m|(p>=0)<<i,0);return 255;}
+ out8(port,v){const n=port&15;if(n<4)this.map[n]=v;else if(n===4)for(let i=0;i<4;i++)this.map[i]=v>>i&1?Math.max(0,this.map[i]):-1;}
+ used(){let n=0;for(const pages of this.handles.values())n+=pages.length;return n;}
+ /* INT 67h: AH the function, the status comes back in AH */
+ call(r){
+  const ah=r[0]>>8,al=r[0]&255,handle=r[2],pages=this.handles.get(handle),done=status=>{r[0]=status<<8|r[0]&255;};
+  switch(ah){
+   case 0x40:return done(0);
+   case 0x41:r[3]=FRAME;return done(0);
+   case 0x42:r[3]=PAGES-this.used();r[2]=PAGES;return done(0);
+   case 0x43:{const n=r[3];if(!n)return done(0x89);if(n>PAGES)return done(0x87);if(n>PAGES-this.used())return done(0x88);
+    const taken=new Set([...this.handles.values()].flat()),list=[];for(let p=0;list.length<n;p++)if(!taken.has(p))list.push(p);
+    let h=1;while(this.handles.has(h))h++;this.handles.set(h,list);r[2]=h;return done(0);}
+   case 0x44:{if(!pages)return done(0x83);if(al>3)return done(0x8b);if(r[3]===0xffff){this.map[al]=-1;return done(0);}if(r[3]>=pages.length)return done(0x8a);this.map[al]=pages[r[3]];return done(0);}
+   case 0x45:if(!pages)return done(0x83);this.map=this.map.map(p=>pages.includes(p)?-1:p);this.handles.delete(handle);this.saved.delete(handle);return done(0);
+   case 0x46:r[0]=0x0040;return;
+   case 0x47:if(!pages)return done(0x83);if(this.saved.has(handle))return done(0x8d);this.saved.set(handle,[...this.map]);return done(0);
+   case 0x48:if(!this.saved.has(handle))return done(0x8e);this.map=this.saved.get(handle);this.saved.delete(handle);return done(0);
+   case 0x4b:r[3]=this.handles.size;return done(0);
+   case 0x4c:if(!pages)return done(0x83);r[3]=pages.length;return done(0);
+   default:return done(0x84);
+  }
+ }
+}
+const api={EMS,PAGE,PAGES,FRAME};if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.SX86EMS=api;
+})(typeof globalThis!=='undefined'?globalThis:this);
+
+;
 /* SuperXT DREAM: operations on four bytes in a register and on byte vectors, the same on SX86 and M68000-D. GPL-3.0-only. */
 (function(root){'use strict';
 const each=(a,b,f)=>(f(a&255,b&255)|f(a>>>8&255,b>>>8&255)<<8|f(a>>>16&255,b>>>16&255)<<16|f(a>>>24,b>>>24)<<24)>>>0;
@@ -1139,7 +1216,7 @@ const api={OPL2,NATIVE};if(typeof module!=='undefined'&&module.exports)module.ex
 /* SuperXT DREAM: SuperDMA (SPEC 14), eight channels, burst transfers. Registers: docs/DMA.md. GPL-3.0-only. */
 (function(root){'use strict';
 const CHANNELS=8,BURST=32,ORDER=[6,7,4,5,2,3,0,1],FAIR=8;
-const SPACE={HOST:0,FAST:2,VRAM:3,ROM:7,FDD:9,OAM:12},OP={COPY:0,MOVE:1,FILL:2,ZERO:3,COPY2D:4,SWAP16:5,SWAP32:6};
+const SPACE={HOST:0,EMS:1,FAST:2,VRAM:3,ROM:7,GAME:8,FDD:9,HDD:10,OAM:12},OP={COPY:0,MOVE:1,FILL:2,ZERO:3,COPY2D:4,SWAP16:5,SWAP32:6};
 /* bus clocks of one burst: the first word 3, every other 1 */
 const cost=bytes=>2+((bytes+1)>>1);
 class DMA{
@@ -1152,7 +1229,7 @@ class DMA{
  /* the bytes of a space, or null */
  space(id){
   const c=this.card,h=c.host;
-  switch(id){case SPACE.HOST:return h?h.mem:null;case SPACE.FAST:return c.ram;case SPACE.VRAM:return c.fb[c.back];case SPACE.ROM:return c.rom;case SPACE.FDD:return h?h.disk:null;case SPACE.OAM:return c.video.oam;}
+  switch(id){case SPACE.HOST:return h?h.mem:null;case SPACE.FAST:return c.ram;case SPACE.VRAM:return c.fb[c.back];case SPACE.ROM:return c.rom;case SPACE.EMS:return h?h.ems:null;case SPACE.GAME:return h?h.game:null;case SPACE.FDD:return h?h.floppy:null;case SPACE.HDD:return h?h.hard:null;case SPACE.OAM:return c.video.oam;}
   return null;
  }
  start(n){
@@ -1512,8 +1589,10 @@ class Card{
   this.host=null;this.dma=new DMA(this);this.dcc=new DCC(this);this.video=new Video(this);this.cpu=new M68000(this);this.budget=0;this.running=false;if(program){this.ram.set(program,0);this.start();}
  }
  start(){this.cpu.reset();this.running=true;this.budget=0;}
+ /* the Game Disk in the address space of the card, 400000h-BFFFFFh */
+ disk(a){const d=this.host&&this.host.game;return d&&a>=0x400000&&a-0x400000<d.length?d:null;}
  /* ---- bus */
- read8(a){if(a<0x100000)return this.ram[a];if(a>=0x200000&&a<0x300000)return this.rom[a-0x200000];if(a>=0x1d0000&&a<0x1d2000)return this.video.oam[a-0x1d0000];if(a>=IO){const v=this.read16(a&~1);return a&1?v&255:v>>8;}return 0xff;}
+ read8(a){if(a<0x100000)return this.ram[a];if(a>=0x200000&&a<0x300000)return this.rom[a-0x200000];if(a>=0x1d0000&&a<0x1d2000)return this.video.oam[a-0x1d0000];if(a>=IO){const v=this.read16(a&~1);return a&1?v&255:v>>8;}const d=this.disk(a);return d?d[a-0x400000]:0xff;}
  read16(a){
   if(a<0x100000)return this.ram[a]<<8|this.ram[a+1];
   if(a>=0x200000&&a<0x300000)return this.rom[a-0x200000]<<8|this.rom[a-0x1fffff];
@@ -1523,9 +1602,9 @@ class Card{
   if(a>=IO+0x600&&a<IO+0x620)return this.dcc.in8(a-IO)<<8|this.dcc.in8(a-IO+1);
   if(a===IO+0x140)return this.opl.status(this.seconds())<<8|this.opl.status(this.seconds());
   if(a>=IO){const m=MODES[this.mode];switch(a-IO){case 0:return this.mode;case 2:return m.w;case 4:return m.h;case 6:return this.frames&0xffff;case 8:return this.keys;case 10:return this.dac[0].on|this.dac[1].on<<1;}}
-  return 0xffff;
+  const d=this.disk(a);return d?d[a-0x400000]<<8|d[a-0x3fffff]:0xffff;
  }
- write8(a,v){if(a<0x100000)this.ram[a]=v;else if(a>=0x1d0000&&a<0x1d2000)this.video.oam[a-0x1d0000]=v;else if(a>=IO)this.out(a-IO&~1,v);}
+ write8(a,v){if(a<0x100000)this.ram[a]=v;else if(a>=0x1d0000&&a<0x1d2000)this.video.oam[a-0x1d0000]=v;else if(a>=IO)this.out(a-IO&~1,v);else{const d=this.disk(a);if(d)d[a-0x400000]=v;}}
  write16(a,v){if(a<0x100000){this.ram[a]=v>>8;this.ram[a+1]=v;}else if(a>=0x1d0000&&a<0x1d2000){this.video.oam[a-0x1d0000]=v>>8;this.video.oam[a-0x1cffff]=v;}else if(a>=IO)this.out(a-IO,v);}
  out(r,v){
   if(r>=0x500&&r<0x600){this.dma.out8(r,v&255);this.dma.out8(r+1,v>>8);} /* registers are little-endian words on both sides */
@@ -1545,7 +1624,7 @@ class Card{
   else if(r===0x140)this.opl.address(v);else if(r===0x142)this.opl.write(v,this.seconds());
   else if(r>=0x200&&r<0x240){this.used|=8;this.sid.write((r-0x200)>>1,v&255);}
   else if(r>=0x240&&r<0x280){this.used|=16;this.sid2.write((r-0x240)>>1,v&255);}
-  else if(r>=0x700&&r<0x70a){const m=this.mix[(r-0x700)>>1];m.vol=v>>8&255;m.pan=v&255;}
+  else if(r>=0x700&&r<0x70a){const m=this.mix[(r-0x700)>>1];m.vol=v>>8&255;m.pan=v&255;}else{const d=this.disk(a);if(d){d[a-0x400000]=v>>8;d[a-0x3fffff]=v;}}
  }
  seconds(){return this.cpu.cycles/(MODES[this.mode].mhz*1e6);}
  w(i){return this.port[i>>1];}
@@ -1671,9 +1750,11 @@ const api={Card,MODES,RATE,W,H,IO,STEP,ADJUST};if(node)module.exports=api;else r
  * memory and time (11h, 12h, 15h, 1Ah, 08h). Every handled vector points to "out n,al; iret" at F000:E000+8n; a write of
  * that port from segment F000 is the call. GPL-3.0-only. */
 (function(root){'use strict';
-const VECTORS=[0x08,0x10,0x11,0x12,0x13,0x15,0x16,0x19,0x1a],COLS=80,ROWS=25,SCREEN=0xb8000,CYL=80,HEADS=2,SECTORS=9;
+const node=typeof module!=='undefined'&&module.exports,{geometry}=node?require('./disks.js'):root.SX86Disks;
+const VECTORS=[0x08,0x10,0x11,0x12,0x13,0x15,0x16,0x19,0x1a],COLS=80,ROWS=25,SCREEN=0xb8000;
 class BIOS{
- constructor(machine,disk){this.m=machine;this.disk=disk;this.clock=0;this.waiting=false;}
+ /* drives: floppies A: B:, hard disks from 80h; the Game Disk is the hard disk after them */
+ constructor(machine,{floppies=[],hard=[]}={}){this.m=machine;this.floppies=floppies;this.hard=hard;this.clock=0;this.waiting=false;}
  w16(a,v){this.m.mem[a]=v&255;this.m.mem[a+1]=v>>8&255;}
  r16(a){return this.m.mem[a]|this.m.mem[a+1]<<8;}
  boot(){
@@ -1682,12 +1763,15 @@ class BIOS{
   for(const n of VECTORS){const at=0xfe000+n*8;mem.set(n===8?[0xe6,8,0xcd,0x1c,0xcf]:[0xe6,n,0xcf],at);this.w16(n*4,0xe000+n*8);}
   /* INT 60h (video mode) and 61h (card), so that programs started from DOS reach the card */
   for(const [n,port] of [[0x60,0xe0],[0x61,0xe1]]){mem.set([0xe6,port,0xcf],0xfe000+n*8);this.w16(n*4,0xe000+n*8);}
-  this.w16(0x410,0x0021);this.w16(0x413,640);this.w16(0x41a,0x1e);this.w16(0x41c,0x1e);this.w16(0x480,0x1e);this.w16(0x482,0x3e);
+  /* EMS: a program looks for the name beside the segment of the vector */
+  mem.set([0xe6,0x67,0xcf],0xfe000+0x67*8);this.w16(0x67*4,0xe000+0x67*8);for(let i=0;i<8;i++)mem[0xf000a+i]='EMMXXXX0'.charCodeAt(i);
+  mem[0x475]=this.hard.length;
+  this.w16(0x410,0x0021|(this.floppies.length>1?0x40:0));this.w16(0x413,640);this.w16(0x41a,0x1e);this.w16(0x41c,0x1e);this.w16(0x480,0x1e);this.w16(0x482,0x3e);
   mem[0x449]=3;this.w16(0x44a,COLS);mem[0x484]=ROWS-1;this.clear(0,0,ROWS-1,COLS-1,7);this.cursor(0,0);
   cpu.reset();this.load();
  }
  load(){ /* the first sector to 0000:7C00 */
-  const {mem,cpu}=this.m;mem.set(this.disk.subarray(0,512),0x7c00);
+  const {mem,cpu}=this.m;if(!this.floppies[0])throw new Error('no floppy to boot');mem.set(this.floppies[0].subarray(0,512),0x7c00);
   for(let s=0;s<4;s++)cpu.setSeg(s,0);cpu.ip=0x7c00;cpu.r[4]=0x7c00;cpu.r[2]=0;cpu.flags=0x202;
  }
  /* ---- screen */
@@ -1722,19 +1806,21 @@ class BIOS{
  }
  /* ---- keyboard: the ring of the BIOS data area */
  key(scan,ascii){const tail=this.r16(0x41c),next=tail+2>=0x3e?0x1e:tail+2;if(next===this.r16(0x41a))return false;this.w16(0x400+tail,scan<<8|ascii);this.w16(0x41c,next);return true;}
- /* ---- floppy */
+ /* ---- disks */
  diskService(r,status){
-  const ah=r[0]>>8,count=r[0]&255,drive=r[2]&255,es=this.m.cpu.s[0],fail=code=>{r[0]=code<<8;status(1,true);};
-  if(ah===0){r[0]=0;return status(1,false);}
-  if(drive!==0)return fail(1);
-  if(ah===1){r[0]=0;return status(1,false);}
-  if(ah===8){r[0]=0;r[1]=(CYL-1)<<8|SECTORS;r[2]=(HEADS-1)<<8|1;r[3]=3;return status(1,false);}
-  if(ah===0x15){r[0]=0x0100;return status(1,false);}
+  const ah=r[0]>>8,count=r[0]&255,drive=r[2]&255,es=this.m.cpu.s[0],hd=drive>=0x80,image=hd?this.hard[drive-0x80]:this.floppies[drive];
+  const done=()=>{this.m.mem[hd?0x474:0x441]=0;status(1,false);},fail=code=>{this.m.mem[hd?0x474:0x441]=code;r[0]=code<<8;status(1,true);};
+  if(ah===0){r[0]=0;return done();}
+  if(ah===1){const last=this.m.mem[hd?0x474:0x441];r[0]=last<<8;return status(1,!!last);}
+  if(!image)return ah===0x15?(r[0]=0,status(1,false)):fail(1);
+  const g=geometry(image,hd?drive-0x80===this.hard.length-1&&image.length===16384*512?'game':'hdd':'floppy');
+  if(ah===8){const c=g.cylinders-1;r[0]=0;r[1]=(c&255)<<8|(c>>8)<<6|g.sectors;r[2]=(g.heads-1)<<8|(hd?this.hard.length:this.floppies.length);if(!hd)r[3]=image.length===2880*512?4:3;return done();}
+  if(ah===0x15){if(hd){const n=g.cylinders*g.heads*g.sectors;r[0]=0x0300;r[1]=n>>>16;r[2]=n&0xffff;}else r[0]=0x0100;return status(1,false);}
   if(ah!==2&&ah!==3&&ah!==4)return fail(1);
-  const cyl=r[1]>>8|(r[1]&0xc0)<<2,sector=r[1]&63,head=r[2]>>8,lba=(cyl*HEADS+head)*SECTORS+sector-1;
-  if(!sector||sector>SECTORS||head>=HEADS||cyl>=CYL||(lba+count)*512>this.disk.length)return fail(4);
-  for(let i=0;i<count*512;i++){const a=(es*16+((r[3]+i)&0xffff))&0xfffff;if(ah===2)this.m.write8(a,this.disk[lba*512+i]);else if(ah===3)this.disk[lba*512+i]=this.m.mem[a];}
-  r[0]=count;status(1,false);
+  const cyl=r[1]>>8|(r[1]&0xc0)<<2,sector=r[1]&63,head=r[2]>>8,lba=(cyl*g.heads+head)*g.sectors+sector-1;
+  if(!sector||sector>g.sectors||head>=g.heads||cyl>=g.cylinders||(lba+count)*512>image.length)return fail(4);
+  for(let i=0;i<count*512;i++){const a=(es*16+((r[3]+i)&0xffff))&0xfffff;if(ah===2)this.m.write8(a,image[lba*512+i]);else if(ah===3)image[lba*512+i]=this.m.read8(a);}
+  r[0]=count;done();
  }
  /* ---- the call; n is the vector */
  call(n){
@@ -1754,6 +1840,7 @@ class BIOS{
     else if(ah===2)r[0]=r[0]&0xff00;
     break;}
    case 0x19:this.load();break;
+   case 0x67:this.m.ems.call(r);break;
    case 0x1a:if(ah===0){r[2]=this.r16(0x46c);r[1]=this.r16(0x46e);r[0]=this.m.mem[0x470];this.m.mem[0x470]=0;status(1,false);}else status(1,true);break;
   }
  }
@@ -1767,24 +1854,28 @@ const api={BIOS,COLS,ROWS,SCREEN};if(typeof module!=='undefined'&&module.exports
 (function(root){'use strict';
 const node=typeof module!=='undefined'&&module.exports;
 const {SX86}=node?require('./sx86-core.js'):root.SX86CPU,{Card,MODES}=node?require('./card.js'):root.SX86Card;
+const Disks=node?require('./disks.js'):root.SX86Disks,{EMS}=node?require('./ems.js'):root.SX86EMS;
 const {BIOS}=node?require('./bios.js'):root.SX86BIOS;
 class Machine{
  /* host: a .COM program, loaded at 1000:0100; cardImage: the program of M68000-D, put at 2000:0000 behind its length */
  constructor(host,cardImage,rom){
   this.mem=new Uint8Array(1<<20);this.card=new Card(null,rom);this.keys=0;this.wantMode=255;this.budget=0;this.bios=null;
-  const cpu=this.cpu=new SX86(this.mem,this);this.card.host={mem:this.mem,disk:null};
+  const cpu=this.cpu=new SX86(this.mem,this);this.ems=new EMS();this.card.host={mem:this.mem,ems:this.ems.ram,floppy:null,hard:null,game:null};
   /* firmware: INT n is "out port,al; iret" in the ROM area */
   [[8,[0xcf]],[0x60,[0xe6,0xe0,0xcf]],[0x61,[0xe6,0xe1,0xcf]]].forEach(([n,code],i)=>{this.mem.set(code,0xf0000+i*8);this.mem.set([i*8,0,0,0xf0],n*4);});
   this.mem.set(host,0x10100);const n=cardImage.length;this.mem.set([n&255,n>>8&255,n>>16&255,n>>24&255],0x20000);this.mem.set(cardImage,0x20004);
   for(let s=0;s<4;s++)cpu.setSeg(s,0x1000);cpu.ip=0x100;cpu.r[4]=0xfffe;
  }
- /* a machine that boots a floppy instead of running a program */
- static boot(disk){const m=new Machine(new Uint8Array(0),new Uint8Array(0),new Uint8Array(0));m.mem.fill(0);m.bios=new BIOS(m,disk);m.card.host.disk=disk;m.bios.boot();return m;}
- read8(a){return this.mem[a];}
- write8(a,v){if(a<0xf0000)this.mem[a]=v;}
+ /* a machine that boots a floppy instead of running a program; hard disks and the Game Disk are formatted when not given */
+ static boot(floppy,{floppyB=null,hard=[Disks.hardDisk()],game=Disks.gameDisk()}={}){
+  const m=new Machine(new Uint8Array(0),new Uint8Array(0),new Uint8Array(0));m.mem.fill(0);const drives=[...hard,...(game?[game]:[])];
+  Object.assign(m.card.host,{floppy,hard:hard[0]||null,game});m.bios=new BIOS(m,{floppies:floppyB?[floppy,floppyB]:[floppy],hard:drives});m.bios.boot();return m;
+ }
+ read8(a){if(a>=0xe0000&&a<0xf0000){const o=this.ems.offset(a);if(o>=0)return this.ems.ram[o];}return this.mem[a];}
+ write8(a,v){if(a>=0xe0000&&a<0xf0000){const o=this.ems.offset(a);if(o>=0){this.ems.ram[o]=v;return;}}if(a<0xf0000)this.mem[a]=v;}
  seconds(){return this.cpu.cycles/(MODES[this.card.mode].mhz*1e6);}
- in8(port){if(port===0x388)return this.card.opl.status(this.seconds());if(port>=0x400&&port<0x500)return this.card.dma.in8(port);if(port>=0x320&&port<0x340)return this.card.dcc.in8(port);return port===0x60?this.keys&255:port===0x64?this.wantMode:255;}
- out8(port,v){if(port===0x388)return this.card.opl.address(v);if(port===0x389)return this.card.opl.write(v,this.seconds());if(port>=0x320&&port<0x340)return this.card.dcc.out8(port,v);if(port>=0x400&&port<0x500)return this.card.dma.out8(port,v);if(this.bios){if(this.cpu.s[1]!==0xf000)return;if(port<0xe0){this.bios.call(port);return;}}if(port===0xe0)this.video();else if(port===0xe1)this.cardService();}
+ in8(port){if(port>=0x290&&port<0x2a0)return this.ems.in8(port);if(port===0x388)return this.card.opl.status(this.seconds());if(port>=0x400&&port<0x500)return this.card.dma.in8(port);if(port>=0x320&&port<0x340)return this.card.dcc.in8(port);return port===0x60?this.keys&255:port===0x64?this.wantMode:255;}
+ out8(port,v){if(port>=0x290&&port<0x2a0)return this.ems.out8(port,v);if(port===0x388)return this.card.opl.address(v);if(port===0x389)return this.card.opl.write(v,this.seconds());if(port>=0x320&&port<0x340)return this.card.dcc.out8(port,v);if(port>=0x400&&port<0x500)return this.card.dma.out8(port,v);if(this.bios){if(this.cpu.s[1]!==0xf000)return;if(port<0xe0){this.bios.call(port);return;}}if(port===0xe0)this.video();else if(port===0xe1)this.cardService();}
  video(){const r=this.cpu.r;if(r[0]>>8<0x30){this.cpu.cycles+=this.card.dcc.service(this.cpu);this.returnCarry();return;}if(r[0]===0xd001&&r[3]<MODES.length){this.card.nextMode=r[3];if(this.wantMode===r[3])this.wantMode=255;}}
  /* the stub ends with iret: the carry of the service goes into the flags the INT pushed */
  returnCarry(){const c=this.cpu,at=(c.s[2]*16+((c.r[4]+4)&0xffff))&0xfffff;this.mem[at]=this.mem[at]&~1|c.flags&1;}
@@ -1814,7 +1905,7 @@ const api={Machine};if(node)module.exports=api;else root.SX86Machine=api;
 </script><script>
 'use strict';
 const bytes=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
-const machine=new SX86Machine.Machine(bytes('/OgDAPTr/VWJ5YPsALgAII7AMfa0Bc1htAbNYfvrAPS4YACJwuy0AKN1AbhkAInC7LQAo3cBoXcBuQMAOch8AuscoXcBiw5zATnIdQLrD6F3AaNzAYsecwG4AdDNYIsedQG0CM1h67W4AADrAjHAiexdwwEAAAAAAA=='),bytes('AAQAAAAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAE5zAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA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'),bytes('')),card=machine.card;
+const machine=new SX86Machine.Machine(bytes('/OgDAPTr/VWJ5YPsALgAII7AMfa0Bc1htAbNYfvrAPS4YACJwuy0AKN1AbhkAInC7LQAo3cBoXcBuQMAOch8AuscoXcBiw5zATnIdQLrD6F3AaNzAYsecwG4AdDNYIsedQG0CM1h67W4AADrAjHAiexdwwEAAAAAAA=='),bytes('AAQAAAAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAE5zAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAE5xTnFgCE1EQzY4IQAAS/r/8Nv8AACOziANBoD//4HOLwBhAA3MWI9hAAYAYQANxmD+TlYAACAuAAjigOOILwAgLYGiIh/QgSBAIC4ADDCATl5OdU5WAAAgLgAILwAgPAAAAUAvAGEA/8pQjyAuAAwvACA8AAABQi8AYQD/tlCPTl5OdU5W//wgPADwACAtQP/8IC4ACOCA4IAvACAu//wGgAAAAAAgQCAfMIAgLv/8VIAgQCAuAAgwgCAu//xYgCBAIC4ADDCAIC7//FyAIEAgLgAQMIAgLv/8UIAgQCAuABQwgCAu//wGgAAAAAogQCAuABgwgHAFLwBwEC8AYQD/MlCPTl5OdU5W//ggLgAMcgwvAS8AYQAM6FCP5YgvAEHtgLIgCCIf0IEgQCAQLUD//CAuAAxyDC8BLwBhAAy+UI9TgC1A//hwAC8AIDwAAACwIi4ACNCBLwBhAP74UI8gLv/8AoAAAAD/LwAgPAAAAKAiLgAI0IEvAGEA/thQjyAu//zggC8AIC7/+OWILwBwICIfgIEiH4CBLwAgPAAAALAiLgAI0IEvAGEA/qhQj05eTnVOVv/0IC4AEHIMLwEvAGEADDxQj+WILwBB7YDiIAgiH9CBIEAgEC1A//wgLgAQcgwvAS8AYQAMElCPW4AtQP/4IC4ADHIOLwEvAGEAC/hQjy8AIC4ACCIf0IEtQP/0IC7/+HIAsIFsAAAWIC7/+ESALwAgLv/8Ih/ioGAAAAwgLv/8Ii7/+OOoLUD//CAuABQvACAu//RQgC8AYQD94lCPIC7//AKAAAAA/y8AIC7/9C8AYQD9ylCPIC7//OCALwAgLv/0VIAvAGEA/bRQjyAuABRSgC8AIC7/9FCALwBhAP2eUI9OXk51Tlb/+HAgLwBwAS8AYQD9qlCPQq7//CAu//xyA7CBbAAA2CAu//wtQP/4cCEvAHAgIi7/+NCBLwBhAP1+UI9wIS8AcCMiLv/40IEvAGEA/WpQj3AcLwBwQCIu//jQgS8AYQD9VlCPcAovAHBDIi7/+NCBLwBhAP1CUI9wUi8AcGAiLv/40IEvAGEA/S5Qj3BjLwBwYyIu//jQgS8AYQD9GlCPcCQvACA8AAAAgCIu//jQgS8AYQD9AlCPcCUvACA8AAAAgyIu//jQgS8AYQD86lCPcAYvACA8AAAAwCIu//zQgS8AYQD80lCPIC7//FKALUD//GAA/yBwAS8AcDAvAGEA/LZQj3ABLwBwMy8AYQD8qFCPcBAvAHBQLwBhAPyaUI9wAC8AcFMvAGEA/IxQjyA8AAAA+C8AcHAvAGEA/HpQjyA8AAAA9y8AcHMvAGEA/GhQj3BnLwAgPAAAAJAvAGEA/FZQj3BnLwAgPAAAAJMvAGEA/ERQj3ABLwBwMS8AYQD8NlCPcAIvAHA0LwBhAPwoUI9wCC8AcFEvAGEA/BpQj3AELwBwVC8AYQD8DFCPIDwAAAD3LwBwcS8AYQD7+lCPIDwAAAD2LwBwdC8AYQD76FCPcHcvACA8AAAAkS8AYQD71lCPcGcvACA8AAAAlC8AYQD7xFCPcCAvACA8AAAApi8AYQD7slCPcAovACA8AAAAti8AYQD7oFCPcFAvACA8AAAApy8AYQD7jlCPcAkvACA8AAAAty8AYQD7fFCPcAMvACA8AAABHi8AYQD7SFCPcAAvACA8AAABEC8AYQD7NlCPcAMvACA8AAABPi8AYQD7JFCPcAAvACA8AAABMC8AYQD7ElCPcA8vACA8AAACMC8AYQD7AFCPcA8vACA8AAACcC8AYQD67lCPcAgvACA8AAACCi8AYQD63FCPIDwAAACoLwAgPAAAAgwvAGEA+sZQj3AILwAgPAAAAgYvAGEA+rRQj3AJLwAgPAAAAkovAGEA+qJQj3AALwAgPAAAAkwvAGEA+pBQj3AELwAgPAAAAkYvAGEA+n5QjyA8AAD/gC8AIDwAAAcALwBhAPpoUI8gPAAA/0AvACA8AAAHAi8AYQD6UlCPIDwAAP/ALwAgPAAABwQvAGEA+jxQjyA8AACwoC8AIDwAAAcGLwBhAPomUI8gPAAA0GAvACA8AAAHCC8AYQD6EFCPTl5OdU5W/9wgPADwAAArQIGiYQD8YkKu/+QgLv/kcgWwgWwAACggLv/k5YgvAEHtgaYgCCIf0IEgQHABIIAgLv/kUoAtQP/kYAD/0EKu//xCrv/oYAAAAk5yIAAgLYGiUIAgQDAQSMAtQP/sQq7/5CAu/+RyBbCBbAAAenAIIi7/5OOoLwAgLv/sIh/AgUqAZwAAVHAIIi7/5OOoLwAgLv/oIh/AgUqAZgAAPCAu/+TliC8AQe2BpiAIIh/QgSBAIBBKgFfAAoAAAAABLwAgLv/k5YgvAEHtgaYgCCIf0IEgQCAfIIAgLv/kUoAtQP/kYAD/fiAu/+wtQP/oIC7//HIILwEvAGEABs5Qjy1A//ggLv/4AoAAAAAfLUD/9CAu//hyCC8BLwBhAAasUI8CgAAAAAMtQP/wQq7/5CAu/+RyBbCBbAAAVCAu/+TliC8AQe2BuiAIIh/QgSBAIBByALCBbwAAKCAu/+TliC8AQe2BuiAIIh/QgSBALUj/3CBu/9wgEFOAIG7/3CCAIC7/5FKALUD/5GAA/6QgLv/8AoAAAAAHcgCwgWYAAmggLv/4AoAAAAAHcgCwgWYAAIhCrv/kIC7/5HIDsIFsAAB4Qe2BpiAIIEAgEEqAZwAAQiAu//AiAOOI0IEiLv/k0IHliC8AQe2AAiAIIh/QgSBAIBAvACAu/+QvAGEA+NhQj0HtgbogCCBAcDwggGAAABpwAC8AIDwAAACwIi7/5NCBLwBhAPf8UI8gLv/kUoAtQP/kYAD/gHAgLwAgPAAAAL0vAGEA99xQj0HtgaYgCCBAIBBKgGcAAFogLv/4AoAAAAAHcgSwgWYAAAhwCGAAAARwAC8AIC7/+AKAAAAAA3IAsIFmAAAIcBBgAAAEcAAvAHAgIh+AgSIfgIEAgAAAAAEvACA8AAAAvS8AYQD3dFCPQe2BsiAIIEAgEEqAZwAAWiAu//TliC8AQe2AMiAIIh/QgSBAIBBKgGcAAD5wQC8AIC7/9OWILwBB7YAyIAgiH9CBIEAgEC8AcAAvACA8AAACAC8AYQD4ek/vABBB7YHGIAggQHAOIIBB7YGyIAggQCAQSoBmAAAUcEAvACA8AAACCC8AYQD2yFCPQe2BtiAIIEAgEEqAZwAAbHAgLwAgLv/4AoAAAAABSoBnAAAIcAxgAAAEcAAvACAu//AiAOOI0IHliC8AQe2AAiAIIh/QgSBAIBAEgAAAABgiH9CBLwBwAC8AIDwAAAJALwBhAPfiT+8AEEHtgcogCCBAcAoggGAAABRwIC8AIDwAAAJILwBhAPY8UI9B7YGuIAggQCAQSoBnAAAwIC7/+AKAAAAAAUqAZwAAIHAULwAgPAAAASAvAGEA9gpQj0HtgcIgCCBAcAYggCAu//xyAy8BLwBhAAO4UI9yAy8BLwBhAAOwUI8vACAu//AiAOOI0IEiH9CB5YgvAEHtgAIgCCIf0IEgQCAQBoAAAAAMLUD/4CAu/+BySLCBbAAAKCAu/+ByDC8BLwBhAANoUI/liC8AQe2BEiAIIh/QgSBAIBBgAAAmIC7/4HIMLwEvAGEAA0JQj+WILwBB7YESIAgiH9CBIEAgEOKALwAgPAAAAQAvAGEA9VBQj0HtgaogCCBAIBBKgGcAAAwgPAAAAKhgAAAEcAAvACA8AAABAi8AYQD1JFCPQe2BqiAIIEAgEEqAZwAADkHtgb4gCCBAcAgggEHtga4gCCBAIBBKgGcAAC5B7YHCIAggQCAQcgKwgW8AABxB7YHCIAggQCAQLwAgPAAAAIAiH4CBYAAABHAALwAgPAAAASIvAGEA9LpQjyAu//xSgC1A//xwAC8AcCAvAGEA9KJQj3AALwBwIi8AYQD0lFCPcAEvAHAQLwBhAPSGUI9wBC8AcA8vAHAULwBwFC8AQe2BQiAILwBhAPS6T+8AFHADLwBB7YGmIAggQCAQSoBnAAAIcB9gAAAEcAIvAHBQLwBwFC8AQe2BVyAILwBhAPSET+8AFHADLwBB7YGqIAggQCAQSoBnAAAIcD9gAAAEcAIvACA8AAAAgi8AcBQvAEHtgVwgCC8AYQD0Sk/vABRwAy8AQe2BriAIIEAgEEqAZwAACHBPYAAABHACLwAgPAAAALQvAHAULwBB7YFkIAgvAGEA9BBP7wAUcAMvAEHtgbIgCCBAIBBKgGcAAAhwb2AAAARwAi8AIDwAAADmLwBwFC8AQe2BbCAILwBhAPPWT+8AFHADLwBB7YG2IAggQCAQSoBnAAAMIDwAAACPYAAABHACLwAgPAAAARgvAHAULwBB7YF1IAgvAGEA85hP7wAUQq7/5CAu/+RyBbCBbAAArkKu/+AgLv/k5YgvAEHtgbogCCIf0IEgQCAQLwAgLv/gIh+wgWwAAHggLv/gchiwgWwAAGxwBS8AIC7/5OuILwBwHyIf0IEvACAu/+RyMi8BLwBhAACiUI8vAHBOIh/QgS8AIC7/4HISLwEvAGEAAIhQjy8AIDwAAAC0Ih/QgS8AQe2BfiAILwBhAPL4T+8AFCAu/+BSgC1A/+BgAP9oIC7/5FKALUD/5GAA/0pwAi8AcAwvACA8AAABUC8AcBQvAEHtgYAgCC8AYQDyuE/vABRwBi8AcBAvAGEA8lZQj2AA+JhwAGAAAARwAE5eTnVgAAAaYAAAFmAAABRgAAB8YAAAomAAAEpgAABaTnVI5yAAIC8ACCIvAAw0AMTBSEDAwUhBLwAgLwAMwMHQn0hAQkDQgkzfAAROdXQAdh/QgNWCtIFlBJSBUoBRy//yTnVI5zAAIC8ADCIvABBh3EzfAAxOdUjnMAAgLwAMIi8AEGHIIAJM3wAMTnVI5zgAIC8AECIvABQoALOESoBqAkSASoFqAkSBYaJKhGoCRIBM3wAcTnVI5zgAIC8AECIvABQoAEqAagJEgEqBagJEgWEA/3ogAkqEagJEgEzfABxOdQAAADkAAAA8AAAAQAAAADUAAAA5AAAAPAAAADcAAAA8AAAAQAAAADcAAAA7AAAAPgAAAEwAAAAAAAAASAAAAEoAAABMAAAAAAAAAFEAAAAAAAAATQAAAAAAAABMAAAASgAAAEgAAAAAAAAARQAAAAAAAABMAAAAAAAAAE8AAABMAAAASAAAAAAAAABKAAAATAAAAEoAAAAAAAAARwAAAAAAAABDAAAAAAAAAEcAAABKAAABWQAAAW0AAAGDAAABmgAAAbMAAAHMAAAB6AAAAgUAAAIjAAACRAAAAmcAAAKLAAARZwAAEnAAABOIAAAUsgAAFe0AABc6AAAYnAAAGhMAABugAAAdRAAAHwIAACDaAAAAeQAAAHIAAABsAAAAZgAAAGAAAABbAAAAVQAAAFEAAABMAAAASAAAAEQAAABAU1VQRVJYVCBEUkVBTSAgU09VTkQAT1BMMgBQT0tFWSAxAFBPS0VZIDIAU0lEIDg1ODAAU0lEIDY1ODEALQBQUkVTUyBTT1VORCBBTkQgU1dJVENIIFRIRSBDSElQUwAA'),bytes('')),card=machine.card;
 const canvas=document.getElementById('c'),g=canvas.getContext('2d'),img=g.createImageData(640,360),px=new Uint32Array(img.data.buffer),info=document.getElementById('i');
 let audio=null,when=0,last=0,acc=0,shown=0,since=0,busy=0;
 document.getElementById('s').onclick=()=>{if(!audio){audio=new AudioContext({sampleRate:48000});when=0;}audio.resume();};

@@ -56,7 +56,7 @@ void setup(void) {
   reg(0x200 + 10, 0x08); reg(0x200 + 12, 0xa8); reg(0x200 + 6, 8);
   reg(0x240 + 10, 0x09); reg(0x240 + 12, 0x00); reg(0x240 + 6, 4);
   /* mixer: volume high byte, pan low byte (0 left, 255 right) */
-  reg(0x700, 0xff80); reg(0x702, 0xb030); reg(0x704, 0x90d0); reg(0x706, 0xb0a0); reg(0x708, 0xd060);
+  reg(0x700, 0xff80); reg(0x702, 0xff40); reg(0x704, 0xffc0); reg(0x706, 0xb0a0); reg(0x708, 0xd060);
 }
 
 int main() {
@@ -85,7 +85,7 @@ int main() {
     }
     n = chords[chord * 3 + (t / 3) % 3] + 12;   /* arpeggio, a note every 3 pictures */
     reg(0x100, n < 72 ? pkd[n % 12] : pkd[n % 12] >> 1);
-    reg(0x102, on[1] ? 0xa4 : 0);
+    reg(0x102, on[1] ? 0xa8 : 0);
     if (on[1]) level[1] = 8;
     reg(0x122, on[2] && level[2] > 2 ? 0x80 | level[2] : 0);
     t++;

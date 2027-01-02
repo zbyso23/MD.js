@@ -4,18 +4,32 @@
 <canvas id="c" width="720" height="400"></canvas>
 <input id="t" placeholder="Klikni sem a piš (DIR, MEM, DEBUG …)" autocomplete="off" autocapitalize="off" spellcheck="false">
 <p id="i"></p>
+<p><button id="r">Obnovit tovární disky</button></p>
 <script>
 /*LIBS*/
 </script><script>
 'use strict';
-const machine=SX86Machine.Machine.boot(Uint8Array.from(atob('DISK'),c=>c.charCodeAt(0)));
+/* the hard disk C: and the Game Disk D: keep what is written: the changed 4 KiB blocks go to the browser's storage */
+const disks={hard:SX86Disks.hardDisk(),game:SX86Disks.gameDisk()};
+const idb=(mode,run)=>new Promise((ok,no)=>{const open=indexedDB.open('sx86-disks',1);open.onupgradeneeded=()=>open.result.createObjectStore('blocks');open.onerror=()=>no(open.error);
+ open.onsuccess=()=>{const t=open.result.transaction('blocks',mode),result=run(t.objectStore('blocks'));t.oncomplete=()=>{open.result.close();ok(result);};t.onerror=()=>no(t.error);};});
+async function restore(){try{const found=await idb('readonly',s=>{const out={keys:s.getAllKeys(),values:s.getAll()};return out;});
+ found.keys.result.forEach((key,i)=>{const [name,at]=key.split(':');disks[name].set(found.values.result[i],+at);});}catch(e){}}
+const shadow={};
+async function save(){const changed=[];for(const name in disks){const now=new Uint32Array(disks[name].buffer),old=new Uint32Array(shadow[name].buffer);
+  for(let i=0;i<now.length;i+=1024){let k=i;while(k<i+1024&&now[k]===old[k])k++;if(k<i+1024&&k<now.length){changed.push([name+':'+i*4,disks[name].slice(i*4,i*4+4096)]);old.set(now.subarray(i,i+1024),i);}}}
+ if(changed.length)try{await idb('readwrite',s=>{for(const [k,v] of changed)s.put(v,k);});}catch(e){}}
+document.getElementById('r').onclick=async()=>{if(!confirm('Smazat všechno zapsané na C: a D:?'))return;try{await idb('readwrite',s=>{s.clear();});}catch(e){}location.reload();};
+let machine=null;
+(async()=>{await restore();for(const name in disks)shadow[name]=disks[name].slice();
+machine=SX86Machine.Machine.boot(Uint8Array.from(atob('DISK'),c=>c.charCodeAt(0)),{hard:[disks.hard],game:disks.game});setInterval(save,3000);
 const g=document.getElementById('c').getContext('2d'),field=document.getElementById('t'),info=document.getElementById('i');
 const COLOURS=['#000','#00a','#0a0','#0aa','#a00','#a0a','#a50','#aaa','#555','#55f','#5f5','#5ff','#f55','#f5f','#ff5','#fff'];
 const CP437='ÇüéâäàåçêëèïîìÄÅÉæÆôöòûùÿÖÜ¢£¥₧ƒáíóúñÑªº¿⌐¬½¼¡«»░▒▓│┤╡╢╖╕╣║╗╝╜╛┐└┴┬├─┼╞╟╚╔╩╦╠═╬╧╨╤╥╙╘╒╓╫╪┘┌█▄▌▐▀αßΓπΣσµτΦΘΩδ∞φε∩≡±≥≤⌠⌡÷≈°∙·√ⁿ²■ ';
 const SCAN={};'1234567890'.split('').forEach((c,i)=>SCAN[c]=2+i);[['qwertyuiop',16],['asdfghjkl',30],['zxcvbnm',44]].forEach(([s,f])=>s.split('').forEach((c,i)=>SCAN[c]=f+i));SCAN[' ']=57;
 const NAMED={Enter:[28,13],Backspace:[14,8],Tab:[15,9],Escape:[1,27],ArrowUp:[72,0],ArrowDown:[80,0],ArrowLeft:[75,0],ArrowRight:[77,0],F1:[59,0],F3:[61,0]};
-const type=ch=>{const a=ch.charCodeAt(0);if(a<127)machine.bios.key(SCAN[ch.toLowerCase()]||0,a);};
-field.addEventListener('keydown',e=>{const n=NAMED[e.key];if(n){machine.bios.key(n[0],n[1]);e.preventDefault();return;}if(e.ctrlKey&&e.key.length===1){const a=e.key.toLowerCase().charCodeAt(0)-96;if(a>0&&a<27){machine.bios.key(SCAN[e.key.toLowerCase()],a);e.preventDefault();}}});
+const type=ch=>{if(!machine)return;const a=ch.charCodeAt(0);if(a<127)machine.bios.key(SCAN[ch.toLowerCase()]||0,a);};
+field.addEventListener('keydown',e=>{if(!machine)return;const n=NAMED[e.key];if(n){machine.bios.key(n[0],n[1]);e.preventDefault();return;}if(e.ctrlKey&&e.key.length===1){const a=e.key.toLowerCase().charCodeAt(0)-96;if(a>0&&a<27){machine.bios.key(SCAN[e.key.toLowerCase()],a);e.preventDefault();}}});
 field.addEventListener('input',()=>{for(const c of field.value)type(c);field.value='';});
 function draw(blink){
  const mem=machine.mem,cur=mem[0x451]*80+mem[0x450];g.font='15px monospace';g.textBaseline='top';
@@ -25,5 +39,7 @@ function draw(blink){
 }
 let last=0,acc=0,n=0;
 (function loop(now){acc+=Math.min(100,(now||0)-(last||now||0));last=now||0;let k=0;while(acc>=1000/60&&k<4){machine.frame();acc-=1000/60;k++;n++;}if(k===4)acc=0;draw(n>>4&1);requestAnimationFrame(loop);})();
-info.textContent='SX86 33 MHz, FreeDOS z diskety 720K';
+info.textContent='SX86 33 MHz, FreeDOS z diskety 720K, C: pevný disk, D: Game Disk, 4 MiB EMS';
+document.addEventListener('visibilitychange',save);
+})();
 </script></body></html>

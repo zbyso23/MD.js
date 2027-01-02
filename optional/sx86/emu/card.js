@@ -37,8 +37,10 @@ class Card{
   this.host=null;this.dma=new DMA(this);this.dcc=new DCC(this);this.video=new Video(this);this.cpu=new M68000(this);this.budget=0;this.running=false;if(program){this.ram.set(program,0);this.start();}
  }
  start(){this.cpu.reset();this.running=true;this.budget=0;}
+ /* the Game Disk in the address space of the card, 400000h-BFFFFFh */
+ disk(a){const d=this.host&&this.host.game;return d&&a>=0x400000&&a-0x400000<d.length?d:null;}
  /* ---- bus */
- read8(a){if(a<0x100000)return this.ram[a];if(a>=0x200000&&a<0x300000)return this.rom[a-0x200000];if(a>=0x1d0000&&a<0x1d2000)return this.video.oam[a-0x1d0000];if(a>=IO){const v=this.read16(a&~1);return a&1?v&255:v>>8;}return 0xff;}
+ read8(a){if(a<0x100000)return this.ram[a];if(a>=0x200000&&a<0x300000)return this.rom[a-0x200000];if(a>=0x1d0000&&a<0x1d2000)return this.video.oam[a-0x1d0000];if(a>=IO){const v=this.read16(a&~1);return a&1?v&255:v>>8;}const d=this.disk(a);return d?d[a-0x400000]:0xff;}
  read16(a){
   if(a<0x100000)return this.ram[a]<<8|this.ram[a+1];
   if(a>=0x200000&&a<0x300000)return this.rom[a-0x200000]<<8|this.rom[a-0x1fffff];
@@ -48,9 +50,9 @@ class Card{
   if(a>=IO+0x600&&a<IO+0x620)return this.dcc.in8(a-IO)<<8|this.dcc.in8(a-IO+1);
   if(a===IO+0x140)return this.opl.status(this.seconds())<<8|this.opl.status(this.seconds());
   if(a>=IO){const m=MODES[this.mode];switch(a-IO){case 0:return this.mode;case 2:return m.w;case 4:return m.h;case 6:return this.frames&0xffff;case 8:return this.keys;case 10:return this.dac[0].on|this.dac[1].on<<1;}}
-  return 0xffff;
+  const d=this.disk(a);return d?d[a-0x400000]<<8|d[a-0x3fffff]:0xffff;
  }
- write8(a,v){if(a<0x100000)this.ram[a]=v;else if(a>=0x1d0000&&a<0x1d2000)this.video.oam[a-0x1d0000]=v;else if(a>=IO)this.out(a-IO&~1,v);}
+ write8(a,v){if(a<0x100000)this.ram[a]=v;else if(a>=0x1d0000&&a<0x1d2000)this.video.oam[a-0x1d0000]=v;else if(a>=IO)this.out(a-IO&~1,v);else{const d=this.disk(a);if(d)d[a-0x400000]=v;}}
  write16(a,v){if(a<0x100000){this.ram[a]=v>>8;this.ram[a+1]=v;}else if(a>=0x1d0000&&a<0x1d2000){this.video.oam[a-0x1d0000]=v>>8;this.video.oam[a-0x1cffff]=v;}else if(a>=IO)this.out(a-IO,v);}
  out(r,v){
   if(r>=0x500&&r<0x600){this.dma.out8(r,v&255);this.dma.out8(r+1,v>>8);} /* registers are little-endian words on both sides */
@@ -70,7 +72,7 @@ class Card{
   else if(r===0x140)this.opl.address(v);else if(r===0x142)this.opl.write(v,this.seconds());
   else if(r>=0x200&&r<0x240){this.used|=8;this.sid.write((r-0x200)>>1,v&255);}
   else if(r>=0x240&&r<0x280){this.used|=16;this.sid2.write((r-0x240)>>1,v&255);}
-  else if(r>=0x700&&r<0x70a){const m=this.mix[(r-0x700)>>1];m.vol=v>>8&255;m.pan=v&255;}
+  else if(r>=0x700&&r<0x70a){const m=this.mix[(r-0x700)>>1];m.vol=v>>8&255;m.pan=v&255;}else{const d=this.disk(a);if(d){d[a-0x400000]=v>>8;d[a-0x3fffff]=v;}}
  }
  seconds(){return this.cpu.cycles/(MODES[this.mode].mhz*1e6);}
  w(i){return this.port[i>>1];}

@@ -1,7 +1,7 @@
 /* SuperXT DREAM: SuperDMA (SPEC 14), eight channels, burst transfers. Registers: docs/DMA.md. GPL-3.0-only. */
 (function(root){'use strict';
 const CHANNELS=8,BURST=32,ORDER=[6,7,4,5,2,3,0,1],FAIR=8;
-const SPACE={HOST:0,FAST:2,VRAM:3,ROM:7,FDD:9,OAM:12},OP={COPY:0,MOVE:1,FILL:2,ZERO:3,COPY2D:4,SWAP16:5,SWAP32:6};
+const SPACE={HOST:0,EMS:1,FAST:2,VRAM:3,ROM:7,GAME:8,FDD:9,HDD:10,OAM:12},OP={COPY:0,MOVE:1,FILL:2,ZERO:3,COPY2D:4,SWAP16:5,SWAP32:6};
 /* bus clocks of one burst: the first word 3, every other 1 */
 const cost=bytes=>2+((bytes+1)>>1);
 class DMA{
@@ -14,7 +14,7 @@ class DMA{
  /* the bytes of a space, or null */
  space(id){
   const c=this.card,h=c.host;
-  switch(id){case SPACE.HOST:return h?h.mem:null;case SPACE.FAST:return c.ram;case SPACE.VRAM:return c.fb[c.back];case SPACE.ROM:return c.rom;case SPACE.FDD:return h?h.disk:null;case SPACE.OAM:return c.video.oam;}
+  switch(id){case SPACE.HOST:return h?h.mem:null;case SPACE.FAST:return c.ram;case SPACE.VRAM:return c.fb[c.back];case SPACE.ROM:return c.rom;case SPACE.EMS:return h?h.ems:null;case SPACE.GAME:return h?h.game:null;case SPACE.FDD:return h?h.floppy:null;case SPACE.HDD:return h?h.hard:null;case SPACE.OAM:return c.video.oam;}
   return null;
  }
  start(n){

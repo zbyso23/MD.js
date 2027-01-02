@@ -23,7 +23,7 @@ function cardC(file){
  return {host:cc.compile(read('host.c')).image,image,rom:new Uint8Array(0)};
 }
 /* the template of a page is filled first, the libraries go in last: names such as HOST occur in their text too */
-const LIBS=['development/isa.js','emu/packed.js','emu/sx86-core.js','emu/m68k-core.js','emu/pokey.js','emu/sid.js','emu/opl2.js','emu/dma.js','emu/dcc.js','emu/video.js','emu/card.js','emu/bios.js','emu/machine.js'];
+const LIBS=['development/isa.js','emu/disks.js','emu/ems.js','emu/packed.js','emu/sx86-core.js','emu/m68k-core.js','emu/pokey.js','emu/sid.js','emu/opl2.js','emu/dma.js','emu/dcc.js','emu/video.js','emu/card.js','emu/bios.js','emu/machine.js'];
 const b64=a=>Buffer.from(a).toString('base64');
 function page(template,parts,edit=s=>s){let html=edit(read(template));for(const [name,value] of Object.entries(parts))html=html.replace(name,()=>value);return html.replace('/*LIBS*/',()=>LIBS.map(f=>read('../'+f)).join('\n;\n'));}
 const cardParts=p=>({HOST:b64(p.host),PROGRAM:b64(p.image),ROMDATA:b64(p.rom)});
