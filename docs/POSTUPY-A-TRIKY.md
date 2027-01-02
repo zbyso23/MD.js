@@ -174,3 +174,6 @@ Sestavení sčítá obrázky, masky, modely a stín a skončí chybou dřív, ne
 - Dithrovaný obrázek nezmenšovat; znovu ho vyrobit z barev ray traceru v poloviční šířce.
 - Víc než 16 sad barev na XT: program zapíše 96 bajtů na 7E100h a do `REG(4)` číslo 80h a víc, zavaděč si je přečte.
 - Na XT leží schránka 8088 pod 7F000h (klávesy 7EE00h). Větší program potřebuje zásobník pod ní, jinak se přepisují navzájem.
+- A7800 s Dreamem má jen 128 KB: co jen putuje na kartu G3P (obrázky, masky, těla), posílat rovnou z okna cartridge na $8000, ne přes RAM. Ušetřilo to 40 KB.
+- MARIA dá dvanáct barev a černou: šest jich patří postavám, šest si každá kamera vybere z 256 barev konzole a obrázek se z ray traceru dithruje znovu (`shadows/a7800/colours.cjs`).
+- Přepínač RESET čtený jako druhé tlačítko dá hru i jednotlačítkovému ovladači.

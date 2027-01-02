@@ -1,8 +1,8 @@
 'use strict';
-/* SHADOWS for the Amiga 500 (G3P V2) the Atari ST and the PC/XT (G3P V2 Lite): the language, the beginning of the case, the study, the door, the hall, the clues, the lantern room and the true ending. GPL-3.0-only. */
+/* SHADOWS for the Amiga 500 (G3P V2) the Atari ST, the PC/XT and the Atari 7800 with Dream (G3P V2 Lite): the language, the beginning of the case, the study, the door, the hall, the clues, the lantern room and the true ending. GPL-3.0-only. */
 const test=require('node:test'),assert=require('node:assert/strict'),path=require('node:path');
 const M=require('../../tools/games/machine.cjs'),State=require(M.R+'optional/m68k/Machine-State.js');
-for(const [name,file,romFile,ENTER] of [['Amiga','optional/g3p/G3P-Shadows-Amiga.js','optional/amiga/AROS-ROM.js',0x44],['Atari ST','optional/g3p/G3P-Shadows-ST.js','optional/atari/EmuTOS-192.js',0x1c],['PC XT','optional/g3p/G3P-Shadows-XT.js',null,0x1c]])
+for(const [name,file,romFile,ENTER] of [['Amiga','optional/g3p/G3P-Shadows-Amiga.js','optional/amiga/AROS-ROM.js',0x44],['Atari ST','optional/g3p/G3P-Shadows-ST.js','optional/atari/EmuTOS-192.js',0x1c],['PC XT','optional/g3p/G3P-Shadows-XT.js',null,0x1c],['A7800','optional/g3p/G3P-Shadows-Dream.js',null,0x1c]])
 test(name+': from the language to the true ending: the door, the dog, the chest, the lantern; the card never complains',()=>{
  const q=M.open(file),rom=romFile&&M.payload(romFile),shot=n=>process.env.SHOTS&&M.png([q.m.pixels.slice()],q.m.width,1,process.env.SHOTS+'/'+name[0]+n+'.png');
  const P=()=>Array.from({length:13},(_,i)=>q.probe(i)),run=n=>q.run(n),tap=v=>{q.stick(v);run(6);q.stick(0);run(16);},until=(f,n,what)=>{for(let i=0;i<n&&!f();i+=10)run(10);assert.ok(f(),what+' '+P());},taken=()=>(q.probe(4)|q.probe(8)<<8|q.probe(12)<<16)>>>0;

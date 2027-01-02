@@ -1,0 +1,96 @@
+; SHADOWS for the Atari 7800: the part of the 6502. GPL-3.0-only.
+*=$c000
+start:  sei
+        cld
+        lda #7
+        sta $01
+        ldx #$ff
+        txs
+        lda #0
+        sta $3c
+        lda $0700
+        cmp #'D'
+        bne alone
+        lda $0701
+        cmp #'R'
+        bne alone
+        lda #$80
+        sta $0702
+        lda $071c
+        cmp #$50
+        bne alone
+        lda $071f
+        and #2
+        beq alone
+        lda #0
+        sta $80
+page:   lda $80
+        sta $0706
+        lsr
+        lsr
+        lsr
+        sta $8000
+        lda $80
+        and #7
+        asl
+        asl
+        asl
+        ora #$80
+        sta $82
+        lda #8
+        sta $84
+        lda #0
+        sta $81
+        sta $83
+        ldx #8
+        ldy #0
+copy:   lda ($81),y
+        sta ($83),y
+        iny
+        bne copy
+        inc $82
+        inc $84
+        dex
+        bne copy
+        inc $80
+        lda $80
+        cmp #PAGES
+        bne page
+        lda #$81
+        sta $0702
+stop:   jmp stop
+; ---- without the card only two lines of text
+alone:  lda #0
+        sta $3c
+        ldx #0
+list:   lda lists,x
+        sta $1800,x
+        inx
+        cpx #listend-lists
+        bne list
+        lda #$18
+        sta $2c
+        lda #$00
+        sta $30
+        lda #$d0
+        sta $34
+        lda #$24
+        sta $21
+        lda #$2a
+        sta $22
+        lda #$2f
+        sta $23
+seen:   bit $28
+        bpl seen
+        lda #$50
+        sta $3c
+stay:   jmp stay
+none:   rti
+lists:  .byte 15,$18,$60,15,$18,$60,15,$18,$60,15,$18,$60,15,$18,$60,15,$18,$60,15,$18,$62,15,$18,$60,15,$18,$69,15,$18,$60,15,$18,$60,15,$18,$60,15,$18,$60,15,$18,$60,15,$18,$60,15,$18,$60
+        .res 48
+        .byte 0,0,<first,$60,>first,12,0,0,0,<second,$60,>second,12,0,0,0
+listend:
+first:  .byte 0,0,0,38,16,2,8,30,46,38,0,28,10,10,8,38,0,0,0,0
+second: .byte 0,0,0,8,36,10,2,26,0,46,18,40,16,0,14,60,32,0,0,0
+*= $fffa
+        .word none,start,none
