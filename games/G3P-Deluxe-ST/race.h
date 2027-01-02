@@ -112,7 +112,7 @@ static void human(u8 s){
   {s16 to=(mul(steer,v>4600?46:v/100)>>2)+(mul(a,52)>>4);s16 load=push<56?56:push>190?190:push;if(q->x>M(58)||q->x<-M(58))load>>=1;across+=mul(to-across,load)>>10;}q->x+=across>>4;q->spin+=((steer>>1)+(across>>6)-q->spin)>>2;
   if(a>70||a<-70||s&2&&v>2500)squeal=4;
   if(gap||push<0){q->air=1;q->vh=0;}
- }else{across+=((mul(steer,46)>>2)-across)>>5;q->x+=across>>4;} /* a little of the wheel works in the air too */
+ }else{across+=(-across)>>5;q->x+=across>>4;} /* off the road the wheel does nothing: the car flies on and its sideways drift dies down */
  if(q->air){
   q->vh-=push;q->h+=mul(q->vh,5);if(q->vh<-15000)q->vh=-15000;
   if(gap){if(q->h<-M(45)*256L){q->v=v;boom("OUCH!");return;}}

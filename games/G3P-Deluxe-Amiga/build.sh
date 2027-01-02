@@ -8,6 +8,6 @@ mkdir -p build
 m68k-linux-gnu-gcc -m68000 -O2 -ffreestanding -fno-pic -fomit-frame-pointer -fno-builtin -fno-strict-aliasing -fno-toplevel-reorder -fno-tree-loop-distribute-patterns -mstrict-align -fno-store-merging -w -Werror=implicit-function-declaration -I . -c amiga.c -o build/c.o
 m68k-linux-gnu-ld --no-warnings --no-undefined -T l.ld -o build/e build/c.o
 m68k-linux-gnu-objcopy -O binary -j .text build/e build/b
-m68k-linux-gnu-as -m68000 --defsym SIZE=148992 -o build/s.o boot.s
+m68k-linux-gnu-as -m68000 --defsym SIZE=148480 -o build/s.o boot.s
 m68k-linux-gnu-objcopy -O binary build/s.o build/s
 sha256sum -c build.sha256

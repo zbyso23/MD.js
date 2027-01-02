@@ -126,7 +126,7 @@ static void human(u8 s){
   to=(steer>>3)+(across>>9);spin+=(s8)(to-(s8)spin)>>1;
   if((a>290||a<-290||s&2&&v>5000)&&!(turnstep&7))effect(5);
   if(kd==1||push<0){air=1;VH=0;}
- }else{to=MQ(2560,steer);across+=(to-across)>>4;x+=across>>4;}
+ }else{across+=(-across)>>4;x+=across>>4;} /* off the road the wheel does nothing */
  if(air){
   VH-=push;H+=(VH>>6)+(VH>>8);
   if(kd==1){if(H<-M(45)){V[0]=v;boom("OUCH!");return;}}

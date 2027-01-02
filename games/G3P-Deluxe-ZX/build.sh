@@ -17,5 +17,5 @@ sdcc -mz80 --sdcccall 0 --opt-code-speed --max-allocs-per-node 20000 --no-std-cr
 sdcc -mz80 --sdcccall 0 --opt-code-speed --max-allocs-per-node 20000 --no-std-crt0 -I . -c track2.c -o build/track2.rel
 sdasz80 -o build/piecez80.rel piecez80.s
 sdasz80 -o build/fastdxz80.rel fastdxz80.s
-sdldz80 -m -i build/game.ihx -b _LOWDATA=26116 -b _CODE=32768 -b _DATA=56804 -l /usr/share/sdcc/lib/z80/z80.lib build/zx.rel build/game.rel build/extra.rel build/track0.rel build/track1.rel build/track2.rel build/piecez80.rel build/fastdxz80.rel build/fastz80.rel
+sdldz80 -m -i build/game.ihx -b _LOWDATA=26116 -b _CODE=32768 -b _DATA=56789 -l /usr/share/sdcc/lib/z80/z80.lib build/zx.rel build/game.rel build/extra.rel build/track0.rel build/track1.rel build/track2.rel build/piecez80.rel build/fastdxz80.rel build/fastz80.rel
 sha256sum -c build.sha256

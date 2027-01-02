@@ -86,3 +86,7 @@ Devět ocasů jsou jen **čtyři obrázky** s posunem o jeden bod (`tails.cjs`).
 ## 8. Nahrávání videa
 
 Tlačítko **● MOVIE** na stránce 7800 přepne na celou obrazovku, zresetuje stroj a čeká na černé. Zapneš záznam, klikneš a hra začne. **MOVIE GAME** spustí upravený průchod, který sám skončí přáním. Trik: stránka drží volání `requestAnimationFrame` a uspí zvuk, dokud nepřijde klepnutí, takže ve videu není start ani načítání.
+
+## Testovací jezdec nesmí umět víc než hráč
+
+V SERPENTINE DELUXE se ve vzduchu dalo řídit a testovací jezdec na tom stál. Po opravě (volant mimo vozovku nedělá nic, boční snos jen slábne) padal za hrbem u svodidel. Jezdec proto před skokem rovná auto a víc tlumí kličkování. Po změně fyziky hledej příčinu nejdřív v jezdci, ale vypiš si, kde a proč havaruje.
