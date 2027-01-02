@@ -4,7 +4,8 @@
 typedef unsigned char u8;typedef unsigned short u16;typedef unsigned long u32;typedef short s16;typedef signed char s8;typedef long s32;
 static inline s32 mul(s16 a,s16 b){s32 r=a;__asm__("muls.w %1,%0":"+d"(r):"d"(b):"cc");return r;}
 static inline s16 divs(s32 a,s16 b){__asm__("divs.w %1,%0":"+d"(a):"d"(b):"cc");return (s16)a;}
-static u32 udiv(u32 a,u32 b){u32 q=0,r=0;s16 i;for(i=31;i>=0;i--){r=r<<1|(a>>i&1);if(r>=b){r-=b;q|=1UL<<i;}}return q;}
+/* 32 by 16 with two divu.w; a loop of 32 shifts here took most of the processor's time. b is 1..65535 everywhere */
+static inline u32 udiv(u32 a,u16 b){u32 h=a>>16,l;u16 qh;__asm__("divu.w %1,%0":"+d"(h):"d"(b):"cc");qh=h;l=(h&0xffff0000UL)|(a&0xffff);__asm__("divu.w %1,%0":"+d"(l):"d"(b):"cc");return (u32)qh<<16|(u16)l;}
 u32 __mulsi3(u32 a,u32 b){u32 r=0;while(b){if(b&1)r+=a;a+=a;b>>=1;}return r;}
 u32 __udivsi3(u32 a,u32 b){return udiv(a,b);}
 s32 __divsi3(s32 a,s32 b){u32 q=udiv(a<0?-a:a,b<0?-b:b);return (a<0)!=(b<0)?-(s32)q:(s32)q;}
@@ -37,8 +38,9 @@ static void blit(u32 at,u16 stride,s16 x,s16 y,s16 w,s16 h,s16 sx,s16 sy,s16 sw,
 static void pic(const struct pic *p,s16 x,s16 y){blit(p->at,p->w,x,y,p->w,p->h,0,0,p->w,p->h);}
 static void stretch(const struct pic *p,s16 x,s16 y,s16 w,s16 h){blit(p->at,p->w,x,y,w,h,0,0,p->w,p->h);}
 /* ink: 0 white, 1 gold, 2 brown (parchment), 3 red */
-static s16 width(const u8 *s,s16 k){s16 n=0;while(s[n]!=255)n++;return n*6*k;}
-static void text(const u8 *s,s16 x,s16 y,u8 ink,s16 k){for(;*s!=255;s++,x+=6*k)if(*s!=SP_)blit(P_font.at+(u32)mul(ink,P_font.w*10),P_font.w,x,y,6*k,10*k,*s*6,0,6,10);}
+/* nothing is written smaller than twice: the font is 5x7, and the 16 MHz clock drops every second pixel */
+static s16 width(const u8 *s,s16 k){s16 n=0;while(s[n]!=255)n++;return n*6*(k<2?2:k);}
+static void text(const u8 *s,s16 x,s16 y,u8 ink,s16 k){if(k<2)k=2;for(;*s!=255;s++,x+=6*k)if(*s!=SP_)blit(P_font.at+(u32)mul(ink,P_font.w*10),P_font.w,x,y,6*k,10*k,*s*6,0,6,10);}
 static void shadowed(const u8 *s,s16 x,s16 y,u8 ink,s16 k){text(s,x+k/2+1,y+k/2+1,4,k);text(s,x,y,ink,k);}
 static void centre(const u8 *s,s16 y,u8 ink,s16 k){shadowed(s,320-width(s,k)/2,y,ink,k);}
 #define STR(id) TXT[G.lang][id]
@@ -179,37 +181,40 @@ static void bag(void){
  number(18,238,244,0,1);text(STR(T_KG),256,244,0,1);number(G.coins,382,244,1,1);
  if(n){s16 x=CX_[G.bag_at&7]-1,y=CY_[G.bag_at>>3]-1;fill(x,y,27,2,ink_gold);fill(x,y+34,27,2,ink_gold);fill(x,y,2,36,ink_gold);fill(x+26,y,2,36,ink_gold);
   it=list[G.bag_at];
-  if(it==B_RING)pic(&P_bigRing,500,60);else stretch(P_icon[it],524,62,72,78);
-  {const u8 *s=STR(IT[it][0]);s16 k=width(s,2)>132?1:2;text(s,548-width(s,k)/2,152,2,k);}
+  stretch(P_icon[it],530,44,40,50);
+  /* the name; where letters are big, a long one goes on two lines */
+  {const u8 *s=STR(IT[it][0]);
+   {s16 len,cut,j,y=width(s,2)>150?98:108;u8 line[26];while(*s!=255){for(len=0;len<12&&s[len]!=255;len++);cut=len;if(s[len]!=255)while(cut&&s[cut]!=SP_)cut--;if(!cut)cut=len;for(j=0;j<cut;j++)line[j]=s[j];line[cut]=255;text(line,548-cut*6,y,2,2);y+=20;s+=cut;while(*s==SP_)s++;}}}
   /* the description, broken at spaces into lines of 24 letters */
-  {const u8 *s=STR(IT[it][1]);s16 y=182,len,cut,j;u8 line[26];while(*s!=255){for(len=0;len<24&&s[len]!=255;len++);cut=len;if(s[len]!=255)while(cut&&s[cut]!=SP_)cut--;if(!cut)cut=len;for(j=0;j<cut;j++)line[j]=s[j];line[cut]=255;text(line,548-cut*3,y,2,1);y+=12;s+=cut;while(*s==SP_)s++;}}
+  {const u8 *s=STR(IT[it][1]);s16 y=142,wrap=12,len,cut,j;u8 line[26];while(*s!=255){for(len=0;len<wrap&&s[len]!=255;len++);cut=len;if(s[len]!=255)while(cut&&s[cut]!=SP_)cut--;if(!cut)cut=len;for(j=0;j<cut;j++)line[j]=s[j];line[cut]=255;text(line,548-cut*6,y,2,1);y+=18;s+=cut;while(*s==SP_)s++;}}
   if(it==B_RING)text(STR(T_WILL),548-width(STR(T_WILL),1)/2,210,3,1);
-  if(it==B_RING||it==B_BREAD||it==B_APPLE||it==B_BAND||it>=B_SWORD){const u8 *s=STR(it==B_RING?(G.ring?T_TAKEOFF:T_WEAR):it>=B_SWORD?T_WEAR:T_USE);panel(488,232,122,24);text(s,549-width(s,1)/2,239,0,1);}
+  if(it==B_RING||it==B_BREAD||it==B_APPLE||it==B_BAND||it>=B_SWORD){const u8 *s=STR(it==B_RING?(G.ring?T_TAKEOFF:T_WEAR):it>=B_SWORD?T_WEAR:T_USE);panel(476,232,146,24);text(s,549-width(s,1)/2,239,0,1);}
  }
 }
 static void talk(void){
  u8 list[5],n=topics(list),i;s16 y;
- panel(16,150,608,122);
+ s16 top=88,step=20;
+ panel(16,top,608,272-top);
  fill(28,162,64,90,ink_black);blit(R_priest[G.t>>4&1?2:3].at,128,28,162,64,90,32,18,64,90);
  shadowed(STR(T_PRIEST),30,254,1,1);
- {const u8 *s=STR(ANSWER_[G.asked]);s16 len,cut,j,yy=160;u8 line[44];while(*s!=255){for(len=0;len<42&&s[len]!=255;len++);cut=len;if(s[len]!=255)while(cut&&s[cut]!=SP_)cut--;if(!cut)cut=len;for(j=0;j<cut;j++)line[j]=s[j];line[cut]=255;shadowed(line,104,yy,0,2);yy+=20;s+=cut;while(*s==SP_)s++;}}
- for(i=0,y=262-n*12;i<n;i++,y+=12){if(i==G.choice)fill(104,y-1,420,11,ink_black);text(STR(QUESTION[list[i]]),112,y,i==G.choice?1:0,1);}
+ {const u8 *s=STR(ANSWER_[G.asked]);s16 len,cut,j,yy=top+10;u8 line[44];while(*s!=255){for(len=0;len<42&&s[len]!=255;len++);cut=len;if(s[len]!=255)while(cut&&s[cut]!=SP_)cut--;if(!cut)cut=len;for(j=0;j<cut;j++)line[j]=s[j];line[cut]=255;shadowed(line,104,yy,0,2);yy+=20;s+=cut;while(*s==SP_)s++;}}
+ for(i=0,y=264-n*step;i<n;i++,y+=step){if(i==G.choice)fill(104,y-2,420,step-1,ink_black);text(STR(QUESTION[list[i]]),112,y,i==G.choice?1:0,1);}
 }
 static void menu(void){
  s16 i,n;static const u8 title[]={L_KARPATY};
- panel(150,14,340,60);centre(title,22,1,3);centre(STR(T_SUB),56,0,1);
+ panel(146,14,348,68);centre(title,22,1,3);centre(STR(T_SUB),56,0,1);
  if(G.mode==M_LANG){panel(190,96,260,90);centre(STR(T_LANG_TITLE),106,0,1);for(i=0;i<2;i++){const u8 *s=i?L_CS:L_EN;if(i==G.choice)fill(210,124+i*26,220,22,ink_black);centre(s,126+i*26,i==G.choice?1:0,2);}}
- else if(G.mode==M_HELP){panel(100,82,440,186);for(i=0;i<10;i++)shadowed(STR(T_H1+i),116,92+i*17,0,1);}
+ else if(G.mode==M_HELP){panel(100,84,440,188);for(i=0;i<10;i++)shadowed(STR(T_H1+i),104,87+i*18,0,1);}
  else{static const s16 items[5]={T_CONT,T_NEW,T_LANG,T_GPU0,T_HELP};n=G.started?5:4;panel(170,92,300,n*26+16);
   for(i=0;i<n;i++){s16 it=i+(G.started?0:1),id=items[it];if(it==3)id=T_GPU0+G.gpu;if(i==G.choice)fill(182,100+i*26,276,22,ink_black);centre(STR(id),102+i*26,i==G.choice?1:0,2);}
   centre(STR(T_MENUKEYS),250,0,1);}
- centre(L_BY,266,1,1);
+ if(G.mode==M_LANG)centre(L_BY,240,1,1);
 }
 static void prompt(void){
  u8 f=focus();const u8 *name=0,*what=0;
  if(f==1){name=STR(T_PRIEST);what=STR(T_TALK);}else if(f==2){name=STR(T_DOOR);what=STR(G.door_open?T_CLOSE:T_OPEN);}else if(f==3)what=STR(G.place==SURFACE?T_DOWN:T_UP);else if(f==4){name=STR(T_BONES);what=STR(T_SEARCH);}
  fill(319,hor_-6,2,12,ink_snow);fill(314,hor_-1,12,2,ink_snow);
- if(name)centre(name,hor_+14,1,1);if(what)centre(what,hor_+26,0,1);
+ if(name)centre(name,hor_+14,1,1);if(what)centre(what,hor_+36,0,1);
 }
 static void picture(void){
  if(G.mode!=M_BAG)world();

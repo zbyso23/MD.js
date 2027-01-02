@@ -187,3 +187,8 @@ Sestavení sčítá obrázky, masky, modely a stín a skončí chybou dřív, ne
 a zbytek do 0x100 jsou nuly, procesor při každém snímku skočí na adresu 0, vykoná tabulku jako instrukce a přepíše
 d0/d7. V KARPATECH se tím rozsypávaly právě rozbalované obrázky. Vektory vyplnit celé (`.rept 62`).
 Velké obrázky se dají držet v ROM zabalené (LZ) a rozbalovat do jednoho sdíleného bufferu, až když jsou potřeba.
+
+## sx86: 68000 nemá 32bitové dělení, a režim 16 MHz půlí obraz
+Dělení `u32/u16` smyčkou o 32 posuvech sežralo v KARPATECH většinu snímku (3 dělení na každý sloupec stěny).
+Dvě `divu.w` za sebou: z 4,2 M na 0,9 M cyklů na obrázek, z 10 na 30 obrázků/s.
+V režimu COMPAT (16 MHz) kreslí karta 320×180 a každý druhý bod zmizí. Písmo 5×7 tam musí být aspoň 2×; v KARPATECH je teď 2× ve všech režimech a rámečky jsou vyšší.
