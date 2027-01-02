@@ -2,13 +2,15 @@
 
 **Návrh 0.1.** Rozšiřuje [`optional/a7800/DREAM.md`](../optional/a7800/DREAM.md), který platí pro Atari 7800. Dream je smyšlené rozšíření. Všechno o časování a konektorech je **návrh neověřený na železe**.
 
-## 1. Jedna deska, jeden konektor
+## 1. Jedno zařízení
 
-Na všech strojích je Dream **nosná deska** a G3P na ní sedí. Důvod: ZX, C64, Atari XE a ST mají jen jeden použitelný konektor.
+Cílem je, aby **Dream a G3P byly jedno zařízení**: jedna deska, jeden čip FPGA, jeden konektor do počítače. Žádná nástavba ani druhá karta.
 
 - **Jeden rozhodčí sběrnice.** Pořadí: video čip počítače, přenos G3P, 68000 z Dreamu, procesor počítače.
-- **Vnitřní sběrnice.** 68000 z Dreamu krmí G3P přímo na desce, sběrnici počítače k tomu nepotřebuje.
-- **Dvě paměti.** 128 KB Dreamu a paměť G3P jsou oddělené, jako na 7800.
+- **Vnitřní sběrnice.** 68000 z Dreamu krmí G3P přímo v čipu, sběrnici počítače k tomu nepotřebuje.
+- **Dvě paměti.** 128 KB Dreamu a paměť G3P jsou pro programy oddělené, jako na 7800. Na desce můžou být v jedné vnější RAM.
+- **Zpětná kompatibilita.** Registry G3P zůstávají, kde jsou. Program, který o Dreamu neví, běží beze změny, protože Dream je po zapnutí neviditelný.
+- **Velikost čipu (odhad).** LFE5U-45, navržený pro samotnou G3P V2 Lite, na obě paměti nestačí. Buď LFE5U-85, nebo menší FPGA s vnější RAM. Ověří až syntéza.
 - **Vlastní stereo výstup.** Směšovač (2× POKEY, SID, ADPCM) jde na konektor desky. Zvuk počítače se do něj nemíchá, leda kabelem.
 - **Společný zvukový program.** Hra nahraje do Dreamu jeden program pro 68000 s hudbou a efekty. Počítač pak posílá jen čísla povelů do schránky. Zvuk je tak stejný na všech strojích a mění se jen zavaděč.
 
