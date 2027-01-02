@@ -11,3 +11,5 @@ Nová hra vedle STINY (ta zůstává). Dohodnuto 2. 1. 2027.
 - **Postup:** první cíl je demo (pracovna, hala, jídelna, souboj se psem, tři dopisy). Ladí se na Amize, paměť 7800 a Apple II se hlídá od začátku.
 
 `node preview.cjs 36 /tmp` nakreslí kamery lucerny: vlevo ray tracer, vpravo šestnáct barev Amigy.
+- **Ovládání:** palba je na souboj (a může i zkoumat), druhé tlačítko je **Enter** (nebo druhé tlačítko joysticku) na zkoumání, sbírání a zápisník. Mezerník ne, někde slouží jako palba. Na Atari 7800 dvě tlačítka ovladače.
+- **Další část:** průchod dveřmi jako ve STINY (3D dveře) se skřípnutím: na Amize sampl, na 8 bitech syntéza.

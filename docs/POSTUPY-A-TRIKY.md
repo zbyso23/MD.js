@@ -150,3 +150,7 @@ SERPENTINE DELUXE vznikla z verze pro 7800 tak, že přibyl jen soubor stroje (`
 - AdLib hraje noty spolu s POKEY z Dreamu. Sound Blaster přebírá digitální zvuky (8000 Hz, DMA kanál 1); smyčky haly zůstávají na Dreamu.
 - Zvuky pro SB jsou na disketě za programem a zavádějí se od 20000h, žádný nesmí přes hranici 64 KB.
 - AdLib se hledá podle časovače. Emulátor při čtení portu 388h dřív neposunul čas, takže časovač nikdy nedoběhl.
+
+## Klávesnice Amigy vedle joysticku (SHADOWS)
+
+Kód klávesy chodí do CIA-A: `0xbfed01` bit 3 říká, že přišel, `~0xbfec01` otočený o bit doprava je kód (bit 7 = puštěno). Potvrdit ho nastavením bitu 6 v `0xbfee01` aspoň na tři řádky obrazu, jinak klávesnice další nepošle. Čtení v přerušení od snímku stačí. Druhé tlačítko joysticku v portu 2 je bit 14 registru `POTGOR` (0 = stisk), po `POTGO=0xff00`.

@@ -8,9 +8,10 @@ const arr=(t,n,v)=>`static const ${t} ${n}[]={${[...v].join(',')}};\n`,arr2=(t,n
 let h='extern u8 __bss_from,__bss_to;\n';
 h+=arr('s16','sine',table(1024,i=>q14(Math.sin(i/512*Math.PI))))+arr('u8','arc',table(65,i=>Math.round(Math.atan(i/64)/(2*Math.PI)*1024)))+arr('u8','font',FONT);
 /* the man: standing and walking only */
-const body=A.human(),{frames,lists}=require('./man.cjs')();
-h+=`static const struct frame_list lists[2]={${lists.map(l=>`{${l.first},${l.count},${l.ticks},1,0}`)}};\n`;
-const at=[0],mesh=[];for(const p of body){mesh.push(...A.packets(p));at.push(mesh.length);}h+=arr('u16','part_at',at)+`#define body_size ${mesh.length}\n`+arr2('s8','middle',3,A.CENTRE.map(c=>c.map(v=>Math.round(v*8))));
+const D=require('./dog.cjs'),body=A.human(),man=require('./man.cjs')(),dog=D.frames(),frames=[...man.frames,...dog.frames],lists=[...man.lists,...dog.lists.map(l=>({...l,first:l.first+man.frames.length}))];
+lists.forEach(l=>{if(l.count<2)throw new Error('pohyb '+l.name);});
+h+=`static const struct frame_list lists[]={${lists.map(l=>`{${l.first},${l.count},${l.ticks},${l.loop},0}`)}};\n`+lists.map((l,i)=>`#define ${i<man.lists.length?'MAN':'DOG'}_${l.name.toUpperCase()} ${i}\n`).join('');
+const at=[0],mesh=[];for(const p of [...body,D.poker(),...D.hound(),D.chair()]){mesh.push(...A.packets(p));at.push(mesh.length);}if(mesh.length>30000)throw new Error('těla '+mesh.length);h+=arr('u16','part_at',at)+`#define body_size ${mesh.length}\n`+arr2('s8','middle',3,[...A.CENTRE,...D.CENTRE].map(c=>c.map(v=>Math.round(v*8))));
 const matrices=Buffer.alloc(frames.length*264);frames.flat(2).forEach((v,i)=>matrices.writeInt16BE(Math.max(-32768,Math.min(32767,q8(v))),i*2));
 h+=arr2('u8','ramps',16,A.NAMES.map(n=>A.RAMPS[n].flat()))+`#define RAMPS ${A.NAMES.length}\n`;
 /* rooms */
@@ -25,23 +26,24 @@ const pool=ROOMS.map((r,n)=>R.slice(from0[n],from0[n]+r.cameras.length).reduce((
 const shadow=[];for(let y=0;y<16;y++)for(let x=0;x<32;x++){const d=Math.hypot((x-15.5)/15.5,(y-7.5)/7.5);shadow.push(d<.62||d<1&&(x+y)&1?0:15);}h+=arr('u8 __attribute__((aligned(2)))','shadow',Pic.pack4(shadow,32));
 /* texts */
 const keys=Object.keys(TEXT);h+=keys.map((k,i)=>`#define T_${k} ${i}\n`).join('')+`static const char *const text_of[2][${keys.length}]={${[0,1].map(l=>'{'+keys.map(k=>JSON.stringify(TEXT[k][l])).join(',')+'}').join(',')}};\n`;
-/* things: room, where the thing is (x,y,z), where to stand (x,z), name, what he says, which item it gives, which room the door leads to (+1) */
-const ITEMS=[null,'MAGNIFIER','WRECK','LAMP','POKER'];
+/* things: room, where the thing is (x,y,z), where to stand (x,z), name, what he says, which thing it gives; a door: the room it leads to (+1) and where he comes out */
+const ITEMS=[null,'MAGNIFIER','WRECK','LAMP','POKER','KNIFE','MEAT','KEY','COMPASS','PHOTO','NOTE2','LETTER3'],THINGS=9;
 const SPOTS=[
  [0,[71,-9,13],[71,23],'DESK','D_DESK'],[0,[65,-5,7],[53,23],'DRAWER','D_DRAWER'],[0,[60,-10,16],[62,23],'MAGNIFIER','G_MAGNIFIER',1],
  [0,[19,-14,54],[19,48],'SHELF','D_SHELF'],[0,[68,-14,54],[70,37],'WRECK','G_WRECK',2],[0,[1,-17,11],[15,19],'CHART','D_CHART'],
- [0,[3,-13,50],[14,49],'LAMP','G_LAMP',3],[0,[75,-20,43],[69,37],'CLOCK','D_CLOCK'],[0,[46,-17,59],[46,48],'WINDOW','D_WINDOW'],[0,[79,-10,28],[75,29],'HALLDOOR',null,0,2],
+ [0,[3,-13,50],[14,49],'LAMP','G_LAMP',3],[0,[75,-20,43],[69,37],'CLOCK','D_CLOCK'],[0,[46,-17,59],[46,48],'WINDOW','D_WINDOW'],[0,[79,-10,28],[75,29],'HALLDOOR',null,0,2,[9,26,256]],
  [1,[11,-15,47],[19,44],'COATS','D_COATS'],[1,[12,-2,3],[12,10],'BOOTS','D_BOOTS'],[1,[35,0,40],[35,40],'PRINTS','D_PRINTS'],
- [1,[56,-6,15],[52,20],'POKER','G_POKER',4],[1,[36,-12,59],[36,52],'FRONT','D_FRONT'],[1,[53,-6,53],[53,45],'BENCH','D_BENCH'],[1,[71,-17,30],[67,30],'WALLLAMP','D_WALLLAMP'],[1,[1,-10,26],[5,26],'STUDYDOOR',null,0,1]];
-const ENTRY=[[30,30,256],[9,26,256]],BACK=[[72,29,768],[9,26,256]];
+ [1,[56,-6,15],[52,20],'POKER','G_POKER',4],[1,[36,-12,59],[36,52],'FRONT','D_FRONT'],[1,[53,-6,53],[53,45],'BENCH','D_BENCH'],[1,[71,-17,30],[67,30],'WALLLAMP','D_WALLLAMP'],[1,[1,-10,26],[5,26],'STUDYDOOR',null,0,1,[72,29,768]],
+ [1,[71,-10,45],[67,45],'DININGDOOR',null,0,3,[9,26,256]],[1,[58,-5,14],[52,12],'CRATE','D_CRATE'],[1,[42,-2,49],[42,43],'DOG','D_COLLAR'],
+ [2,[28,-9,29],[28,18],'KNIFE','G_KNIFE',5],[2,[38,-9,26],[38,18],'PLATES','D_PLATES'],[2,[48,-9,26],[49,18],'OLDCUP','D_CUP'],[2,[49,-8,34],[50,42],'BOARD','D_BOARD'],
+ [2,[33,-8,34],[33,42],'NOTE2','LETTERB',10],[2,[43,-11,31],[42,42],'WHISKY','D_WHISKY'],[2,[21,-4,55],[21,48],'FIRE','D_FIRE'],[2,[57,-10,54],[57,48],'CABINET','G_MEAT',6],
+ [2,[60,-7,30],[69,30],'CHAIR','D_CHAIR'],[2,[71,-16,26],[68,19],'WINDOW2','D_WINDOW2'],[2,[1,-10,26],[5,26],'HALLDOOR2',null,0,2,[65,45,768]]];
 /* every place to stand must be free floor */
 for(const [r,,[x,z],name] of SPOTS){const q=ROOMS[r];if(x<3||z<3||x>q.size[0]-3||z>q.size[1]-3||q.solid.some(o=>x>o[0]-2.6&&x<o[2]+2.6&&z>o[1]-2.6&&z<o[3]+2.6))throw new Error('u věci '+name+' se nedá stát');}
-const spots=`#define SPOTS ${SPOTS.length}\n#define DOOR_SPOT ${SPOTS.findIndex(s=>s[3]==='HALLDOOR')}\n#define ITEMS ${ITEMS.length-1}\n#define ITEM_MAGNIFIER ${ITEMS.indexOf('MAGNIFIER')}\n`+
- `static const struct spot spots[]={${SPOTS.map(([r,p,s,n,d,item=0,door=0])=>`{${r},${p.map(q8)},${s.map(q8)},T_${n},${d?'T_'+d:0},${item},${door}}`).join(',')}};\n`+
- `static const u8 item_name[]={0,${ITEMS.slice(1).map(n=>'T_'+n)}};\n`+`static const u8 item_say[T_BACK+1]={${ITEMS.slice(1).map(n=>`[T_${n}]=T_G_${n}`)}};\n`+
- /* where he appears: the study at the start, the hall from the study, and the study again from the hall */
- `static s16 spots_entry[2][3]={${ENTRY.map(([x,z,t])=>`{${q8(x)},${q8(z)},${t}}`)}};\n`;
-h+=`#define STUDY_BACK_X ${q8(BACK[0][0])}\n`;
+const spots=`#define SPOTS ${SPOTS.length}\n#define DOOR_SPOT ${SPOTS.findIndex(s=>s[3]==='HALLDOOR')}\n#define THINGS ${THINGS}\n`+ITEMS.slice(1).map((n,i)=>`#define ITEM_${n} ${i+1}\n`).join('')+
+ `static const struct spot spots[]={${SPOTS.map(([r,p,s,n,d,item=0,door=0,e=[0,0,0]])=>`{${r},${p.map(q8)},${s.map(q8)},T_${n},${d?'T_'+d:0},${item},${door},${q8(e[0])},${q8(e[1])},${e[2]}}`).join(',')}};\n`+
+ `static const u8 item_name[]={0,${ITEMS.slice(1,THINGS+1).map(n=>'T_'+n)}};\n`;
+h+=`#define START_X ${q8(30)}\n#define START_Z ${q8(30)}\n`;
 /* sound */
 const fx=Object.values(Snd.SFX),fat=[0];fx.forEach(f=>fat.push(fat[fat.length-1]+f.length));h+=arr('s8 __attribute__((aligned(2)))','effects',fx.flat())+arr('u16','effect_at',fat)+arr('s8 __attribute__((aligned(2)))','waves',Snd.WAVES.flat())+`#define EFFECT_RATE ${Snd.rate}\n#define EFFECT_HZ ${Snd.RATE}\n`+arr('u16','box',Snd.BOX.map(Snd.period))+arr('u16','deep',Snd.LOW.map(Snd.period));
 const packs=[...R.map(r=>Pic.pack4(r.pic,320)),...R.map(r=>r.masks.flatMap(m=>{const d=Pic.pack4(m.p,m.w);if(d.length&1)d.push(0);return d;})),mesh,[...matrices]].map(d=>({raw:d.length,data:Pic.squeeze(d.length?d:[0])}));

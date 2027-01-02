@@ -71,4 +71,4 @@ const w16=v=>{v=Math.max(-32768,Math.min(32767,Math.round(v)));return [v&255,v>>
 /* centre of a bone, for sorting far to near */
 const CENTRE=[[0,.5,0],[0,-3,0],[0,-1.2,0],[0,1.4,0],[0,2,0],[0,1.4,0],[0,2,0],[0,2.2,0],[0,2.4,0],[0,2.2,0],[0,2.4,0]];
 const PALETTE=[0xfc9,0xa53,0x57a,0x235,0x7a5]; // 10 to 14: light skin, brown, blue, dark blue, green
-module.exports={lite:f=>{LITE=true;try{return f();}finally{LITE=false;}},human,ghoul,bake,packets,RAMPS,NAMES,mat,ORDER,CENTRE,PALETTE,mulm,ry,w16,pose,bones};
+module.exports={lite:f=>{LITE=true;try{return f();}finally{LITE=false;}},human,ghoul,bake,packets,RAMPS,NAMES,mat,ORDER,CENTRE,PALETTE,mulm,ry,w16,pose,bones,loft,brick,tri};
