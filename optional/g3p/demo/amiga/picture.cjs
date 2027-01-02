@@ -44,5 +44,5 @@ function squeeze(d){
  const best=i=>{let L=0,D=0;if(i+3>d.length)return [0,0];let j=head.has(key(i))?head.get(key(i)):-1;for(let n=0;j>=0&&n<400&&i-j<65536;n++,j=prev[j]){let l=3;while(l<130&&i+l<d.length&&d[j+l]===d[i+l])l++;if(l>L){L=l;D=i-j;if(l===130)break;}}return [L,D];};
  while(i<d.length){let [L,D]=best(i);if(L>=4||L===3&&from===i){put(i);const [l2]=best(i+1);if(l2>L+1){i++;continue;}flush(i);out.push(125+L,D>>8,D&255);for(let k=1;k<L;k++)put(i+k);i+=L;from=i;}else{put(i);i++;}}flush(d.length);return out;
 }
-module.exports={covered,split,free,inFront,rooms,pack4,squeeze,KEY,rgb12};
+module.exports={covered,split,free,inFront,rooms,pack4,squeeze,KEY,rgb12,palette,reduce,soften};
 if(require.main===module){const S=require('/tmp/shot.cjs'),R=rooms();S.grid('/tmp/rooms16.png',R.map(r=>Uint32Array.from(r.pic,v=>{const c=rgb12(r.pal[v]);return c[0]|c[1]<<8|c[2]<<16;})),W,H,2);let t=0;R.forEach((r,i)=>{const q=squeeze(pack4(r.pic,W)).length;t+=q;console.log(i,r.pal.map(v=>v.toString(16)).join(' '),'LZ',q,'masky',r.masks.map(m=>m.id+':'+m.w+'x'+m.h+'='+((m.w+1>>1)*m.h)).join(' '),'=',r.masks.reduce((s,m)=>s+(m.w+1>>1)*m.h,0));});console.log(t);}
