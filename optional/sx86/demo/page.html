@@ -2,7 +2,7 @@
 <html lang="cs"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>SuperXT DREAM demo</title>
 <style>body{margin:0;background:#0b0d12;color:#cfd6e4;font:14px/1.5 monospace;text-align:center}canvas{width:100%;max-width:1280px;image-rendering:pixelated;display:block;margin:0 auto;background:#000}button{font:inherit;background:#1c2230;color:#cfd6e4;border:1px solid #3a4458;border-radius:4px;padding:8px 12px;margin:4px}p{margin:6px 10px}</style></head><body>
 <canvas id="c" width="640" height="360"></canvas>
-<div><button id="s">Zvuk</button><button data-m="0">1 COMPAT</button><button data-m="1">2 STANDARD</button><button data-m="2">3 TURBO</button><button data-k="1">Animace</button><button data-k="2">Mono</button><button data-k="4">Overlay</button></div>
+<div><button id="s">Zvuk</button><button data-m="0">Ctrl+1 COMPAT</button><button data-m="1">Ctrl+2 STANDARD</button><button data-m="2">Ctrl+3 TURBO</button><button data-k="1">Animace</button><button data-k="2">Mono</button><button data-k="4">Overlay</button></div>
 <p id="i"></p>
 <script>
 /*LIBS*/
@@ -14,7 +14,7 @@ const canvas=document.getElementById('c'),g=canvas.getContext('2d'),img=g.create
 let audio=null,when=0,last=0,acc=0,shown=0,since=0,busy=0;
 document.getElementById('s').onclick=()=>{if(!audio){audio=new AudioContext({sampleRate:48000});when=0;}audio.resume();};
 const bit={Space:1,KeyM:2,KeyO:4};
-addEventListener('keydown',e=>{if(bit[e.code]){machine.keys|=bit[e.code];e.preventDefault();}const m=['Digit1','Digit2','Digit3'].indexOf(e.code);if(m>=0)machine.wantMode=m;});
+addEventListener('keydown',e=>{if(machine.hotkey(e.code,e.ctrlKey)){e.preventDefault();return;}if(bit[e.code]){machine.keys|=bit[e.code];e.preventDefault();}});
 addEventListener('keyup',e=>{if(bit[e.code])machine.keys&=~bit[e.code];});
 for(const b of document.querySelectorAll('[data-m]'))b.onclick=()=>machine.wantMode=+b.dataset.m;
 for(const b of document.querySelectorAll('[data-k]'))b.onclick=()=>{machine.keys|=+b.dataset.k;setTimeout(()=>machine.keys&=~b.dataset.k,150);};

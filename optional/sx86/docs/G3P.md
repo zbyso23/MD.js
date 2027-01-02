@@ -38,6 +38,7 @@ Souřadnice jsou vždy v prostoru 640×360, karta je přepočítá podle režimu
 | 2A / 2B | PALSET / PALFADE | index, RGB565 / barva RGB565, míra 0–256 |
 | 2C | FENCE | hodnota; čte se z `F0000Ch` |
 | 2D / 2E | FLIP / END | |
+| 2F | BLIT | x, y, š, v, L adresa obrázku RAW8, délka řádku, výřez sx, sy, sw, sh, příznaky (1 = barva 0 průhledná) |
 
 LightCLUT `[banka][úroveň][barva]` je na `180000h` (64 KiB), BlendCLUT `[zdroj][cíl]` na `190000h`; program je může přepsat.
 

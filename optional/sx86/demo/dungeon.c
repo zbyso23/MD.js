@@ -18,6 +18,8 @@ int sine[256];
 int px;
 int py;
 int angle;
+int gpu;                                      /* the GPU setting: 0 flat floor, 1 textured, 2 also textured ceiling and dithered light */
+int menu;
 
 void reg(int r, int v) { io[r >> 1] = v; }
 void w(int v) { list[n++] = v; }
@@ -77,7 +79,7 @@ void mapList(void) {
   fill(520, 12, 112, 84, 0x02);
   for (y = 0; y < 12; y++) for (x = 0; x < 16; x++) if (room[y * 16 + x] == '#') fill(520 + x * 7, 12 + y * 7, 7, 7, 0x6a);
   text("SUPERXT DREAM  G3P V3 / 2.5D", 12, 10, 0x0f, 2);
-  text("ARROWS: TURN AND WALK    1 2 3: CLOCK", 12, 26, 0x0c, 2);
+  text("ARROWS: TURN AND WALK    CTRL+1 2 3: CLOCK", 12, 26, 0x0c, 2);
   command(0x2e, 0);
   list = (short*)LIST;
 }
@@ -93,8 +95,10 @@ void draw(int t) {
   n = 0;
   command(0x16, 1); w(0);                     /* floor and sky without depth */
   fill(0, 0, 640, 180, 0x72);
+  command(0x14, 3); w(0); w(255); w(gpu > 1);
+  if (!gpu) fill(0, 180, 640, 180, 0xb6);
   texture(FLOOR);
-  for (y = 184; y < 360; y += 4) {
+  for (y = 184; y < 360 && gpu; y += 4) {
     dist = 180 * 256 / (y - 178);             /* in cells, 8.8; eye half a cell high */
     ax = co + si * 2 / 3; ay = si - co * 2 / 3;     /* the left ray */
     u = ((px + (ax * dist >> 8)) << 14);
@@ -105,6 +109,10 @@ void draw(int t) {
     if (shade < 40) shade = 40;
     command(0x26, 14);
     w(y); w(0); w(640); l(u); l(v); l(du); l(dv); w(shade); w(0); w(4);
+    if (gpu > 1) {                            /* the ceiling is the floor mirrored, darker */
+      command(0x26, 14);
+      w(356 - y); w(0); w(640); l(u); l(v); l(du); l(dv); w(shade * 2 / 3); w(0); w(4);
+    }
   }
   command(0x16, 1); w(1);
   texture(WALL);
@@ -153,19 +161,26 @@ void draw(int t) {
   n = 0;
   fill(518 + (px * 7 >> 8), 10 + (py * 7 >> 8), 5, 5, 0x1f);
   command(0x1a, 5); w(520 + (px * 7 >> 8)); w(12 + (py * 7 >> 8)); w(520 + (px * 7 >> 8) + (co * 12 >> 8)); w(12 + (py * 7 >> 8) + (si * 12 >> 8)); w(0x3f);
+  if (menu) {                                 /* over the walking picture, on the overlay */
+    fill(160, 96, 320, 168, 0x02);
+    text("DUNGEON", 236, 110, 0x3f, 3);
+    text(gpu == 0 ? "-  GPU LOW  +" : gpu == 1 ? "-  GPU MED  +" : "-  GPU HIGH +", 216, 160, 0x0f, 2);
+    text("SPACE: START    DOWN: MENU", 216, 192, 0x0c, 2);
+    text("ZBYSO AND GAABA 2027", 240, 232, 0x4f, 2);
+  }
   command(0x2d, 0);
   command(0x2e, 0);
 }
 
 int main() {
-  int t, last, now, steps, keys, i, nx, ny, idle;
+  int t, last, now, steps, keys, i, nx, ny, idle, before, hit;
   char *m;
   io = (short*)0xf00000;
   list = (short*)LIST;
   setup();
   mapList();
   m = (char*)MAP;
-  px = 1 * 256 + 128; py = 1 * 256 + 128; angle = 0; t = 0; idle = 0;
+  px = 1 * 256 + 128; py = 1 * 256 + 128; angle = 0; t = 0; idle = 0; gpu = 1; menu = 1; before = 0;
   last = io[3];
   while (1) {
     asm("stop #$2000");
@@ -174,9 +189,16 @@ int main() {
     last = now;
     if (steps > 8) steps = 8;
     keys = io[4];
+    hit = keys & ~before; before = keys;
+    if (menu) {                               /* the walk goes on by itself behind the menu */
+      if (hit & 8) gpu = gpu ? gpu - 1 : 2;
+      if (hit & 16) gpu = gpu < 2 ? gpu + 1 : 0;
+      if (hit & 33) menu = 0;
+      keys = 0; idle = 200;
+    } else if (hit & 4) menu = 1;
     for (i = 0; i < steps; i++) {
       t++;
-      if (keys & 56) idle = 0; else idle++;
+      if (menu) idle = 200; else if (keys & 56) idle = 0; else idle++;
       if (keys & 8) angle = (angle - 2) & 255;
       if (keys & 16) angle = (angle + 2) & 255;
       nx = px; ny = py;

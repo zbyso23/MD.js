@@ -23,6 +23,8 @@ int hits;
 int cooldown;
 int last;
 int mono;
+int gpu;                                      /* the GPU setting: 0 road only, 1 mountains and trees, 2 also stars and the dog */
+int menu;
 int road_at;
 
 void reg(int r, int v) { io[r >> 1] = v; }
@@ -209,7 +211,7 @@ void place(int n, int z, int side, int w, int h) {
 }
 
 int main() {
-  int keys, t, i, y, d, z, target, side, step;
+  int keys, t, i, y, d, z, target, side, step, before, hit;
   short *curve;
   io = (short*)0xf00000;
   oam = (short*)0x1d0000;
@@ -217,11 +219,20 @@ int main() {
   setup();
   copper_setup();
   speed = 6;
+  gpu = 1; menu = 1; before = 0;
   t = 0;
   while (1) {
     asm("stop #$2000");
     t++;
     keys = io[4];
+    hit = keys & ~before; before = keys;
+    if (menu) {                               /* the road runs behind the menu */
+      if (hit & 8) gpu = gpu ? gpu - 1 : 2;
+      if (hit & 16) gpu = gpu < 2 ? gpu + 1 : 0;
+      if (hit & 33) menu = 0;
+      keys = 0;
+    } else if (hit & 4) menu = 1;
+    layer(1, 0, gpu > 0); layer(2, 0, gpu > 0);
     if (keys & 8) px -= 6;
     if (keys & 16) px += 6;
     if ((keys & 32) && speed < 14) speed++;
@@ -257,18 +268,29 @@ int main() {
     for (i = 4; i < 20; i++) {
       z = 260 - ((distance / 2 + i * 31) % 250);
       place(i, z, (i & 1) ? 420 + i * 6 : -420 - i * 6, 64, 96);
+      if (!gpu) sprite(i, 0, 0);
     }
     for (i = 20; i < 28; i++) {
       sprite(i, 2, (i * 83 + t) % 640); sprite(i, 4, 64 + (i * 37) % 60); sprite(i, 24, t * (i - 16) * 60);
-      sprite(i, 0, 1);
+      sprite(i, 0, gpu > 1);
     }
+    sprite(28, 0, gpu > 1);
     sprite(28, 2, (t * 2) % 800 - 80); sprite(28, 4, 300);
     if (cooldown) cooldown--;
     else if (oam[14] & 2) { hits++; cooldown = 40; speed = 3; }
     reg(0x10, 1);                              /* clear: the overlay is drawn again */
     palette_and_text("SUPERXT DREAM  LAYERS / SPRITES / COPPER", 12, 8, 0x0f, 2);
-    palette_and_text("ARROWS: STEER, GAS    1 2 3: CLOCK    M: MONO", 12, 24, 0x0c, 2);
+    palette_and_text("ARROWS: STEER, GAS    CTRL+1 2 3: CLOCK    M: MONO", 12, 24, 0x0c, 2);
     palette_and_text(cooldown ? "CRASH" : speed > 10 ? "FAST" : "CRUISE", 280, 40, cooldown ? 0x1f : 0x4f, 3);
+    if (menu) {
+      reg(0x20, 1); reg(0x10, 0x10);          /* a dark box on the overlay */
+      reg(0x20, 192); reg(0x22, 80); reg(0x24, 256); reg(0x26, 128); reg(0x28, 5); reg(0x2a, 0); reg(0x10, 0x19);
+      reg(0x20, 0); reg(0x10, 0x10);
+      palette_and_text("ROAD", 272, 90, 0x3f, 4);
+      palette_and_text(gpu == 0 ? "-  GPU LOW  +" : gpu == 1 ? "-  GPU MED  +" : "-  GPU HIGH +", 216, 136, 0x0f, 2);
+      palette_and_text("SPACE: START    DOWN: MENU", 216, 160, 0x0c, 2);
+      palette_and_text("ZBYSO AND GAABA 2027", 240, 184, 0x4f, 2);
+    }
     reg(0x10, 6);
   }
   return 0;

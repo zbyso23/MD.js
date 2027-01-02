@@ -44,6 +44,8 @@ class Machine{
    default:return done(0xffff);
   }
  }
+ /* Ctrl+1, 2, 3 belong to the machine: COMPAT, STANDARD, TURBO at once, whatever runs. True: the key is used up. */
+ hotkey(code,ctrl){const m=ctrl?['Digit1','Digit2','Digit3'].indexOf(code):-1;if(m<0)return false;this.card.nextMode=m;this.wantMode=255;return true;}
  frame(){
   const cpu=this.cpu;cpu.irq=8;this.budget+=MODES[this.card.mode].mhz*1e6/60;
   while(this.budget>0){const from=cpu.cycles;cpu.step();this.budget-=cpu.cycles-from;if(cpu.halted&&(cpu.irq<0||!(cpu.flags&512))){this.budget=0;}}

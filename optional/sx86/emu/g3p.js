@@ -87,6 +87,11 @@ class G3P{
   const f=this.frame(),s=f.s,n=w*s|0,rows=h*s|0,part=[];for(let y=0;y<rows;y++)part.push(f.buf.slice(((sy*s|0)+y)*W+(sx*s|0),((sy*s|0)+y)*W+(sx*s|0)+n));
   const [a,b,d,e]=this.rect(f,dx,dy,w,h),left=(dx+f.ox)*s|0,top=(dy+f.oy)*s|0;for(let Y=b;Y<e;Y++)for(let X=a;X<d;X++){const v=part[Y-top]?.[X-left];if(v!==undefined)f.buf[Y*W+X]=v;}
  }
+ /* BLIT: a rectangle of a RAW8 picture with any length of line, scaled into the target; with key, colour 0 is left out */
+ blit(x,y,w,h,at,stride,sx,sy,sw,sh,key){
+  const f=this.frame(),[a,b,d,e]=this.rect(f,x,y,w,h),bx=(x+f.ox)*f.s,by=(y+f.oy)*f.s,du=sw/(w*f.s),dv=sh/(h*f.s),card=this.card;
+  for(let Y=b;Y<e;Y++){const row=at+(sy+((Y+.5-by)*dv|0))*stride+sx;for(let X=a;X<d;X++){const c=card.read8(row+((X+.5-bx)*du|0));if(c||!key)f.buf[Y*W+X]=c;}}
+ }
  /* one command with its parameter words; true ends a list */
  exec(op,p){
   const s=i=>signed(p[i]),long=i=>p[i]*65536+p[i+1],s32=i=>long(i)|0,card=this.card;
@@ -116,6 +121,7 @@ class G3P{
    case 0x27:this.column(s(0),s(1),s(2),p[3],s32(4),s32(6),Math.min(255,p[8]),p[9],p[10]);break;
    case 0x28:this.warp(s(0),s(1),p[2],p[3],s(4),p[5],p[6]);break;
    case 0x29:this.copy(s(0),s(1),s(2),s(3),p[4],p[5]);break;
+   case 0x2f:this.blit(s(0),s(1),p[2],p[3],long(4),p[6],p[7],p[8],p[9],p[10],p[11]&1);break;
    case 0x2a:{const v=p[1],r=(v>>11)*255/31|0,g=(v>>5&63)*255/63|0,b=(v&31)*255/31|0;card.pal[p[0]&255]=(0xff000000|b<<16|g<<8|r)>>>0;card.lutKey=null;break;}
    case 0x2b:card.fade={colour:p[0],amount:Math.min(256,p[1])};card.lutKey=null;break;
    case 0x2c:this.fence=p[0];break;

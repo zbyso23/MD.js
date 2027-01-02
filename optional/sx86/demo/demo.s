@@ -301,7 +301,7 @@ walk:     dc.b "WALK",0
 attack:   dc.b "ATTACK",0
 hit:      dc.b "HIT",0
 death:    dc.b "DEATH",0
-help:     dc.b "1 2 3: CLOCK   SPACE: ANIMATION   M: MONO   O: OVERLAY",0
+help:     dc.b "CTRL+1 2 3: CLOCK   SPACE: ANIMATION   M: MONO   O: OVERLAY",0
  even
 
 ; DAC 0: a pad of two triangle waves, 32 kHz, looped. DAC 1: the explosion, 11 kHz ADPCM.
