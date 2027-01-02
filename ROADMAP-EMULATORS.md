@@ -28,3 +28,8 @@ Vlastní rozšíření na dvířkách v boku konzole: 68000, 128 KB, dva POKEY, 
 Hotovo v `optional/studio/`: ZX, C64, Atari 130XE, Apple IIe, 7800, Dream, Atari ST/STE a Amiga. Editor, assembler 6502, Z80 a 68000, C pro 68000, debugger obou procesorů, sprity a palety, paměť, čas řádků, seznam pásů MARIE, projekty v JSON a export `.tap`, `.prg`, `.xex`, `.dsk`, `.a78`, `.bin`, `.st`, `.adf`. Snapshoty stavu stroje v JSON u všech emulátorů.
 
 Dál: céčko i pro 6502 a Z80, znakové sady a mapy, režimy 160B a 320B až D, editor zvuků, digitální podpis cartridge pro skutečnou 7800, cizí volné hry k vyzkoušení emulátorů.
+
+## TODO
+
+- **Dream pro Apple II.** Nejdřív návrh: jak se rozšíření připojí přes slot, co z něj Apple využije (68000, sdílená RAM, POKEY, SID, směšovač, ADPCM) a jak se dostane k obrazu.
+- **Commodore Plus/4**, přijde na řadu spolu s Dreamem pro Apple II. Jádro 6502 a assembler už jsou, nový je čip TED: obraz se 121 barvami, dva hlasy a časovače, bez spritů. Předem vyřešit volně šiřitelnou ROM, nebo spouštění her bez ní. Pořadí: emulátor, krátké demo, potom zkusit THE DUSK.
