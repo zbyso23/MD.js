@@ -1,0 +1,1 @@
+SECTIONS{. = 0x50000;.text :{*(.text.start)*(.text*)*(.rodata*)*(.data*)} .bss :{*(.bss*)*(COMMON)}}

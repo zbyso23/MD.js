@@ -15,11 +15,17 @@ static void show(u8 p){call(scene[p].gym?A_TWO:A_HALL,scene[p].at,scene[p].size)
 #define TIMES 1
 #define SY(y) (y)
 #endif
-static void box(s16 x,s16 y,s16 w,s16 h,u8 m){s16 e=SY(y+h);if(w<=0)return;y=SY(y);if(e<=y)e=y+1;ready();B(3);B(9);W(x*TIMES);W(y);W(w*TIMES);W(e-y);B(m);}
+#ifndef SX
+#define SX(x) ((x)*TIMES)
+#define SW(x,w) ((w)*TIMES)
+#endif
+static void box(s16 x,s16 y,s16 w,s16 h,u8 m){s16 e=SY(y+h);if(w<=0)return;y=SY(y);if(e<=y)e=y+1;ready();B(3);B(9);W(SX(x));W(y);W(SW(x,w));W(e-y);B(m);}
 static s16 width(const char *s){s16 n=0;while(s[n])n++;return n;}
 /* a letter is a window into a long strip of letters */
+#ifndef OWN_TEXT
 static void text(s16 x,s16 y,const char *s,u8 c){u8 k=0;s16 w=c==LARGE_?8*TIMES:6*TIMES,h=c==LARGE_?16:8;x*=TIMES;y=SY(y);for(;*s;s++,x+=w){if(*s==' ')continue;if(!(k++&7))ready();B(11);B(14);B(A_FONT+c);W(x);W(y);W(w);W(h);W(mul(*s-32,w));W(0);B(4);}}
 static void centre(s16 y,const char *s,u8 c){text((160-mul(width(s),c==LARGE_?8:6))>>1,y,s,c);}
+#endif
 static char num[8];static const char *digits(u16 v,u8 n){u8 i=n;num[n]=0;while(i){num[--i]='0'+modu(v,10);v=divu(v,10);}return num;}
 static const char *number(u16 v){const char *p=digits(v,5);while(*p=='0'&&p[1])p++;return p;}
 /* ---- camera */
@@ -30,7 +36,9 @@ static void aim(void){
  r[3]=mul(r[7],r[2])>>14;r[4]=(mul(r[8],r[0])-mul(r[6],r[2]))>>14;r[5]=-(mul(r[7],r[0])>>14);
 }
 static void to_camera(s16 x,s16 y,s16 z,s16 *o){s16 i;const s16 *r=cam.r;x-=cam.eye[0];y-=cam.eye[1];z-=cam.eye[2];for(i=0;i<3;i++,r+=3)*o++=(mul(r[0],x)+mul(r[1],y)+mul(r[2],z))>>14;}
-#if WIDE==160 /* a point is twice as wide as high */
+#if WIDE==140 /* the Apple: fewer points across than the 7800 */
+#define SQUEEZE(v) {s16 q_;for(q_=0;q_<4;q_++)(v)[q_]=mul((v)[q_],156)>>8;}
+#elif WIDE==160 /* a point is twice as wide as high */
 #define SQUEEZE(v) {s16 q_;for(q_=0;q_<4;q_++)(v)[q_]=mul((v)[q_],178)>>8;}
 #else
 #define SQUEEZE(v)
@@ -91,7 +99,7 @@ static void turned(u8 s,s16 x,s16 y,s16 z){static const s16 q[4][4]={{256,0,0,25
 static s16 beyond(u8 s){return s==0?cam.eye[2]:s==1?cam.eye[0]:s==2?-cam.eye[2]:-cam.eye[0];}
 static void hall(void){
  s16 z[4],i,k;u8 o[4];clear(0);look();show(HALL);
- for(i=0;i<4;i++){s16 t[3];to_camera(i==1?47*256:i==3?-47*256:0,0,i==0?47*256:i==2?-47*256:0,t);for(k=i;k>0&&z[k-1]<t[2];k--){z[k]=z[k-1];o[k]=o[k-1];}{s16 a=t[0]<0?-t[0]:t[0];if(t[2]<-2500||a-9500>t[2]+(t[2]>>(WIDE==160?2:1))+(WIDE==160?0:t[2]>>2))t[2]=-32000;}z[k]=t[2];o[k]=i;}
+ for(i=0;i<4;i++){s16 t[3];to_camera(i==1?47*256:i==3?-47*256:0,0,i==0?47*256:i==2?-47*256:0,t);for(k=i;k>0&&z[k-1]<t[2];k--){z[k]=z[k-1];o[k]=o[k-1];}{s16 a=t[0]<0?-t[0]:t[0];if(t[2]<-2500||a-9500>t[2]+(t[2]>>(WIDE<=160?2:1))+(WIDE<=160?0:t[2]>>2))t[2]=-32000;}z[k]=t[2];o[k]=i;}
  for(i=0;i<4;i++)if(z[i]>-32000){if(mood<=4){ready();turned(o[i],0,0,0);call(A_HALL,scene[ROW2].at,scene[ROW0].at+scene[ROW0].size-scene[ROW2].at);} /* quiet people are one list */
   else for(k=0;k<3;k++){s16 j=SIN((hop<<4)+(k*340)+(o[i]*200));ready();turned(o[i],0,mood>4&&j>0?-(mul(j,mood*24)>>14):0,0);show(ROW2+k);}
   if(flash>3&&spark_side==o[i]){ready();turned(o[i],spark_x,spark_y,37*256);show(SPARK);}}

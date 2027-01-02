@@ -61,7 +61,12 @@ sticks: lda #0
         sta p1
         jmp pads
 @second: sta p2
-pads:   lda $c061
+pads:   lda $c062               ; the second button is also told apart: bit 6
+        bpl @one
+        lda p1
+        ora #64
+        sta p1
+@one:   lda $c061
         ora $c062
         bpl @nofire
         lda p1

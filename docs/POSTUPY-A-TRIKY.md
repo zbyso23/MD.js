@@ -102,3 +102,10 @@ SERPENTINE DELUXE vznikla z verze pro 7800 tak, že přibyl jen soubor stroje (`
 - Program, který se na disketu nevejde, `apple/disk.cjs` sám zabalí (deflate) a přibalí rozbalovač (`pack.s`, `unpack.c`).
 - Šestnáct barev Apple II je pevných: automatické „nejbližší barva“ udělalo z moře olivovou, barvy scén se vybírají ručně.
 - Vícebajtové čtení z bajtového proudu dělat přes `volatile`, jinak z něj gcc složí slovo na liché adrese a 68000 spadne.
+
+## BOXER LEAGUE na Apple II: disketa, barvy, písmo
+
+- Program se zabalený nevešel na 140 KB o 9 KB. Pohyby (`frames_`, 78 KB čísel) uložené po jednotlivých číslech kostry jako rozdíly se znaménkem v nejnižším bitu, horní bajty před dolními, se balí o třetinu lépe (38 → 26 KB). Nic se neztratí, 68000 je po startu složí zpátky (`unpack_motion`).
+- Hnědá z lo-res je olivová. Kůže jedné hnědé se proto na Apple míchá šachovnicí s magentou.
+- Rozvržení pro 160 sloupců se na 140 bodů přepočítá sedmi osminami (`SX`); písmo má šest bodů, a když se řádek nevejde, pět.
+- Druhé tlačítko hlásí 6502 zvlášť (bit 6), v Boxerovi je to kryt. Na klávesnici kryje podržený mezerník.
