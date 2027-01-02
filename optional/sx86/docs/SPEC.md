@@ -272,8 +272,7 @@ Pro vlastní rozšíření je rezervován prefix 0Fh.
 | XSUBMIT   | Odeslání Command Listu         |
 | XCALL     | Volání rozšířené služby        |
 
-Konkrétní binární kódování vlastních instrukcí bude určeno
-samostatnou specifikací ISA a assembleru.
+Binární kódování vlastních instrukcí SX86 i M68000-D je v [`ABI-ISA.md`](ABI-ISA.md).
 
 ## 3.5 Reprezentace úhlů
 

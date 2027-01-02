@@ -1,7 +1,8 @@
 /* SuperXT DREAM: SX86 assembler, 8086 + 186, NASM-like Intel syntax. Original code, GPL-3.0-only.
  * assemble(source,{origin,define}) gives {origin,image,symbols,lines}; lines maps an address to a source line for the debugger.
- * The 0Fh extensions of SX86 are not encoded yet, their binary form is not specified. */
+ * The 0Fh extensions come from isa.js. */
 (function(root){'use strict';
+const {EXTENDED}=typeof module!=='undefined'&&module.exports?require('./isa.js'):root.SX86ISA;
 class AsmError extends Error{constructor(message,line){super('řádek '+line+': '+message);this.line=line;}}
 const R8=['al','cl','dl','bl','ah','ch','dh','bh'],R16=['ax','cx','dx','bx','sp','bp','si','di'],SR=['es','cs','ss','ds'];
 const PREFIX={lock:0xf0,rep:0xf3,repe:0xf3,repz:0xf3,repne:0xf2,repnz:0xf2};
@@ -93,6 +94,7 @@ function encode(name,ops,env){
   if(!s)fail('není jasná velikost, doplň byte nebo word');if(x.size&&x.size!==s||y&&!isImm(y)&&y.size&&y.size!==s)fail('operandy mají různou velikost');return s;};
  const rel=(target,size)=>{const d=target-(env.here+out.length+size);if(size===1){if(env.known&&(d<-128||d>127))fail('krátký skok nedosáhne ('+d+' bajtů)');byte(d);}else word(d);};
 
+ if(Object.hasOwn(EXTENDED,name)){if(ops.length)fail(name+' nemá operandy');byte(0x0f);byte(EXTENDED[name]);return out;}
  if(name in PLAIN&&!ops.length){PLAIN[name].forEach(byte);return out;}
  prefix();
  if(name in ALU){count(2);const n=ALU[name],s=width(a,b),w=s-1;
@@ -151,7 +153,7 @@ function encode(name,ops,env){
 /* --- source */
 function strip(line){let quote='';for(let i=0;i<line.length;i++){const c=line[i];if(quote){if(c===quote)quote='';}else if(c==="'"||c==='"')quote=c;else if(c===';')return line.slice(0,i).trim();}return line.trim();}
 const DATA={db:1,dw:2,dd:4};
-const MNEMONIC=name=>name in PLAIN||name in ALU||name in GROUP3||name in SHIFT||name in LOOP||name[0]==='j'&&name.slice(1) in CC||
+const MNEMONIC=name=>Object.hasOwn(EXTENDED,name)||name in PLAIN||name in ALU||name in GROUP3||name in SHIFT||name in LOOP||name[0]==='j'&&name.slice(1) in CC||
  /^(mov|test|xchg|inc|dec|push|pop|lea|les|lds|bound|jmp|call|int|enter|in|out)$/.test(name);
 function parse(source){
  let parent='';

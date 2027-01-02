@@ -79,7 +79,7 @@ Bez tohoto nejde psát BIOS, SDK ani hry:
 4. Registry a descriptor SuperDMA.
 5. Registry audio enginu a PCM/ADPCM kanálů.
 6. Descriptor DTC pro INT 60h.
-7. Kódování rozšíření 0Fh (SX86) a A-line (M68000-D).
+7. Registry vlastních instrukcí 0Fh a A-line (kódy jsou v `ABI-ISA.md`).
 8. Řízení EMS na portech 0290h.
 
 Tyto formáty navrhnu postupně, vždy před příslušným modulem, jako `docs/ABI-*.md`.
@@ -97,11 +97,16 @@ Tyto formáty navrhnu postupně, vždy před příslušným modulem, jako `docs/
 
 ## 7. Assembler a C kompiler
 
-**Assembler** [`../development/asm.js`](../development/asm.js): vlastní, 8086 + 186, syntaxe NASM (podmnožina).
-Test [`../tests/asm.test.cjs`](../tests/asm.test.cjs) porovnává 1594 zdrojů s výstupem NASM na bajt.
-Chybí: rozšíření 0Fh (není určené kódování), SX87, `%define` a makra, `segment`/`section`.
+**Assemblery** (oba naše rozšířené procesory):
 
-**C kompiler** (návrh, zatím nezačatý):
+- SX86 [`../development/asm.js`](../development/asm.js): 8086 + 186 a rozšíření 0Fh, syntaxe NASM (podmnožina).
+  Základ 8086/186 porovnává test na 1594 zdrojích s NASM na bajt.
+- M68000-D [`../development/asm68k.js`](../development/asm68k.js): 68000 a instrukce A-line, kopie našeho MD-A68.
+- Kódování vlastních instrukcí: [`ABI-ISA.md`](ABI-ISA.md).
+
+Chybí: registry vlastních instrukcí, SX87, makra a sekce v SX86.
+
+**C kompiler** (zatím nezačatý, dva výstupy: SX86 a M68000-D):
 
 | Základ | Licence | Poznámka |
 |---|---|---|
