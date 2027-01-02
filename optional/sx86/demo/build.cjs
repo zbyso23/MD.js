@@ -28,6 +28,7 @@ const README='SuperXT DREAM Game Disk\r\n\r\nType D: and then the name of a game
 function games(){
  const files={'README.TXT':Buffer.from(README),'DREAM.COM':Buffer.from(assemble16(read('dream.asm')).image)};
  for(const [name,make] of [['DEMO',program],['ROAD',race],['SOUND',sound],['DUNGEON',dungeon],['SUB87',sub87],['BOXER',boxer],['SERPENT',serpent],['KARPATY',karpaty],['KARPATY2',karpaty2]]){files[name+'.DRM']=drm(make());files[name+'.BAT']=Buffer.from('@DREAM '+name+'\r\n');}
+ files['KARPATY2.DAT']=fs.readFileSync(p('../games/karpaty-hra/dist/karpaty.dat'));   /* the places it loads from the disk */
  return files;
 }
 function sub87(){const d=f=>fs.readFileSync(p('../games/sub87/dist/'+f));return {image:d('sub87.bin'),rom:d('sub87.rom')};}   /* built by games/sub87/build.cjs */

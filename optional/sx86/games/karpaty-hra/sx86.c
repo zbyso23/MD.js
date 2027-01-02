@@ -143,6 +143,24 @@ static void well(s16 x,s16 y){
  texture(TEX_AT(TX_SNOW),7,7);face(n,127,80,30);face(so,127,80,0);
 }
 static void unpack(const u8 *s,u8 *d,u32 len);
+/* ---- the Game Disk lies at 400000h: partition, FAT, root directory; KARPATY2.DAT is found and has to be in one piece
+ * and of this very build, otherwise the places kept on it stay closed */
+#define DISK 0x400000UL
+static u32 dat;
+static u16 le16(u32 a){const volatile u8 *p=(const volatile u8*)a;return p[0]|(u16)p[1]<<8;}
+static u32 le32(u32 a){return le16(a)|(u32)le16(a+2)<<16;}
+static void find_disk(void){
+ u32 b,table,dir,data,e;u16 spc,spf,roots,i,k,first,n;static const char NAME[]="KARPATY2DAT";
+ no_disk=1;dat=0;if(le16(DISK+510)!=0xaa55)return;b=DISK+(le32(DISK+454)<<9);
+ spc=*(volatile u8*)(b+13);spf=le16(b+22);roots=le16(b+17);if(!spc||!spf)return;
+ table=b+((u32)le16(b+14)<<9);dir=table+((u32)spf<<10);data=dir+((u32)roots<<5);
+ for(i=0;i<roots;i++){e=dir+((u32)i<<5);for(k=0;k<11&&*(volatile u8*)(e+k)==NAME[k];k++);if(k==11)break;}
+ if(i==roots)return;first=le16(e+26);if(first<2)return;
+ {u32 size=le32(e+28),left=size,step=(u32)spc<<9;u16 c=first;
+  while(left>step){u32 at=table+c+(c>>1);n=c&1?le16(at)>>4:le16(at)&0xfff;if(n!=c+1)return;c=n;left-=step;}}
+ {u32 at=data;u16 c;for(c=2;c<first;c++)at+=(u32)spc<<9;
+  if(le32(at)!=0x5441444bUL)return;if(*(volatile u32*)(at+4)!=DAT_CHECK)return;dat=at;no_disk=0;}
+}
 /* the mill's pictures lie over the village's in Fast RAM and are taken back on the way out */
 static u8 themed;
 static void place_pictures(void){u8 want=G.place!=MILL?0:G.frozen?2:1;s16 i;if(themed==want)return;themed=want;for(i=0;i<THEME_N;i++)unpack((const u8*)THEME[want][i].from,(u8*)THEME[want][i].to,THEME[want][i].len);}
@@ -342,11 +360,13 @@ static void picture(void){
 }
 /* LZ: a byte of flags, 1 = a byte as it is, 0 = two bytes: how far back (12 bits) and how many - 3 */
 static void unpack(const u8 *s,u8 *d,u32 len){u8 *end=d+len;u16 flags=0,left=0;
+ if((u32)s>=DISK){if(!dat)return;s=(const u8*)(dat+((u32)s-DISK));}
  while(d<end){if(!left){flags=*s++;left=8;}if(flags&1)*d++=*s++;else{u16 a=*s++,b=*s++;const u8 *q=d-(a|(u16)(b&0xf0)<<4);s16 n=(b&15)+3;while(n--)*d++=*q++;}flags>>=1;left--;}
 }
 void __attribute__((section(".text.start"))) start(void){
  u32 i;u16 last,before=0,digits=0;
  {u8 *p=&__bss_from;while(p<&__bss_to)*p++=0;}
+ find_disk();
  for(i=0;i<25;i++)SID(i)=0;SID(24)=15;SID(3)=8;
  for(i=0;i<256;i++){P(0,i);P(1,palette_[i]);card(0x2a);}
  /* the textures, packed in Game ROM, into Fast RAM where the card samples them */

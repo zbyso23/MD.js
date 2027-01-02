@@ -198,3 +198,5 @@ V režimu COMPAT (16 MHz) kreslí karta 320×180 a každý druhý bod zmizí. P�
 ## Kresba, kterou BLIT čte z ROM: ořez do pruhů
 
 BLIT čte syrová data, takže ruce se zbraní nejde zabalit. Rozřezané na pruhy po 8 řádcích, z nichž se ukládají jen malované úseky, klesla ROM hry KARPATY z 970 na 652 KB bez změny obrazu a bez RAM navíc (`strips()` v `build.cjs`, `held()` v `sx86.c`). Co se mění zřídka, se naopak balí a rozbalí do Fast RAM (levá ruka).
+
+- **SX86: data hry na Game Disku.** Karta vidí disk na `$400000`, takže hra si sama přečte MBR, FAT12 a kořenový adresář a najde svůj soubor (musí být v jednom kuse). V `build.cjs` mají věci na disku adresu `$400000 + pozice v souboru`, `unpack()` k tomu přičte skutečný začátek. Soubor začíná značkou a kontrolním součtem, aby se nesmíchala dvě sestavení. DOS ani emulátor se neupravují.

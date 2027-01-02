@@ -1,6 +1,7 @@
 'use strict';
 /* KARPATY 1476 for sx86: pictures (assets/sprites/*.png, drawn by draw/all.cjs) to 255 colours and Game ROM, texts (text.cjs) to text.h, then sx86.c with the rules game.h.
- * Needs m68k-linux-gnu-gcc. Writes dist/karpaty.bin (program with vectors) and dist/karpaty.rom. GPL-3.0-only. */
+ * Needs m68k-linux-gnu-gcc. Writes dist/karpaty.bin (program with vectors), dist/karpaty.rom
+ * and dist/karpaty.dat (on the Game Disk as KARPATY2.DAT). GPL-3.0-only. */
 const fs=require('fs'),os=require('os'),path=require('path'),{execFileSync}=require('child_process'),here=f=>path.join(__dirname,f);
 const {load}=require('./draw/png.cjs'),Text=require('./text.cjs');
 const S=name=>load(here('assets/sprites/'+name+'.png'));
@@ -68,10 +69,13 @@ function pack(d){const out=[],head=new Map();let i=0,flags=0,bit=8,mark=0;
   i+=take;}
  return Uint8Array.from(out);}
 const parts=[],at={};let size=0;const put=(bytes)=>{const a=0x200000+size;parts.push(bytes);size+=bytes.length;if(size&1){parts.push(new Uint8Array(1));size++;}return a;};
+/* the Game Disk: what a single location needs goes to KARPATY2.DAT. Its places are written as 400000h + offset in the file;
+ * the game finds where the file lies on the disk and adds that. The file starts with "KDAT" and a check word the program knows. */
+const disk=[Buffer.alloc(8)];let dsize=8;const dput=bytes=>{const a=0x400000+dsize;disk.push(Buffer.from(bytes));dsize+=bytes.length;if(dsize&1){disk.push(Buffer.alloc(1));dsize++;}return a;};
 const index=p=>Uint8Array.from(p.p,c=>c?nearest(c):0);
 const LOW=[0x20000,0x7c000],HIGH=[0x80000,0x100000],where=[LOW[0],HIGH[0]],packs=[];
 const swaps=[],buffer=HIGH[0],risen_={};
-for(const [n,p] of SWAP){at[n]={at:buffer,w:p.w,h:p.h};swaps.push([put(pack(index(p))),p.w*p.h]);}
+for(const [n,p] of SWAP){at[n]={at:buffer,w:p.w,h:p.h};swaps.push([(/^sky_/.test(n)?dput:put)(pack(index(p))),p.w*p.h]);}
 where[1]=buffer+Math.max(...SWAP.map(([,p])=>p.w*p.h))+1&~1;
 for(const [n,p] of RAM){const len=p.w*p.h,r=where[0]+len<=LOW[1]?0:1;if(r&&where[1]+len>HIGH[1])throw new Error('textures do not fit the Fast RAM at '+n);
  at[n]={at:where[r],w:p.w,h:p.h,x:p.x,y:p.y};where[r]+=len+1&~1;const data=index(p),z=pack(data);packs.push([put(z),at[n].at,len]);}
@@ -85,13 +89,15 @@ for(const [n,p] of ROM)at[n]={at:put(index(p)),w:p.w,h:p.h,x:p.x,y:p.y};
 at.font={at:put(font),w:FW,h:50};at.light={at:put(light),w:4096,h:3};
 const others=(who,list)=>list.map((n,i)=>{const q=S(who+'-'+n),to=at[skel[i][0]].at;if(q.w!==at[skel[i][0]].w||q.h!==at[skel[i][0]].h)throw new Error(who+'-'+n+' does not fit the skeleton');const k=who+n;risen_[k]=risen_[k]||put(pack(index(q)));return [risen_[k],to,q.w*q.h];});
 const risen=others('dead',RISEN),wisps=others('wisp',WISPS),folk=others('folk',Array.from({length:RISEN.length},(_,i)=>FOLK[i<FOLK.length?i:0]));
-const theme=[[],[],[]];for(const [slot,name] of MILL){const i=RAM.findIndex(r=>r[0]===slot),p=S(name),to=at[slot];if(p.w!==to.w||p.h!==to.h)throw new Error(name+' does not fit '+slot);theme[0].push(packs[i]);theme[1].push([put(pack(index(p))),to.at,p.w*p.h]);const q=S(ICE[slot]);theme[2].push([put(pack(index(q))),to.at,q.w*q.h]);}
-const mfoes=MFOES.map(l=>l.map(([n,p],i)=>{const to=at[skel[i][0]].at;return [put(pack(index(p))),to,p.w*p.h];}));
+const theme=[[],[],[]];for(const [slot,name] of MILL){const i=RAM.findIndex(r=>r[0]===slot),p=S(name),to=at[slot];if(p.w!==to.w||p.h!==to.h)throw new Error(name+' does not fit '+slot);theme[0].push(packs[i]);theme[1].push([dput(pack(index(p))),to.at,p.w*p.h]);const q=S(ICE[slot]);theme[2].push([dput(pack(index(q))),to.at,q.w*q.h]);}
+const mfoes=MFOES.map(l=>l.map(([n,p],i)=>{const to=at[skel[i][0]].at;return [dput(pack(index(p))),to,p.w*p.h];}));
 const bones=skel.slice(0,14).map(([n])=>packs[RAM.findIndex(r=>r[0]===n)]);
 const rom=Buffer.concat(parts.map(p=>Buffer.from(p)));if(rom.length>1<<20)throw new Error('Game ROM is full: '+rom.length);
+const dat=Buffer.concat(disk);let check=2166136261;for(let i=8;i<dat.length;i++)check=Math.imul(check^dat[i],16777619)>>>0;dat.write('KDAT');dat.writeUInt32BE(check,4);
 /* ---- assets.h */
 const ref=n=>`{${at[n].at}UL,${at[n].w},${at[n].h}}`;
 let h='struct pic{u32 at;u16 w,h;};\nstruct part{u32 at;s16 x,y;u16 w,h;};\nstruct hand{const struct part *part;u16 n;s16 x,y;};\n';
+h+=`#define DAT_CHECK ${check}UL\n`;
 h+=TEX.map(([n],i)=>`#define TX_${n.toUpperCase()} ${i}\n`).join('');
 h+=`static const struct pic R_tex[]={${TEX.map(([n])=>ref(n))}};\n`;
 h+=[...PROPS,['axe']].map(([n])=>`static const struct pic R_${n}=${ref(n)};\n`).join('');
@@ -119,5 +125,5 @@ run('m68k-linux-gnu-gcc','-m68000','-O2','-ffreestanding','-fno-pic','-fomit-fra
 run('m68k-linux-gnu-ld','--no-warnings','--no-undefined','-z','noexecstack','-T',here('l.ld'),'-o',t+'/e',t+'/s.o',t+'/c.o');run('m68k-linux-gnu-objcopy','-O','binary','-j','.text',t+'/e',t+'/b');
 const names=run('m68k-linux-gnu-nm','-n',t+'/e'),code=fs.readFileSync(t+'/b'),end=parseInt(/(\w+) \w __bss_to/.exec(names)[1],16);if(process.env.SYMBOLS)fs.writeFileSync(process.env.SYMBOLS,names);fs.rmSync(t,{recursive:true});
 if(end>0x20000)throw new Error('the program ends at '+end.toString(16)+', the textures begin at 20000');
-fs.mkdirSync(here('dist'),{recursive:true});fs.writeFileSync(here('dist/karpaty.bin'),code);fs.writeFileSync(here('dist/karpaty.rom'),rom);
-console.log('program',code.length,'ends',end.toString(16),'rom',rom.length,'textures in RAM',where[0]-LOW[0],'+',where[1]-HIGH[0]);
+fs.mkdirSync(here('dist'),{recursive:true});fs.writeFileSync(here('dist/karpaty.bin'),code);fs.writeFileSync(here('dist/karpaty.rom'),rom);fs.writeFileSync(here('dist/karpaty.dat'),dat);
+console.log('program',code.length,'ends',end.toString(16),'rom',rom.length,'disk',dat.length,'textures in RAM',where[0]-LOW[0],'+',where[1]-HIGH[0]);

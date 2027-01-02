@@ -128,6 +128,7 @@ static struct{
  u8 heavy,combo,hits,cup,sips,dived,side;   /* the cunning of the ones who matter, and the vodnik's cup of souls */
 }G;
 static u8 grid[MW*MH];
+static u8 no_disk;   /* set by the machine when the data of the further places cannot be read */
 static s16 rnd(s16 n){G.seed=G.seed*25173u+13849u;return (s16)(((u32)(G.seed>>4)*(u16)n)>>12);}
 static void say(s16 m){G.msg=m;G.msg_t=200;}
 static u16 iroot(u32 v){u32 r=0,b=1UL<<28;while(b>v)b>>=2;while(b){u32 t=r+b;r>>=1;if(v>=t){v-=t;r+=b;}b>>=2;}return r;}
@@ -150,7 +151,7 @@ static void swap_foe(struct foe_ *k){struct foe_ t;t.foe=G.foe;t.kind=G.kind;t.f
 static void go_to(u8 place){u8 was=G.place;if(was==VAULT||place==VAULT)swap_foe(&G.keep);G.place=place;load_grid();
  if(place==CRYPT){G.x=AT(9.5);G.y=AT(14.5);G.a=768;say(T_M_DOWN);}else if(place==VAULT){G.x=AT(14.4);G.y=AT(8.5);G.a=512;say(T_M_VAULT);}
  else{if(was==VAULT){G.x=AT(1.6);G.y=AT(11.5);G.a=0;}else{G.x=AT(11.5);G.y=AT(2.6);G.a=256;}say(T_M_UP);}G.fade=40;sound(S_DOOR);}
-static void go_mill(u8 there){swap_foe(&G.keep2);G.place=there?MILL:SURFACE;load_grid();if(there){G.x=AT(1.7);G.y=AT(13.5);G.a=0;say(T_M_MILL);}else{G.x=AT(17.6);G.y=AT(9.5);G.a=256;say(T_M_UP);}G.fade=40;sound(S_DOOR);}
+static void go_mill(u8 there){if(there&&no_disk){say(T_M_NODISK);return;}swap_foe(&G.keep2);G.place=there?MILL:SURFACE;load_grid();if(there){G.x=AT(1.7);G.y=AT(13.5);G.a=0;say(T_M_MILL);}else{G.x=AT(17.6);G.y=AT(9.5);G.a=256;say(T_M_UP);}G.fade=40;sound(S_DOOR);}
 static void new_game(void){
  u8 l=G.lang,g=G.gpu;u16 s=G.seed;u8 *p=(u8*)&G;s16 i;for(i=0;i<(s16)sizeof G;i++)p[i]=0;G.lang=l;G.gpu=g;G.seed=s|1;
  G.mode=M_PLAY;G.started=1;G.place=SURFACE;G.x=AT(9.6);G.y=AT(14.4);G.a=768;G.hp=105;G.sta=120;G.res=65;G.coins=12;G.sword=G.shield=G.torch=1;G.arrows=12;G.bread=G.apple=G.band=G.salve=G.water=1;

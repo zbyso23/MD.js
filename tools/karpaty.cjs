@@ -7,6 +7,7 @@ const GAME=sx+'/games/'+(process.env.KARPATY||'karpaty')+'/',dist=GAME+'dist/'; 
 function boot(){
  const syms=path.join(os.tmpdir(),'karpaty.sym');execFileSync('node',[GAME+'build.cjs'],{env:{...process.env,SYMBOLS:syms},stdio:['ignore','ignore','ignore']});
  const card=new Card(fs.readFileSync(dist+'karpaty.bin'),fs.readFileSync(dist+'karpaty.rom'));card.nextMode=2;
+ if(fs.existsSync(dist+'karpaty.dat')&&!process.env.NODISK)card.host={game:require(sx+'/emu/disks.js').gameDisk({'KARPATY2.DAT':fs.readFileSync(dist+'karpaty.dat')})};
  const G=parseInt(/(\w+) \w G\n/.exec(fs.readFileSync(syms,'utf8'))[1],16),m=card.ram;
  const put=(x,y,a)=>{[x*256,y*256,a].forEach((v,i)=>{m[G+6+i*2]=v>>8;m[G+7+i*2]=v&255;});};
  const run=n=>{for(let i=0;i<n;i++)card.frame();};
