@@ -54,7 +54,7 @@ static u16 ray[4];static volatile u16 answer[4];
 static s16 hor_;
 static u8 bank_(void){return OUTDOOR?2:1;}
 static s16 flicker;
-static u8 level_at(s16 depth){s16 l;if(OUTDOOR)l=262-(depth>>4);else l=(G.torch?300+flicker:190)-(depth>>(G.torch?3:2));return l>255?255:l<24?24:l;}
+static u8 level_at(s16 depth){s16 l;if(OUTDOOR){l=262-(depth>>4);if(G.place==MILL&&G.mill&&!G.frozen)l-=l>>2;}else l=(G.torch?300+flicker:190)-(depth>>(G.torch?3:2));return l>255?255:l<24?24:l;}
 static void floors(s16 step){
  s16 y,c=SIN(G.a+256),s=SIN(G.a),lx=c+((mul(s,215))>>8),ly=s-((mul(c,215))>>8),dx=(mul(-s,430))>>8,dy=(mul(c,430))>>8;
  texture(OUTDOOR?TEX_AT(TX_SNOW):TEX_AT(TX_FLAG),7,7);
@@ -145,7 +145,7 @@ static void well(s16 x,s16 y){
 static void unpack(const u8 *s,u8 *d,u32 len);
 /* the mill's pictures lie over the village's in Fast RAM and are taken back on the way out */
 static u8 themed;
-static void place_pictures(void){u8 want=G.place==MILL;s16 i;if(themed==want)return;themed=want;for(i=0;i<THEME_N;i++)unpack((const u8*)THEME[want][i].from,(u8*)THEME[want][i].to,THEME[want][i].len);}
+static void place_pictures(void){u8 want=G.place!=MILL?0:G.frozen?2:1;s16 i;if(themed==want)return;themed=want;for(i=0;i<THEME_N;i++)unpack((const u8*)THEME[want][i].from,(u8*)THEME[want][i].to,THEME[want][i].len);}
 /* a flat piece of one cell at a height, its picture slid along by v */
 static void sheet_at(s16 x0,s16 y0,s16 x1,s16 y1,s16 z,s16 v,s16 shade){struct corner q[4];s16 l;
  if(!(corner(q,x0,y0,z)&&corner(q+1,x1,y0,z)&&corner(q+2,x1,y1,z)&&corner(q+3,x0,y1,z)))return;
@@ -153,7 +153,7 @@ static void sheet_at(s16 x0,s16 y0,s16 x1,s16 y1,s16 z,s16 v,s16 shade){struct c
  vertex(0,q,0,v);vertex(5,q+1,127,v);vertex(10,q+2,127,v+127);card(0x1d);vertex(5,q+2,127,v+127);vertex(10,q+3,0,v+127);card(0x1d);}
 /* the stream in its bed, the planks of the bridge and its two rails */
 static void river(void){
- s16 x,y,v=(G.t>>1)&127;static const s16 RAIL[4][2]={{-12,-384},{12,-384},{12,384},{-12,384}},POST[4][2]={{-18,-18},{18,-18},{18,18},{-18,18}};
+ s16 x,y,v=G.frozen?0:(G.t>>1)&127;static const s16 RAIL[4][2]={{-12,-384},{12,-384},{12,384},{-12,384}},POST[4][2]={{-18,-18},{18,-18},{18,18},{-18,18}};
  texture(TEX_AT(TX_FLAG),7,7);
  for(y=8;y<11;y++)for(x=0;x<19;x++)if(MAPS[MILL][y][x]=='~')sheet_at(x<<8,y<<8,(x+1)<<8,(y+1)<<8,2,v,0);
  texture(TEX_AT(TX_TIMBER),7,7);
@@ -163,7 +163,7 @@ static void river(void){
 }
 /* the water wheel: eight felloes and eight spokes turning in a plane beside the house, and the fall from the trough */
 static void wheel(s16 x,s16 y){
- s16 i,a=(G.t*3)&1023,cz=250;
+ s16 i,a=G.frozen?40:(G.t*3)&1023,cz=250;
  texture(TEX_AT(TX_TIMBER),7,7);
  for(i=0;i<8;i++){s16 b=a+i*128,c=b+128,s0=SIN(b),c0=SIN(b+256),s1=SIN(c),c1=SIN(c+256),k;
   for(k=0;k<2;k++){s16 wx=x+(k?56:-56),p[4][3]={{wx,y+c0,cz+s0},{wx,y+c1,cz+s1},{wx,y+((c1*13)>>4),cz+((s1*13)>>4)},{wx,y+((c0*13)>>4),cz+((s0*13)>>4)}},
@@ -172,7 +172,7 @@ static void wheel(s16 x,s16 y){
   {s16 pad[4][3]={{x-56,y+c0,cz+s0},{x+56,y+c0,cz+s0},{x+56,y+((c0*13)>>4),cz+((s0*13)>>4)},{x-56,y+((c0*13)>>4),cz+((s0*13)>>4)}};face(pad,127,40,28);}}
  {s16 tr[4][3]={{x-40,y-560,560},{x+40,y-560,560},{x+40,y-180,520},{x-40,y-180,520}};face(tr,127,127,0);}
  texture(TEX_AT(TX_FLAG),7,7);
- {struct corner q[4];if(corner(q,x-34,y-200,520)&&corner(q+1,x+34,y-200,520)&&corner(q+2,x+34,y-250,0)&&corner(q+3,x-34,y-250,0)){s16 v=127-((G.t*5)&127);light(bank_(),255);
+ {struct corner q[4];if(corner(q,x-34,y-200,520)&&corner(q+1,x+34,y-200,520)&&corner(q+2,x+34,y-250,0)&&corner(q+3,x-34,y-250,0)){s16 v=G.frozen?0:127-((G.t*5)&127);light(bank_(),255);
    vertex(0,q,0,v);vertex(5,q+1,48,v);vertex(10,q+2,48,v+255);card(0x1d);vertex(5,q+2,48,v+255);vertex(10,q+3,0,v+255);card(0x1d);}}
 }
 /* which picture of the dead man goes with what he does */
@@ -186,20 +186,21 @@ static u8 phase(void){
 static void sprite_tex(const struct pic *p){u8 ws=0,hs=0;while((1<<ws)<p->w)ws++;while((1<<hs)<p->h)hs++;texture(p->at,ws,hs);}
 static void things(void){
  s16 i,j,n=0,far_[THINGS_N+2];u8 order[THINGS_N+2];
- for(i=0;i<THINGS_N+1+(G.place==CRYPT&&G.kind==K_RISEN);i++){s16 x,y,a,r;if(i==THINGS_N+1){x=G.rx;y=G.ry;if(G.place!=CRYPT)continue;}else if(i<THINGS_N){if(THINGS[i].place!=G.place)continue;thing_at(THINGS+i,&x,&y);}else{if(OUTDOOR)continue;x=G.fx;y=G.fy;}
+ for(i=0;i<THINGS_N+1+(G.place==CRYPT&&G.kind==K_RISEN);i++){s16 x,y,a,r;if(i==THINGS_N+1){x=G.rx;y=G.ry;if(G.place!=CRYPT)continue;}else if(i<THINGS_N){if(THINGS[i].place!=G.place)continue;thing_at(THINGS+i,&x,&y);}else{if(!FOE_HERE)continue;x=G.fx;y=G.fy;}
   seen(x,y,&a,&r);for(j=n;j>0&&far_[j-1]<a;j--){far_[j]=far_[j-1];order[j]=order[j-1];}far_[j]=a;order[j]=i;n++;}
  P(0,1);card(0x15);
  if(G.place==SURFACE){roof(3,5,7,9);roof(12,7,17,11);}
  if(G.place==MILL){river();roof(9,2,16,6);}
  for(i=0;i<n;i++){
   if(order[i]<THINGS_N&&G.place==MILL&&THINGS[order[i]].kind==O_TORCH)continue;
+  if(order[i]<THINGS_N&&G.place==MILL&&G.mill&&(THINGS[order[i]].kind>O_FOLK||THINGS[order[i]].kind==O_PEEK))continue;
   if(order[i]==THINGS_N+1){const struct pic *p=&R_skel[SKEL_DEATH+2];sprite_tex(p);figure(p,G.rx,G.ry,370,0,0);}
   else if(order[i]==THINGS_N){const struct pic *p=&R_skel[phase()];s16 x=G.fx,y=G.fy;
    if(G.foe==FOE_STRIKE){x+=(SIN(G.a+512+256)*(16-G.ft))>>9;y+=(SIN(G.a+512)*(16-G.ft))>>9;}
    sprite_tex(p);figure(p,x,y,G.kind==K_WISP?240:370,G.kind==K_WISP?80:0,G.fhurt>10?2:G.kind==K_WISP);}
   else{const struct thing *t=THINGS+order[i];
    if(t->kind==O_WHEEL){wheel(t->x,t->y);continue;}if(t->kind==O_WELL){well(t->x,t->y);continue;}if(t->kind==O_PILLAR){pillar(t->x,t->y);continue;}if(t->kind==O_CHEST){chest(t->x,t->y);continue;}if(t->kind==O_TOMB){coffin(t->x,t->y);continue;}
-   const struct pic *p=t->kind==O_TREE?&R_tree:t->kind==O_BUSH?&R_tomb:t->kind==O_ROCK?&R_brazier:t->kind==O_FIRE?&R_brazier:t->kind==O_TORCH?&R_torch:&R_skel[t->kind==O_PRIEST?0:t->kind-O_FOLK];
+   const struct pic *p=t->kind==O_TREE?&R_tree:t->kind==O_BUSH?&R_tomb:t->kind==O_PEEK?&R_torch:t->kind==O_ROCK?&R_brazier:t->kind==O_FIRE?&R_brazier:t->kind==O_TORCH?&R_torch:&R_skel[t->kind==O_PRIEST?0:t->kind-O_FOLK];
    sprite_tex(p);{s16 x,y;thing_at(t,&x,&y);figure(p,x,y,t->kind==O_PRIEST?270:t->high,t->kind==O_FIRE&&(G.t&8)?2:0,t->kind==O_FIRE||t->kind==O_TORCH);}}
  }
  light(0,255);
@@ -207,9 +208,9 @@ static void things(void){
 static u8 swapped;   /* what the shared buffer holds: 1 the sky, 2 the pack */
 static void unpack(const u8 *s,u8 *d,u32 len);
 #define SWAP_IN(what,from,len) unpack((const u8*)(from),(u8*)SWAP_AT,len)
-static void swap(u8 what){static const u32 P_[4][2]={{0,0},{SWAP_SKY},{SWAP_SCREEN},{SWAP_SKY_MILL}};if(swapped==what)return;swapped=what;SWAP_IN(what,P_[what][0],P_[what][1]);}
+static void swap(u8 what){static const u32 P_[6][2]={{0,0},{SWAP_SKY},{SWAP_SCREEN},{SWAP_SKY_MILL},{SWAP_SKY_NIGHT},{SWAP_SKY_ICE}};if(swapped==what)return;swapped=what;SWAP_IN(what,P_[what][0],P_[what][1]);}
 static void outdoors(void){
- swap(G.place==MILL?3:1);
+ swap(G.place!=MILL?1:G.frozen?5:G.mill?4:3);
  s16 u=(mul(G.a,5)>>2)%1280,first=1280-u,y=hor_-146;
  if(first>=640)blit(P_sky.at,1280,0,y,640,160,u,0,640,160);else{blit(P_sky.at,1280,0,y,first,160,u,0,first,160);blit(P_sky.at,1280,first,y,640-first,160,0,0,640-first,160);}
  if(y>0)fill(0,0,640,y,ink_sky);
@@ -249,6 +250,7 @@ static void axe(s16 bx,s16 by){
  for(i=0;i<6;i++){s16 k=T_[i],r=(i%3)*5;P(r,X[k]);P(r+1,Y[k]);P(r+2,256);P(r+3,UV[k][0]);P(r+4,UV[k][1]);if(i%3==2)card(0x1d);}
  P(0,0);card(0x15);
 }
+static const struct hand *const SWORD[2][5]={{&H_sword_rest,&H_sword_charge,&H_sword_cut_0,&H_sword_cut_1,&H_sword_cut_2},{&H_icesword_rest,&H_icesword_charge,&H_icesword_cut_0,&H_icesword_cut_1,&H_icesword_cut_2}};
 static void hands(void){
  s16 bx=SIN(G.bob>>1)>>6,by=(SIN(G.bob)>>6);u8 block=stick_&K_BLOCK;
  P(0,0);P(1,0);P(2,640);P(3,VIEW);card(0x12);
@@ -257,15 +259,15 @@ static void hands(void){
   if(G.shield)held(block?&H_shield_block:&H_shield_rest,bx,by+(block?0:8));
   else if(G.torch)held((G.t&16)?&H_torch_1:(G.t&8)?&H_torch_2:&H_torch_0,bx,by+6);
   if(G.sword&&G.axe)axe(bx,by);
-  else if(G.sword){const struct hand *q=&H_sword_rest;s16 w=G.swing;
-   if(G.charge>8)q=&H_sword_charge;if(w)q=w<6?&H_sword_cut_0:w<11?&H_sword_cut_1:w<17?&H_sword_cut_2:&H_sword_rest;
+  else if(G.sword){const struct hand *const *f=SWORD[G.ice];s16 w=G.swing;const struct hand *q=f[0];
+   if(G.charge>8)q=f[1];if(w)q=w<6?f[2]:w<11?f[3]:w<17?f[4]:f[0];
    held(q,(G.swing_kind==1?40:0)+bx,by+8);}
  }
  P(0,0);P(1,0);P(2,640);P(3,360);card(0x12);
 }
 static void bar(s16 y,s16 v,s16 max,u8 c){s16 w=udiv(mul(v,86),max);fill(91,y,86,8,ink_black);fill(91,y,w,8,c);fill(91,y,w,2,ink_snow);}
 static void hud(void){
- s16 i;pic(&P_hud,0,274);pic(&P_title,264,0);pic(&P_compass,521,1);
+ s16 i;pic(&P_hud,0,274);if(G.ice){fill(202,300,P_quick_ice.w,P_quick_ice.h,ink_black);pic(&P_quick_ice,202,300);}pic(&P_title,264,0);pic(&P_compass,521,1);
  /* the needle: where north, east, south and west are now */
  fill(526,3,228-140,10,ink_black);
  for(i=0;i<4;i++){static const u8 *const L_[4]={L_N,L_E,L_S,L_W};s16 d=(s16)(((i*256+768-G.a+512)&1023)-512),x=567+(d>>3);if(x>526&&x<606)text(L_[i],x,3,i?0:1,1);}
@@ -322,13 +324,13 @@ static void prompt(void){
 static u8 loaded;   /* whose pictures are in the skeleton's places */
 static void picture(void){
  s16 i_;
- {u8 want=OUTDOOR?3:G.kind;if(loaded!=want){loaded=want;for(i_=0;i_<FOES_N;i_++)unpack((const u8*)FOES[loaded][i_].from,(u8*)FOES[loaded][i_].to,FOES[loaded][i_].len);}}
+ {u8 want=G.place==MILL&&G.mill?G.kind+1:OUTDOOR?3:G.kind;if(loaded!=want){loaded=want;for(i_=0;i_<FOES_N;i_++)unpack((const u8*)FOES[loaded][i_].from,(u8*)FOES[loaded][i_].to,FOES[loaded][i_].len);}}
  if(G.mode!=M_BAG)world();
  if(G.mode==M_LANG||G.mode==M_MENU||G.mode==M_HELP){menu();if(G.mode!=M_LANG||1){}hud();return;}
  if(G.mode==M_END){panel(70,56,500,180);centre(STR(T_END_TITLE),68,1,3);for(i_=0;i_<3;i_++)centre(STR(T_END1+i_),118+i_*24,0,2);centre(STR(T_END_KEY),204,1,2);hud();return;}
  if(G.mode==M_BAG){light(0,255);fill(0,0,640,16,ink_black);bag();hud();}
  else{hands();if(G.mode==M_PLAY)prompt();hud();if(G.mode==M_TALK)talk();}
- if(G.place!=SURFACE&&G.foe!=FOE_DEAD&&G.fhp<foe_life()&&G.mode==M_PLAY){centre(STR(G.kind==K_WISP?T_WISP:G.kind?T_RISEN:T_SKEL),18,0,1);fill(270,40,100,4,ink_black);fill(270,40,udiv(mul(G.fhp,100),foe_life()),4,ink_red);}
+ if(FOE_HERE&&G.foe!=FOE_DEAD&&G.fhp<foe_life()&&G.mode==M_PLAY){centre(STR(G.kind==K_VODNIK?T_VODNIK:G.kind==K_UTOPENEC?T_UTOP:G.kind==K_WISP?T_WISP:G.kind?T_RISEN:T_SKEL),18,0,1);fill(270,40,100,4,ink_black);fill(270,40,udiv(mul(G.fhp,100),foe_life()),4,ink_red);}
  if(G.msg_t&&G.mode==M_PLAY)centre(STR(G.msg),254,0,width(STR(G.msg),2)>620?1:2);
  if(G.flash){fill(0,0,640,4,ink_red);fill(0,270,640,4,ink_red);fill(0,0,4,VIEW,ink_red);fill(636,0,4,VIEW,ink_red);}
  if(G.mode==M_DEAD){panel(180,100,280,80);centre(STR(T_DEAD1),112,3,3);centre(STR(T_DEAD2),152,0,1);}

@@ -1,7 +1,7 @@
 'use strict';
 /* The water mill at dusk in autumn, after assets/mock-mill.png: ground of fallen leaves, the coloured wood, water, shingles, the sky, the rowan, reeds and a mossy rock. GPL-3.0-only. */
 const {Canvas,M,mat,hash}=require('./paint.cjs');
-require('./weapons.cjs');require('./bestiary2.cjs');require('./portraits.cjs');
+require('./weapons.cjs');require('./creatures.cjs');require('./bestiary2.cjs');require('./portraits.cjs');
 const noise=(x,y,s,wx=1e9)=>{const X=Math.floor(x),Y=Math.floor(y),fx=x-X,fy=y-Y,h=(i,j)=>hash(((X+i)%wx+wx)%wx,Y+j,s),a=h(0,0)+(h(1,0)-h(0,0))*fx,b=h(0,1)+(h(1,1)-h(0,1))*fx;return a+(b-a)*fy;};
 const mul=(c,k)=>c.map(v=>Math.max(0,Math.min(255,v*k|0)));
 const draw=(w,h,f)=>({w,h,p:Array.from({length:w*h},(_,i)=>f(i%w,i/w|0))});
@@ -32,4 +32,13 @@ const rowan=()=>{const c=new Canvas(128,128);c.capsule([60,128,0],[66,66,0],8,5,
  for(let i=0;i<9;i++){const x=26+hash(i,1,381)*76,y=22+hash(i,2,381)*48;for(let k=0;k<7;k++)c.ball([x+hash(k,i,382)*9,y+hash(k,i,383)*8,22],2.4,2.4,M.red);}return c.image();};
 const reeds=()=>{const c=new Canvas(128,128);for(let i=0;i<46;i++){const x=20+hash(i,1,390)*88,tx=x+(hash(i,2,390)-.5)*52,ty=16+hash(i,3,390)*66;c.capsule([x,127,hash(i,4,390)*10],[(x+tx)/2+(x-tx)*.2,(127+ty)/2,8],1.6,1.3,M.reed);c.capsule([(x+tx)/2+(x-tx)*.2,(127+ty)/2,8],[tx,ty,8],1.3,.5,M.reed);if(i%4===0)c.ball([tx,ty+4,12],2.4,8,M.reed);}return c.image();};
 const rock=()=>{const c=new Canvas(128,128,.5);c.ball([56,104,0],46,26,M.rock);c.ball([92,114,10],30,16,M.rock);c.ball([52,90,14],34,14,M.moss);c.ball([92,104,18],18,8,M.moss);for(let i=0;i<14;i++){const x=18+hash(i,1,395)*92,y=82+hash(i,2,395)*40;c.capsule([x,y,46],[x+6,y+2,46],2.6,.6,M.autumn);}return c.image();};
-module.exports=()=>({'tex-leaves':ground(),'tex-autumn':wood(),'tex-water':water(),'tex-shingle':shingle(),'sky-mill':sky(),'prop-rowan':rowan(),'prop-reeds':reeds(),'prop-rock':rock()});
+/* the vodnik only looking out of the reeds: his red cap, the eyes under it, a ring on the water */
+const peek=()=>{const c=new Canvas(128,128,.5);c.ball([64,96,10],30,26,M.scale);c.ball([64,70,20],34,18,M.cap);c.capsule([64,64,20],[100,40,18],18,9,M.cap);c.ball([104,42,22],7,7,M.cap);c.capsule([34,80,34],[94,80,34],5,5,M.weed);
+ for(const s of [-1,1]){c.ball([64+s*13,94,38],7,5,M.yell);c.ball([64+s*13,94,44],2,3,M.dark);}for(let i=0;i<22;i++)c.capsule([16+i*4.4,116+(i%3)*3,40],[26+i*4.4,118+(i%3)*3,40],3,1.4,M.pond);return c.image();};
+/* the same place after midnight, and after the frost blade: the autumn pictures gone over in blue, and in ice and snow */
+const each=(s,f)=>({w:s.w,h:s.h,p:s.p.map((v,i)=>v&&f(v,i%s.w,i/s.w|0))}),lum=v=>v[0]*.3+v[1]*.55+v[2]*.15;
+const frost=(s,snow=.52)=>each(s,(v,x,y)=>{const l=lum(v),n=noise(x/7,y/7,400);if(n>snow)return mul([214,226,248],.7+l/420);return [Math.min(255,l*.55+30),Math.min(255,l*.7+48),Math.min(255,l*.9+92)];});
+const ice=()=>draw(128,128,(x,y)=>{const n=noise(x/21.33,y/21.33,410,6),k=Math.abs(noise(x/10.67,y/10.67,411,12)-.5);if(k<.018)return [200,226,255];return mul([56,100,168],.8+n*.55+(hash(x,y,412)>.98?.5:0));});
+const nightSky=(frozen)=>{const s=sky();return each(s,(v,x,y)=>{const d=Math.hypot(x-640,y-34),l=lum(v);if(d<14)return [232,236,246];if(hash(x,y,420)>.996&&y<60)return [220,226,240];return frozen?[l*.26,l*.36+14,l*.62+46].map(k=>Math.min(255,k|0)):[l*.16,l*.22+8,l*.44+28].map(k=>Math.min(255,k|0));});};
+module.exports=()=>({'prop-peek':peek(),'sky-night':nightSky(false),'sky-ice':nightSky(true),'tex-ice':ice(),'tex-ice-ground':frost(ground(),.4),'tex-ice-wood':frost(wood(),.6),'tex-ice-shingle':frost(shingle(),.42),
+ 'prop-ice-rowan':frost(rowan(),.58),'prop-ice-reeds':frost(reeds(),.62),'prop-ice-rock':frost(rock(),.45),'tex-leaves':ground(),'tex-autumn':wood(),'tex-water':water(),'tex-shingle':shingle(),'sky-mill':sky(),'prop-rowan':rowan(),'prop-reeds':reeds(),'prop-rock':rock()});

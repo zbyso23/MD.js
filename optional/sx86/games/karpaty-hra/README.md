@@ -24,3 +24,7 @@ Osm postav a z třetího listu kupec s vozem, Maruša, Ondřej a Dorota; karavan
 ## Vodní mlýn
 
 Východním obloukem ze vsi (`[E]`). Vlastní mapa 20×18 s potokem a mostem, kolo a pád vody z geometrie, mlynář s pytlem u dveří. Obrázky mlýna (`draw/mill.cjs`) se při vstupu rozbalí přes obrázky vsi ve Fast RAM a při odchodu se vrátí ty původní (`place_pictures()`), takže nestojí žádnou RAM navíc; zatím z Game ROM, ne z disku. Předlohy: `assets/mock-mill.png` (před) a `assets/mock-mill-frozen.png` (po zamrznutí ledovým mečem, ještě není ve hře).
+
+### Noc u mlýna
+
+Za soumraku vykukuje z rákosí vodníkova čepice. Rozhovor s mlynářem dá hrdinovi ledový meč a setmí se: zaútočí utopenec, po něm se vynoří vodník. Seknutí mrazem do vody zamrazí potok i celé okolí (třetí sada obrázků a obloha), po ledu se dá k vodníkovi dojít. Předlohy: `assets/mock-mill-miller.png`, `assets/mock-mill-night.png`.

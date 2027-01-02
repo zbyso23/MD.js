@@ -32,5 +32,6 @@ Obrázky od autora zbyso23, 2027-01-02. Bere se z nich nápad a rámeček, kresl
 
 - `mock-people-1.png`: Lidé z údolí I (kovář, hostinský, kněz, mlynář), autor zbyso23, 2027-01-02.
 - `mock-mill.png`, `mock-mill-frozen.png`: vodní mlýn před a po zamrznutí, autor zbyso23, 2027-01-02.
+- `mock-mill-miller.png`, `mock-mill-night.png`: rozhovor s mlynářem a noční střetnutí pod mostem, autor zbyso23, 2027-01-02 (scénář k nim z jeho konverzace s GPT).
 - `mock-people-3.png`: Lidé z údolí III (kupec z karavany, Maruša, Ondřej, Dorota), autor zbyso23, 2027-01-02.
 - `mock-people-2.png`: Lidé z údolí II (bylinkářka, lovec, obchodník, kovářův syn), autor zbyso23, 2027-01-02.
